@@ -43,6 +43,10 @@ eye:                               # agent 1
   extract_companies: true          # a cheap model lists the companies a post is about (roadmap Agent 1 rule 20); on since 2026-10-30 after the 50-post trial and `--fill`
   skip_sites: [dragonomi]          # sites the pass does not touch at all (no membership yet, 2026-10-12): no sitemap, no note, no waiting list.
                                    # Remove the name when its cookie is in .env (the posts it missed are then read; `--accept-many` if > 200).
+export:                            # the weekly export for Decision Desk (docs/EXPORT_PLAN.md, docs/PUBLISH_PLAN.md)
+  publish_clone: decision-desk-publish   # the publish-only clone of decision-desk, inside DATA_DIR unless the path is absolute / ~
+  publish_path: veri/analiz/candidates   # the only folder `--publish` may change in decision-desk
+  publish_check: [node, araclar/dogrula.mjs]   # Decision Desk's own check, run in the clone before every push; give node's full path if the scheduler cannot find it
 counter:                           # 1B (roadmap "Agent 1B rules" 6): starting values, adjusted after the first weeks
   window_days: 7
   long_days: 30
