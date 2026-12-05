@@ -499,3 +499,8 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 **Ayarlar (`settings.yaml`):** `bulletin` (`max_searches` · `post_chars` · `market` — `label` / `symbol` / `kind: yield` · `interests` — `topic` / `query`) ·
 `hours.bulletin` · `pricing.deepseek_search_per_call`.
 | açık işler mesajı | `open_items` | Çarşamba 20:00: bekleyen her şey (eksik rakamlar, etiketler, belgeler); `shared/open_items.py` (yol haritası kural 52) |
+| Decision Desk için haftalık dışa aktarım | `export` | `shared/export/` · `python -m shared.export --sunday \| --final \| --week YYYY-Www \| --backfill` · Drive `Export/candidates/` (`docs/EXPORT_PLAN.md`) |
+| haftalık dosya | `weekly file` | `candidates/YYYY-Www.json` (ISO haftası, Türkiye tarihine göre) · `index.json` · `latest.json` |
+| hafta kapandı, dosya bir daha yazılmaz | `final` | Pazartesi 00:05 işi ve `--backfill` yazar; Pazar 12:00 dosyası `final: false` |
+| geriye doldurulan hafta | `backfilled` | `--backfill` ile sonradan üretilen dosya; `status` geçmişi olmadığı için boş |
+| o hafta sayaç hiç çalışmadı / çalıştı ama bir şey bulmadı | `no_run` / `empty` | `no_run` = veri yok · `empty` = herkes 0 |
