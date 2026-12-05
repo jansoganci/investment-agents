@@ -16,7 +16,8 @@ PATH = "veri/analiz/candidates"
 CHECK = """import json, pathlib, sys
 for p in pathlib.Path("veri").rglob("*.json"):
     if "BAD LABEL" in p.read_text(encoding="utf-8"):
-        print(f"dogrula: {p}: bad label")
+        print("hata 1, uyarı 0")
+        print(f"hata: {p}: bad label")
         sys.exit(1)
 print("dogrula: ok")
 """
@@ -127,7 +128,7 @@ def test_backfill_is_one_commit(dd):
 def test_check_failure_pushes_nothing_and_leaves_the_clone_clean(dd):
     write.write_week(doc("2026-W49", label="BAD LABEL"))
     before = head(dd)
-    with pytest.raises(publish.PublishError, match="Decision Desk check failed: dogrula: .*bad label"):
+    with pytest.raises(publish.PublishError, match="Decision Desk check failed: hata: .*bad label"):
         publish.publish()
     assert head(dd) == before
     assert git(dd["clone"], "status", "--porcelain") == ""

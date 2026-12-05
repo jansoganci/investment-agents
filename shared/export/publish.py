@@ -98,7 +98,9 @@ def _check(repo: Path) -> None:
     except FileNotFoundError as exc:
         raise PublishError(f"Decision Desk check could not start ({cmd[0]} not found; set export.publish_check)") from exc
     if res.returncode != 0:
-        raise PublishError(f"Decision Desk check failed: {_first_line(res.stdout + chr(10) + res.stderr)}")
+        out = res.stdout + "\n" + res.stderr
+        errors = [ln for ln in out.splitlines() if ln.startswith("hata:")]   # dogrula prints a count first, then "hata: …" lines
+        raise PublishError(f"Decision Desk check failed: {_first_line(errors[0] if errors else out)}")
 
 
 def _message(docs: dict[str, dict], names: list[str]) -> str:
