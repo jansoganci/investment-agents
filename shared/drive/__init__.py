@@ -5,6 +5,7 @@ Investing/
 ├── Weekly/     weekly summaries
 ├── Bulletin/   the morning bulletin of each day (Turkish)
 ├── Backup/     nightly SQLite copies
+├── Export/candidates/  the weekly JSON files for Decision Desk (shared/export)
 └── Stocks/<TICKER> - <Company name>/card.md
 """
 
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from shared import config
 
-FOLDERS = ("Inbox", "Weekly", "Bulletin", "Backup", "Stocks")
+FOLDERS = ("Inbox", "Weekly", "Bulletin", "Backup", "Stocks", "Export")
 
 
 def root() -> Path:
@@ -36,6 +37,11 @@ def bulletin() -> Path:
 
 def backup_dir() -> Path:
     return root() / "Backup"
+
+
+def export_dir() -> Path:
+    """Decision Desk reads this folder: index.json, latest.json, YYYY-Www.json (docs/EXPORT_PLAN.md)."""
+    return root() / "Export" / "candidates"
 
 
 def stocks_dir() -> Path:

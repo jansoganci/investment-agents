@@ -1,7 +1,7 @@
 # EXPORT_PLAN — weekly export of Counter results for Decision Desk
 
-Status: **plan only (leg 1), not built.** Code is written only after the owner says "uygula" (leg 2): one branch and one PR in
-this repo. Written 2026-12-05 from `main` at `a80a587`. The Decision Desk side is decision-desk PR #38 (`ANALIZ_PLANI.md`,
+Status: **built (leg 2, owner's "uygula" of 2026-12-05)** on `claude/project-thread-4dso9l`, PR #15; not merged, not on the Air.
+Written 2026-12-05 from `main` at `a80a587`. The Decision Desk side is decision-desk PR #38 (`ANALIZ_PLANI.md`,
 section "Sözleşme"); both plans use the contract in section 4.
 
 Goal: a read-only section "Yatırım Analizi" in Decision Desk shows the Counter's weekly candidate list, its history and an
