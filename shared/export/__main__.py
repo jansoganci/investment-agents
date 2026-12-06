@@ -2,7 +2,7 @@
 uv run python -m shared.export --final          Monday 00:05: the week that just ended (final:true)
 uv run python -m shared.export --week 2026-W49  by hand, one week; add --dry to print instead of writing
 uv run python -m shared.export --backfill       past weeks once (backfilled:true); add --dry to print instead of writing
-uv run python -m shared.export --cards          by hand, cards/latest.json alone (--sunday and --final also write it); add --dry
+uv run python -m shared.export --cards          by hand, this week's card file + cards/latest.json (--sunday, --final, --backfill also write card files); add --dry
 uv run python -m shared.export --publish        copy the files into decision-desk, check, commit, push (docs/PUBLISH_PLAN.md)
 
 Prints nothing when all is well (--dry and --backfill print a summary). Reads the database read-only; its only write is its `runs` row.

@@ -266,6 +266,9 @@ with the run time, so sums are approximate (risk 2).
 - Reads `stocks` (`id`, `ticker`, `company`, `exchange`, `sector`, `status`, `grade`, `lynch_type`, `last_entry`) and `card_entries`
   (`thesis_status`) only; `in_portfolio` and the portfolio tables stay refused by the authorizer.
 - `--publish` copies it to decision-desk `veri/analiz/cards/latest.json` (setting `export.publish_cards_path`), in the same commit as the weeks.
+- **Extended 2026-12-06 (`docs/EXPORT_CARDS_PLAN.md`):** the card file is also written per ISO week (`cards/YYYY-Www.json`;
+  `latest.json` = a copy of the newest), with `week` / `final` / `backfilled` and a `missing` list per card. That plan wins where
+  the lines above differ.
 
 ## 9. Future ways to connect real data (not chosen)
 

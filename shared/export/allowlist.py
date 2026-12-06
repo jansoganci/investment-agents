@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import sqlite3
 
+from shared.export.weeks import WEEK_RE
+
 # table → columns the export may read. Never: holdings, other_assets, snapshots, valuations, stocks.in_portfolio, counts.points …
 READS = {
     "runs": {"job", "started_at", "ended_at", "status"},
     "counts": {"id", "run_at", "kind", "key", "label", "posts_7d", "rank", "has_card"},
     "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status", "last_entry"},
     "tags": {"tag", "maps_to", "exchange", "status"},
-    "card_entries": {"id", "stock_id", "date", "grade", "thesis_status"},
+    "card_entries": {"id", "stock_id", "date", "grade", "lynch_type", "thesis_status"},
+    "missing_data": {"id", "stock_id", "year", "figure", "status", "created_at"},
+    "financials": {"stock_id", "figure", "period_end", "source", "void"},
 }
 
 TOP_FIELDS = ("schema", "sample", "week", "status", "final", "backfilled", "run_at", "window_from", "window_to", "generated_at",
@@ -19,8 +23,9 @@ TOP_FIELDS = ("schema", "sample", "week", "status", "final", "backfilled", "run_
 ROW_FIELDS = ("kind", "key", "ticker", "exchange", "label", "posts_7d", "rank", "has_card", "grade", "status", "source")
 INDEX_FIELDS = ("schema", "sample", "latest", "generated_at", "weeks")
 
-CARDS_TOP = ("schema", "sample", "generated_at", "cards")
-CARD_FIELDS = ("ticker", "company", "exchange", "sector", "status", "grade", "lynch_type", "thesis_status", "last_entry")
+CARDS_TOP = ("schema", "sample", "week", "final", "backfilled", "generated_at", "cards")
+CARD_FIELDS = ("ticker", "company", "exchange", "sector", "status", "grade", "lynch_type", "thesis_status", "last_entry", "missing")
+MISSING_FIELDS = ("figure", "year", "since")
 LYNCH_TYPES = {None, "fast_grower", "stalwart", "slow_grower", "cyclical", "unprofitable", "turnaround", "asset_play"}
 THESIS = {None, "intact", "watch", "broken"}
 
@@ -76,15 +81,28 @@ def check_index(doc: dict) -> None:
 
 
 def check_cards(doc: dict) -> None:
-    """cards/latest.json (decision-desk AJAN_PLANI.md, "Veri sözleşmesi"). Never a portfolio field."""
+    """A card file, weekly or latest.json (decision-desk AJAN_PLANI.md; docs/EXPORT_CARDS_PLAN.md). Never a portfolio field."""
+    from agents.analysis.ask import HELP
+
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
     _need(doc["schema"] == 1 and doc["sample"] is False and isinstance(doc["generated_at"], str), "cards schema / sample")
+    _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
+    _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")
     _need(isinstance(doc["cards"], list), "cards list")
     for card in doc["cards"]:
         _need(tuple(card) == CARD_FIELDS, f"card fields {list(card)}")
         _need(isinstance(card["ticker"], str) and card["ticker"] != "", "card ticker")
-        _need(card["status"] in STOCK_STATUSES - {None}, f"card status {card['status']!r}")
+        allowed = STOCK_STATUSES if doc["backfilled"] else STOCK_STATUSES - {None}
+        _need(card["status"] in allowed, f"card status {card['status']!r}")
         _need(card["grade"] in GRADES and card["lynch_type"] in LYNCH_TYPES and card["thesis_status"] in THESIS,
               "card grade / lynch_type / thesis_status")
         for k in ("company", "exchange", "sector", "last_entry"):
             _need(card[k] is None or isinstance(card[k], str), f"card {k}")
+        missing = card["missing"]
+        _need(missing is None if doc["backfilled"] else isinstance(missing, list), "card missing")
+        for item in missing or []:
+            _need(isinstance(item, dict) and tuple(item) == MISSING_FIELDS, f"missing fields {item!r}")
+            _need(item["figure"] in HELP, f"missing figure {item['figure']!r}")
+            _need(item["year"] is None or isinstance(item["year"], str), "missing year")
+            _need(isinstance(item["since"], str), "missing since")
+
