@@ -1,6 +1,6 @@
 # PUBLISH_PLAN — the weekly export goes live in Decision Desk by itself
 
-Status: **plan only (leg 1), 2026-12-05.** Nothing is built until the owner says "uygula". Written from `main` at `81327cc`
+Status: **built (leg 2, owner's "uygula" of 2026-12-05)** — `shared/export/publish.py`, `tests/export/test_publish.py`; decision-desk side in its own PR. Plan written from `main` at `81327cc`
 (investment-agents, PR #15 merged) and decision-desk `main` at `2800a95` (PR #38 merged).
 
 Goal: after each weekly export (`docs/EXPORT_PLAN.md`, Hermes jobs 8 and 9) the Air copies the JSON files into the decision-desk
@@ -38,8 +38,9 @@ Order, each step stops the run with one clear line (that line reaches Telegram; 
 
 1. **Read** every `*.json` in `drive.export_dir()` (`Export/candidates/`). Check each again with `allowlist.check` /
    `allowlist.check_index` — a file that is not exactly the contract is never copied (second lock after the writer's).
-2. **Update the clone:** `git -C <clone> pull --ff-only origin main`. If that fails (the clone was touched by hand, or history
-   changed), stop: "publish: the decision-desk clone cannot fast-forward". Nothing is reset or forced.
+2. **Update the clone:** it must be on `main` with no local changes (it is never edited by hand), then `git fetch` +
+   `git rebase origin/main` (only our own unpushed data commit, if any, is replayed). A conflict → `rebase --abort`, stop.
+   Nothing is reset or forced.
 3. **Copy** the files into `<clone>/veri/analiz/candidates/` (temp file, then rename). Copy only; a file is never deleted there.
 4. **No-op check:** `git status --porcelain -- veri/analiz/candidates` empty → stop silently. Nothing changed = no commit, no
    deploy. (The exporter already skips writing when the run is the same and never rewrites a `final: true` week, so a repeat run
@@ -49,9 +50,8 @@ Order, each step stops the run with one clear line (that line reaches Telegram; 
 6. **Decision Desk's own check:** `node araclar/dogrula.mjs` in the clone. Fails → restore the folder
    (`git checkout -- veri/analiz/candidates` + `git clean` of that folder only), stop with dogrula's first error line.
 7. **Commit:** `veri: yatırım analizi 2026-W49 (geçici)` or `(final)`; with backfill, `veri: yatırım analizi geçmiş haftalar`.
-8. **Push:** `git push origin HEAD:main`. Rejected (someone pushed in between) → `pull --ff-only` once, run steps 5–6 again,
-   push again. Still rejected → stop; the commit stays local and the next run pushes it (step 2 fast-forwards over it, step 4 sees
-   nothing new, so a leftover local commit is pushed first — `publish` checks `git status -sb` for "ahead" before step 4).
+8. **Push:** `git push origin HEAD:main`. Rejected (someone pushed in between) → step 2 again, `dogrula` again, push once
+   more. Still rejected → stop; the commit stays local and the next run pushes it (it sees the clone is ahead of `origin/main`).
 9. A `runs` row (`job = publish`) records ok / error like every job.
 
 **Monday final overwrite:** Sunday 12:00 pushes week W with `final: false`; Monday 00:05 the exporter rewrites W with
