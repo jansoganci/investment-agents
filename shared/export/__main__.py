@@ -2,6 +2,7 @@
 uv run python -m shared.export --final          Monday 00:05: the week that just ended (final:true)
 uv run python -m shared.export --week 2026-W49  by hand, one week; add --dry to print instead of writing
 uv run python -m shared.export --backfill       past weeks once (backfilled:true); add --dry to print instead of writing
+uv run python -m shared.export --cards          by hand, cards/latest.json alone (--sunday and --final also write it); add --dry
 uv run python -m shared.export --publish        copy the files into decision-desk, check, commit, push (docs/PUBLISH_PLAN.md)
 
 Prints nothing when all is well (--dry and --backfill print a summary). Reads the database read-only; its only write is its `runs` row.
@@ -14,7 +15,7 @@ import sys
 from shared import runlog
 from shared.export import publish, run
 
-USAGE = "usage: python -m shared.export --sunday | --final | --week YYYY-Www [--dry] | --backfill [--dry] | --publish"
+USAGE = "usage: python -m shared.export --sunday | --final | --week YYYY-Www [--dry] | --backfill [--dry] | --cards [--dry] | --publish"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
         work = lambda _r: run.one(argv[1], dry=argv[2:] == ["--dry"])
     elif argv in (["--backfill"], ["--backfill", "--dry"]):
         work = lambda _r: run.backfill(dry="--dry" in argv)
+    elif argv in (["--cards"], ["--cards", "--dry"]):
+        work = lambda _r: run.cards_only(dry="--dry" in argv)
     elif argv == ["--publish"]:
         return runlog.job_main("publish", lambda _r: publish.publish())
     else:

@@ -201,3 +201,47 @@ def test_cli_reports_a_missing_clone(db, capsys):
     write.write_week(doc("2026-W49"))
     assert cli.main(["--publish"]) == 1
     assert "no decision-desk clone" in capsys.readouterr().out
+
+
+# --- cards (decision-desk AJAN_PLANI.md) -------------------------------------------------------------------------------------------
+
+def card_doc(grade="mid"):
+    return {"schema": 1, "sample": False, "generated_at": "2026-12-06T09:00:00Z", "cards": [
+        {"ticker": "KO", "company": "Coca-Cola Co", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
+         "grade": grade, "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12"}]}
+
+
+def test_cards_are_published_next_to_the_weeks(dd):
+    from shared.export import cards
+
+    write.write_week(doc("2026-W49"))
+    cards.write(card_doc())
+    assert publish.publish() is None
+    assert json.loads(git(dd["origin"], "show", "main:veri/analiz/cards/latest.json"))["cards"][0]["ticker"] == "KO"
+    assert remote_file(dd, "2026-W49.json")["week"] == "2026-W49"
+    cards.write(card_doc("weak"))                          # only the cards changed
+    publish.publish()
+    assert git(dd["origin"], "log", "-1", "--format=%s", "main") == "veri: ajan kartları"
+    changed = git(dd["origin"], "diff", "--name-only", "main~1", "main").splitlines()
+    assert changed == ["veri/analiz/cards/latest.json"]
+
+
+def test_cards_alone_are_published(dd):
+    from shared.export import cards
+
+    cards.write(card_doc())
+    assert publish.publish() is None
+    assert json.loads(git(dd["origin"], "show", "main:veri/analiz/cards/latest.json"))["cards"][0]["grade"] == "mid"
+
+
+def test_a_bad_cards_file_stops_the_publish(dd):
+    from shared.export import cards
+
+    bad = card_doc()
+    bad["cards"][0]["in_portfolio"] = "yes"
+    cards.path().parent.mkdir(parents=True, exist_ok=True)
+    cards.path().write_text(json.dumps(bad))
+    before = head(dd)
+    with pytest.raises(publish.PublishError, match="cards/latest.json"):
+        publish.publish()
+    assert head(dd) == before

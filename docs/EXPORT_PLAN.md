@@ -257,6 +257,16 @@ with the run time, so sums are approximate (risk 2).
 - `Investing/Export/` can be deleted; nothing else in the system reads it.
 - Code: `git revert -m 1` the merge. No schema change, so no data to undo; `export` rows stay in `runs` (harmless).
 
+## 8a. Ajan cards (`cards/latest.json`, 2026-12-06, my "uygula" for decision-desk `AJAN_PLANI.md`)
+
+- One file, `Investing/Export/cards/latest.json`, overwritten when the cards change (no history; `generated_at` alone never rewrites it).
+- Written by `--sunday` and `--final` (always, even in a week with no Counter run) and by hand with `--cards [--dry]`.
+- Fields: `schema`, `sample`, `generated_at`, `cards[]` = `ticker`, `company`, `exchange`, `sector`, `status`, `grade`, `lynch_type`,
+  `thesis_status` (the card's last entry that has one), `last_entry`. Checked by `allowlist.check_cards`; every stock, all statuses.
+- Reads `stocks` (`id`, `ticker`, `company`, `exchange`, `sector`, `status`, `grade`, `lynch_type`, `last_entry`) and `card_entries`
+  (`thesis_status`) only; `in_portfolio` and the portfolio tables stay refused by the authorizer.
+- `--publish` copies it to decision-desk `veri/analiz/cards/latest.json` (setting `export.publish_cards_path`), in the same commit as the weeks.
+
 ## 9. Future ways to connect real data (not chosen)
 
 1. The Air pushes `Export/candidates/` to a private GitHub repo; a Cloudflare Pages build reads it.
