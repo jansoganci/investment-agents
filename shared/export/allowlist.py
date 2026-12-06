@@ -9,15 +9,20 @@ import sqlite3
 READS = {
     "runs": {"job", "started_at", "ended_at", "status"},
     "counts": {"id", "run_at", "kind", "key", "label", "posts_7d", "rank", "has_card"},
-    "stocks": {"id", "ticker", "grade", "status"},
+    "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status", "last_entry"},
     "tags": {"tag", "maps_to", "exchange", "status"},
-    "card_entries": {"id", "stock_id", "date", "grade"},
+    "card_entries": {"id", "stock_id", "date", "grade", "thesis_status"},
 }
 
 TOP_FIELDS = ("schema", "sample", "week", "status", "final", "backfilled", "run_at", "window_from", "window_to", "generated_at",
               "sources", "rows")
 ROW_FIELDS = ("kind", "key", "ticker", "exchange", "label", "posts_7d", "rank", "has_card", "grade", "status", "source")
 INDEX_FIELDS = ("schema", "sample", "latest", "generated_at", "weeks")
+
+CARDS_TOP = ("schema", "sample", "generated_at", "cards")
+CARD_FIELDS = ("ticker", "company", "exchange", "sector", "status", "grade", "lynch_type", "thesis_status", "last_entry")
+LYNCH_TYPES = {None, "fast_grower", "stalwart", "slow_grower", "cyclical", "unprofitable", "turnaround", "asset_play"}
+THESIS = {None, "intact", "watch", "broken"}
 
 KINDS = {"stock", "non_us", "commodity", "sector"}
 STATUSES = {"ok", "empty", "no_run"}
@@ -68,3 +73,18 @@ def check(doc: dict) -> None:
 def check_index(doc: dict) -> None:
     _need(tuple(doc) == INDEX_FIELDS, f"index fields {list(doc)}")
     _need(doc["schema"] == 1 and doc["sample"] is False and doc["latest"] == doc["weeks"][-1], "index content")
+
+
+def check_cards(doc: dict) -> None:
+    """cards/latest.json (decision-desk AJAN_PLANI.md, "Veri sözleşmesi"). Never a portfolio field."""
+    _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
+    _need(doc["schema"] == 1 and doc["sample"] is False and isinstance(doc["generated_at"], str), "cards schema / sample")
+    _need(isinstance(doc["cards"], list), "cards list")
+    for card in doc["cards"]:
+        _need(tuple(card) == CARD_FIELDS, f"card fields {list(card)}")
+        _need(isinstance(card["ticker"], str) and card["ticker"] != "", "card ticker")
+        _need(card["status"] in STOCK_STATUSES - {None}, f"card status {card['status']!r}")
+        _need(card["grade"] in GRADES and card["lynch_type"] in LYNCH_TYPES and card["thesis_status"] in THESIS,
+              "card grade / lynch_type / thesis_status")
+        for k in ("company", "exchange", "sector", "last_entry"):
+            _need(card[k] is None or isinstance(card[k], str), f"card {k}")
