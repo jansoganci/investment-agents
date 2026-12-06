@@ -6,7 +6,7 @@ from datetime import datetime
 
 from shared import clock, config
 from shared import db as dbmod
-from shared.export import allowlist, rows, weeks, write
+from shared.export import allowlist, cards, rows, weeks, write
 from shared.export.select import Pick, pick_run
 
 
@@ -42,6 +42,7 @@ def sunday(now: datetime | None = None) -> str | None:
     week = weeks.of(now)
     conn = connect()
     try:
+        cards.export(conn)
         pick = pick_run(conn, week, chain_only=True)
         if pick is None:
             return None
@@ -60,6 +61,7 @@ def final(now: datetime | None = None) -> str | None:
     week = weeks.previous(now)
     conn = connect()
     try:
+        cards.export(conn)
         old = write.read(week)
         if old is not None and old.get("final") is True:
             return None
@@ -86,6 +88,19 @@ def one(week: str, dry: bool = False, now: datetime | None = None) -> str | None
     if dry:
         return _summary([doc], dry=True)
     write.write_week(doc)
+    return None
+
+
+def cards_only(dry: bool = False) -> str | None:
+    """By hand: cards/latest.json alone."""
+    conn = connect()
+    try:
+        doc = cards.build(conn)
+    finally:
+        conn.close()
+    if dry:
+        return f"EXPORT · dry run (nothing written): {len(doc['cards'])} card(s)"
+    cards.write(doc)
     return None
 
 

@@ -1,8 +1,8 @@
 """Publishing the export to Decision Desk (docs/PUBLISH_PLAN.md section 2).
 
-Copies the JSON files of `drive.export_dir()` into the decision-desk clone's `veri/analiz/candidates/`, runs Decision Desk's own
-check, commits and pushes to `main`. Silent when nothing changed. Reads no database: only the files the exporter wrote, each checked
-again against `allowlist`. Never forces, never resets the remote, never touches a file outside the one folder."""
+Copies the JSON files of `drive.export_dir()` into the decision-desk clone's `veri/analiz/candidates/` (and `cards/latest.json`
+into `veri/analiz/cards/`), runs Decision Desk's own check, commits and pushes to `main`. Silent when nothing changed. Reads no database: only the files the exporter wrote, each checked
+again against `allowlist`. Never forces, never resets the remote, never touches a file outside those two folders."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from shared import config, drive
-from shared.export import allowlist, weeks
+from shared.export import allowlist, cards, weeks
 
 BOT_NAME = "investment-agents export"
 BOT_EMAIL = "export@investment-agents.invalid"   # never the owner's name or e-mail (decision-desk PLAN.md)
@@ -33,6 +33,22 @@ def clone_dir() -> Path:
 
 def target() -> str:
     return _settings().get("publish_path", "veri/analiz/candidates").strip("/")
+
+
+def cards_target() -> str:
+    """Where cards/latest.json goes: next to the weekly folder (decision-desk AJAN_PLANI.md)."""
+    default = str(Path(target()).parent / "cards")
+    return _settings().get("publish_cards_path", default).strip("/")
+
+
+def read_cards() -> dict | None:
+    try:
+        doc = cards.read()
+        if doc is not None:
+            allowlist.check_cards(doc)
+    except allowlist.ExportError as exc:
+        raise PublishError(f"cards/latest.json: {exc}") from exc
+    return doc
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -106,6 +122,8 @@ def _check(repo: Path) -> None:
 def _message(docs: dict[str, dict], names: list[str]) -> str:
     changed = sorted((Path(n).stem for n in names if weeks.WEEK_RE.match(Path(n).stem)), key=weeks.monday)
     if not changed:
+        if any("/cards/" in f"/{n}" for n in names) and not any(Path(n).name == "index.json" for n in names):
+            return "veri: ajan kartları"
         return "veri: yatırım analizi dizini"
     if len(changed) == 1:
         doc = docs.get(f"{changed[0]}.json") or {}
@@ -124,10 +142,10 @@ def _sync(repo: Path) -> None:
 
 def publish() -> str | None:
     """None when all is well (pushed, or nothing to push). Raises PublishError with one line otherwise."""
-    docs = read_export()
-    if not docs:
+    docs, card_doc = read_export(), read_cards()
+    if not docs and card_doc is None:
         return None
-    repo, path = clone_dir(), target()
+    repo, path, cpath = clone_dir(), target(), cards_target()
     if not (repo / ".git").exists():
         raise PublishError(f"no decision-desk clone at {repo} (docs/PUBLISH_PLAN.md section 4)")
     if _git(repo, "status", "--porcelain").stdout.strip():
@@ -136,20 +154,31 @@ def publish() -> str | None:
         raise PublishError("the decision-desk clone is not on main")
     _sync(repo)
 
-    _copy(docs, repo / path)
-    _git(repo, "add", "--", path)
+    folders = [path]
+    if docs:
+        _copy(docs, repo / path)
+    if card_doc is not None:
+        _copy({"latest.json": card_doc}, repo / cpath)
+        folders.append(cpath)
+    _git(repo, "add", "--", *[f for f in folders if (repo / f).exists()])
     staged = [n for n in _git(repo, "diff", "--cached", "--name-only").stdout.splitlines() if n]
     if not staged and not _ahead(repo):
         return None
-    bad = [n for n in staged if not (n.startswith(path + "/") and n.endswith(".json") and "/" not in n[len(path) + 1:])]
+
+    def inside(n: str) -> bool:
+        return any(n.startswith(f + "/") and n.endswith(".json") and "/" not in n[len(f) + 1:] for f in folders)
+
+    bad = [n for n in staged if not inside(n)]
     if bad:
-        _restore(repo, path)
-        raise PublishError(f"refused: a change outside {path}/ ({bad[0]})")
+        for f in folders:
+            _restore(repo, f)
+        raise PublishError(f"refused: a change outside {' and '.join(f + '/' for f in folders)} ({bad[0]})")
     if staged:
         try:
             _check(repo)
         except PublishError:
-            _restore(repo, path)
+            for f in folders:
+                _restore(repo, f)
             raise
         _git(repo, "commit", "-q", "-m", _message(docs, staged))
 
