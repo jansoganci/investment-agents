@@ -1,7 +1,7 @@
 """Publishing the export to Decision Desk (docs/PUBLISH_PLAN.md section 2).
 
 Copies the JSON files of `drive.export_dir()` into the decision-desk clone's `veri/analiz/candidates/` (and `cards/latest.json`
-into `veri/analiz/cards/`), runs Decision Desk's own check, commits and pushes to `main`. Silent when nothing changed. Reads no database: only the files the exporter wrote, each checked
+and the weekly card files into `veri/analiz/cards/`), runs Decision Desk's own check, commits and pushes to `main`. Silent when nothing changed. Reads no database: only the files the exporter wrote, each checked
 again against `allowlist`. Never forces, never resets the remote, never touches a file outside those two folders."""
 
 from __future__ import annotations
@@ -36,19 +36,29 @@ def target() -> str:
 
 
 def cards_target() -> str:
-    """Where cards/latest.json goes: next to the weekly folder (decision-desk AJAN_PLANI.md)."""
+    """Where the card files go: next to the weekly folder (decision-desk AJAN_PLANI.md)."""
     default = str(Path(target()).parent / "cards")
     return _settings().get("publish_cards_path", default).strip("/")
 
 
-def read_cards() -> dict | None:
-    try:
-        doc = cards.read()
-        if doc is not None:
+def read_cards() -> dict[str, dict]:
+    """name → card document (weekly files and latest.json), each checked again; an unknown file name stops the run."""
+    folder = cards.folder()
+    if not folder.is_dir():
+        return {}
+    docs = {}
+    for p in sorted(folder.glob("*.json")):
+        if p.name != "latest.json" and not weeks.WEEK_RE.match(p.stem):
+            raise PublishError(f"unexpected file in the cards folder: {p.name}")
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        try:
             allowlist.check_cards(doc)
-    except allowlist.ExportError as exc:
-        raise PublishError(f"cards/latest.json: {exc}") from exc
-    return doc
+        except allowlist.ExportError as exc:
+            raise PublishError(f"cards/{p.name}: {exc}") from exc
+        if p.name != "latest.json" and doc["week"] != p.stem:
+            raise PublishError(f"cards/{p.name} holds week {doc['week']}")
+        docs[p.name] = doc
+    return docs
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -120,9 +130,10 @@ def _check(repo: Path) -> None:
 
 
 def _message(docs: dict[str, dict], names: list[str]) -> str:
-    changed = sorted((Path(n).stem for n in names if weeks.WEEK_RE.match(Path(n).stem)), key=weeks.monday)
+    card = [n for n in names if "/cards/" in f"/{n}"]
+    changed = sorted((Path(n).stem for n in names if n not in card and weeks.WEEK_RE.match(Path(n).stem)), key=weeks.monday)
     if not changed:
-        if any("/cards/" in f"/{n}" for n in names) and not any(Path(n).name == "index.json" for n in names):
+        if card and not any(Path(n).name == "index.json" for n in names):
             return "veri: ajan kartları"
         return "veri: yatırım analizi dizini"
     if len(changed) == 1:
@@ -142,8 +153,8 @@ def _sync(repo: Path) -> None:
 
 def publish() -> str | None:
     """None when all is well (pushed, or nothing to push). Raises PublishError with one line otherwise."""
-    docs, card_doc = read_export(), read_cards()
-    if not docs and card_doc is None:
+    docs, card_docs = read_export(), read_cards()
+    if not docs and not card_docs:
         return None
     repo, path, cpath = clone_dir(), target(), cards_target()
     if not (repo / ".git").exists():
@@ -157,8 +168,8 @@ def publish() -> str | None:
     folders = [path]
     if docs:
         _copy(docs, repo / path)
-    if card_doc is not None:
-        _copy({"latest.json": card_doc}, repo / cpath)
+    if card_docs:
+        _copy(card_docs, repo / cpath)
         folders.append(cpath)
     _git(repo, "add", "--", *[f for f in folders if (repo / f).exists()])
     staged = [n for n in _git(repo, "diff", "--cached", "--name-only").stdout.splitlines() if n]

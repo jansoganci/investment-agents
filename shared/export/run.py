@@ -42,7 +42,7 @@ def sunday(now: datetime | None = None) -> str | None:
     week = weeks.of(now)
     conn = connect()
     try:
-        cards.export(conn)
+        cards.export(conn, week, final=False, now=now)
         pick = pick_run(conn, week, chain_only=True)
         if pick is None:
             return None
@@ -61,7 +61,7 @@ def final(now: datetime | None = None) -> str | None:
     week = weeks.previous(now)
     conn = connect()
     try:
-        cards.export(conn)
+        cards.export(conn, week, final=True, now=now)
         old = write.read(week)
         if old is not None and old.get("final") is True:
             return None
@@ -83,19 +83,23 @@ def one(week: str, dry: bool = False, now: datetime | None = None) -> str | None
         if old is not None and old.get("final") is True and not dry:
             return f"EXPORT · {week} is already final; it is never written again."
         doc = document(conn, pick_run(conn, week), final=weeks.ended(week, now))
+        card_doc = cards.build(conn, week, final=False, now=now) if week == weeks.of(now) else None   # cards = today's state
     finally:
         conn.close()
     if dry:
         return _summary([doc], dry=True)
     write.write_week(doc)
+    if card_doc is not None:
+        cards.write(card_doc)
     return None
 
 
-def cards_only(dry: bool = False) -> str | None:
-    """By hand: cards/latest.json alone."""
+def cards_only(dry: bool = False, now: datetime | None = None) -> str | None:
+    """By hand: this week's card file (final:false) and latest.json alone."""
+    now = now or clock.now_utc()
     conn = connect()
     try:
-        doc = cards.build(conn)
+        doc = cards.build(conn, weeks.of(now), final=False, now=now)
     finally:
         conn.close()
     if dry:
@@ -116,15 +120,21 @@ def backfill(dry: bool = False, now: datetime | None = None) -> str:
         start = weeks.of(clock.parse_utc(first))
         if weeks.monday(start) > weeks.monday(last):
             return "EXPORT · backfill: no ended week yet."
-        existing = set(write.written_weeks())
-        docs = [document(conn, pick_run(conn, w), final=True, backfilled=True)
-                for w in weeks.span(start, last) if w not in existing]
+        existing, existing_cards = set(write.written_weeks()), set(cards.written_weeks())
+        span = weeks.span(start, last)
+        docs = [document(conn, pick_run(conn, w), final=True, backfilled=True) for w in span if w not in existing]
+        card_docs = [cards.build(conn, w, final=True, backfilled=True, now=now) for w in span if w not in existing_cards]
     finally:
         conn.close()
     if not dry:
         for doc in docs:
             write.write_week(doc)
-    return _summary(docs, dry)
+        for doc in card_docs:
+            cards.write(doc)
+    text = _summary(docs, dry)
+    if card_docs:
+        text += f"\nCard files: {len(card_docs)} week(s) ({card_docs[0]['week']}…{card_docs[-1]['week']}), from the card entries"
+    return text
 
 
 def _summary(docs: list[dict], dry: bool) -> str:

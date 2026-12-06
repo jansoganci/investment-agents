@@ -503,4 +503,6 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | haftalık dosya | `weekly file` | `candidates/YYYY-Www.json` (ISO haftası, Türkiye tarihine göre) · `index.json` · `latest.json` |
 | hafta kapandı, dosya bir daha yazılmaz | `final` | Pazartesi 00:05 işi ve `--backfill` yazar; Pazar 12:00 dosyası `final: false` |
 | geriye doldurulan hafta | `backfilled` | `--backfill` ile sonradan üretilen dosya; `status` geçmişi olmadığı için boş |
+| ajan kart dosyası | `card file` | `Export/cards/YYYY-Www.json` + `latest.json`: hisse kartı başına bir satır, haftalık (`docs/EXPORT_CARDS_PLAN.md`) |
+| kartın açık eksik rakamları (dışa aktarımda) | `missing` | `[{figure, year, since}]`; çarşamba mesajının kuralı, elde tutulanlar bölümü olmadan; geriye doldurulan haftada `null` |
 | o hafta sayaç hiç çalışmadı / çalıştı ama bir şey bulmadı | `no_run` / `empty` | `no_run` = veri yok · `empty` = herkes 0 |

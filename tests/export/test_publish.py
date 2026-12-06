@@ -205,10 +205,12 @@ def test_cli_reports_a_missing_clone(db, capsys):
 
 # --- cards (decision-desk AJAN_PLANI.md) -------------------------------------------------------------------------------------------
 
-def card_doc(grade="mid"):
-    return {"schema": 1, "sample": False, "generated_at": "2026-12-06T09:00:00Z", "cards": [
+def card_doc(grade="mid", week="2026-W49"):
+    return {"schema": 1, "sample": False, "week": week, "final": False, "backfilled": False,
+            "generated_at": "2026-12-06T09:00:00Z", "cards": [
         {"ticker": "KO", "company": "Coca-Cola Co", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
-         "grade": grade, "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12"}]}
+         "grade": grade, "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12",
+         "missing": [{"figure": "interest", "year": "2025", "since": "2026-11-02"}]}]}
 
 
 def test_cards_are_published_next_to_the_weeks(dd):
@@ -223,7 +225,7 @@ def test_cards_are_published_next_to_the_weeks(dd):
     publish.publish()
     assert git(dd["origin"], "log", "-1", "--format=%s", "main") == "veri: ajan kartları"
     changed = git(dd["origin"], "diff", "--name-only", "main~1", "main").splitlines()
-    assert changed == ["veri/analiz/cards/latest.json"]
+    assert changed == ["veri/analiz/cards/2026-W49.json", "veri/analiz/cards/latest.json"]
 
 
 def test_cards_alone_are_published(dd):
@@ -232,6 +234,18 @@ def test_cards_alone_are_published(dd):
     cards.write(card_doc())
     assert publish.publish() is None
     assert json.loads(git(dd["origin"], "show", "main:veri/analiz/cards/latest.json"))["cards"][0]["grade"] == "mid"
+    assert json.loads(git(dd["origin"], "show", "main:veri/analiz/cards/2026-W49.json"))["week"] == "2026-W49"
+
+
+def test_a_card_file_with_a_wrong_week_stops_the_publish(dd):
+    from shared.export import cards
+
+    cards.write(card_doc())
+    cards.path("2026-W48").write_text(json.dumps(card_doc(week="2026-W47")))
+    before = head(dd)
+    with pytest.raises(publish.PublishError, match="2026-W48.json holds week 2026-W47"):
+        publish.publish()
+    assert head(dd) == before
 
 
 def test_a_bad_cards_file_stops_the_publish(dd):

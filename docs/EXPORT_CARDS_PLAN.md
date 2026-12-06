@@ -1,7 +1,7 @@
 # EXPORT_CARDS_PLAN — weekly card files and missing figures for Decision Desk
 
-Status: **plan (leg 1), 2026-12-06.** The owner approved building it right after the plan ("bitince başlat, implement et",
-2026-12-06); the code comes in its own PR, which the owner merges. Written from `main` at `ef5c6ad`.
+Status: **built (leg 2), 2026-12-06** — the owner approved building it right after the plan ("bitince başlat, implement et",
+2026-12-06). Stacked on the cards branch (PR #19, on the publish PR #17); merge those first. Written from `main` at `ef5c6ad`.
 
 Decision Desk side: decision-desk `AJAN_GECMIS_PLANI.md` (the "Eksik veri" tab and the single-stock week-by-week view). This plan
 extends the card export that decision-desk `AJAN_PLANI.md` (PR #39) defines (`Export/cards/latest.json`); it changes nothing in
