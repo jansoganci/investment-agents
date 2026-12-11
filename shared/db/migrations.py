@@ -543,6 +543,17 @@ CREATE TRIGGER counts_no_delete BEFORE DELETE ON counts
 BEGIN SELECT RAISE(ABORT, 'counts is append-only: rows are never deleted'); END;
 """
 
+STEP_14 = """
+-- The moat of the first thesis (2026-12-11; roadmap 10.6, B1): who the customer is, what keeps rivals out, and whether the filing and
+-- the figures show it. Written on the agent 3 entry that carries a new thesis (and on the card reviews); NULL everywhere else.
+-- `none` status = no moat shown (the model saw none, or its quote is not in the filing).
+ALTER TABLE card_entries ADD COLUMN moat_customer TEXT
+    CHECK (moat_customer IN ('consumers', 'businesses', 'governments', 'mixed'));
+ALTER TABLE card_entries ADD COLUMN moat_kind TEXT
+    CHECK (moat_kind IN ('brand', 'switching_cost', 'network', 'cost_advantage', 'scale', 'licence', 'technology', 'none'));
+ALTER TABLE card_entries ADD COLUMN moat_status TEXT CHECK (moat_status IN ('shown', 'claimed', 'none'));
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -558,6 +569,7 @@ STEPS: list[tuple[int, str]] = [
     (11, STEP_11),
     (12, STEP_12),
     (13, STEP_13),
+    (14, STEP_14),
 ]
 
 

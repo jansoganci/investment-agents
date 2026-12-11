@@ -596,6 +596,7 @@ is hard and error-prone for an AI; it would make version 1 harder.
 - Prose sits outside the blocks, under fixed subheadings: `### Summary` · `### Thesis` ·
   `### What changed`.
 - `### Thesis` always has two parts: why it is owned (at most 3 points) and 3 things that would break the thesis. The heading stays short so code can find `### Thesis`.
+  Since 2026-12-11 a first thesis starts with a `Moat:` line (and an `Evidence:` line when a quote was found) before the two parts (rule 55).
 - Closing a warning: a user note entry (`## 2026-11-06 · note · user` → "U1 closed because …"); the agent reads it on the next
   run and does not reopen it unless the condition has changed.
 - Sample skeleton: `BAGLAM.md` section 7 (the current skeleton).
@@ -885,6 +886,16 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     writer 64,000, `ai.timeout_s` 1,200 s. DeepSeek's own page lists 384K as the maximum output. Only used tokens are billed; a
     cut call was billed and gave nothing. Calls with their own smaller limit (sentence, companies, tags, reading, news) unchanged.
     The code's models stay DeepSeek-first (my API key); Hermes' chat runs on my ChatGPT subscription (separate, not the code).
+55. **The moat in the first thesis (B1 + B2, my approval of 2026-12-11; roadmap 10.6).** The thesis call also returns the moat:
+    customer and kind from fixed lists (`GLOSSARY.md`), one sentence why a rival cannot easily take the customers, and a word-for-word
+    quote. Code checks the quote (`filing.quote_ok`) and the figures: `shown` = quote found and capital return `good` (or operating
+    margin and margin stability both `good`) · `claimed` = quote found, figures do not agree (one info line on the card and in the
+    message) · `none` = kind `none` or no quote found. The moat is one more item of the reading audit; a failed moat item only turns
+    the moat into `none` (it never marks the entry `unverified` and never holds a sell suggestion). At least one of the 3 breaks says
+    how the moat could wear away, with a measurable sign where possible. The moat never changes the grade. It goes to the card (a
+    `Moat:` line under `### Thesis` and `moat:` in the data block) and to `card_entries` (`moat_customer`, `moat_kind`,
+    `moat_status`; database version 14). Asked only when a first thesis is written (and later in the card reviews); a thesis check
+    does not ask it again. Cards written before keep their old thesis until their review.
 
 **When agent 3's acceptance test counts as passed (my decision, 2026-10-09).** Each round of real data finds a few new small
 cases, so without a line the polishing never ends and the next agents wait (fixed rule 5). Round 2 (fresh `~/uat3-data`, the

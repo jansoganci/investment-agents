@@ -284,6 +284,10 @@ def data_block(r: Result, source: dict, part=None) -> dict:
     if part:
         if part.thesis_status:
             data["thesis_status"] = part.thesis_status
+        if part.thesis and part.thesis.get("moat"):  # roadmap 10.6, B1
+            m = part.thesis["moat"]
+            data["moat"] = {"customer": m["customer"], "kind": m["kind"], "status": m["status"], "why": m["why"],
+                            "quote": m["quote"] or None}
         if part.check:
             data["thesis_check"] = {k: v for k, v in part.check.items() if v not in (None, "")}
         if part.audits:
