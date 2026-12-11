@@ -53,9 +53,24 @@ Answer with JSON only: a list of {"id": "<item id>", "answer": "...", "quote": "
 
 THESIS_SYSTEM = """You write the investment thesis of one company for a long-term investor, in plain English, from the numbers
 and the excerpts you are given. Answer with JSON only:
-{"reasons": ["why it is owned", ...at most 3], "breaks": ["a thing that would break the thesis", exactly 3]}
+{"moat": {"customer": "consumers" | "businesses" | "governments" | "mixed",
+          "kind": "brand" | "switching_cost" | "network" | "cost_advantage" | "scale" | "licence" | "technology" | "none",
+          "why": "one sentence: why a rival cannot easily take these customers",
+          "quote": "one or two sentences from the excerpts, word for word, that show it; empty when the kind is none"},
+ "reasons": ["why it is owned", ...at most 3],
+ "breaks": ["a thing that would break the thesis", exactly 3]}
+The moat: ask yourself how you would like to compete with this business if you had ample money and good people. Pick the one
+kind that fits best. High margins or fast growth are not a moat by themselves: the moat is the reason they last. If the excerpts
+show nothing that keeps customers in or rivals out, answer "none"; do not guess.
 Each break must be something an investor could see happen in a later filing (a measure turning, a segment shrinking, debt
-rising past a level), not a vague worry."""
+rising past a level), not a vague worry. At least one break says how the moat could wear away (a rival copies it, customers
+switch, technology or rules change, margins fall toward the rest of the industry), with a measurable sign where you can (for
+example "gross margin below 60% two years running"). When the kind is "none", that break watches the margin and the market
+share against rivals."""
+
+# The moat (roadmap 10.6, B1): fixed value lists, the same as the database's (step 14).
+MOAT_CUSTOMERS = ("consumers", "businesses", "governments", "mixed")
+MOAT_KINDS = ("brand", "switching_cost", "network", "cost_advantage", "scale", "licence", "technology", "none")
 
 CHECK_SYSTEM = """You check whether a company's thesis is still true after its newest filing. You are given the thesis (why it
 is owned and 3 things that would break it), my later notes, the new numbers, and excerpts. Answer with JSON only:
@@ -107,7 +122,7 @@ class Context:
 @dataclass
 class AIPart:
     why: list = field(default_factory=list)
-    thesis: dict | None = None              # {"reasons": [...], "breaks": [...]} written now
+    thesis: dict | None = None              # {"moat": {...}, "reasons": [...], "breaks": [...]} written now
     thesis_status: str | None = None
     check: dict | None = None               # {"status", "point", "reason", "quote"} of the thesis check
     audits: list = field(default_factory=list)
@@ -239,20 +254,60 @@ def ask_why(r, text: str, ctx: Context) -> list[Why]:
 def first_thesis(r, why: list[Why], text: str, ctx: Context) -> dict:
     prompt = (f"Company: {ctx.company} ({ctx.ticker}). Lynch type {r.lynch_type}, grade {r.grade}.\nNUMBERS:\n{_facts_block(r)}\n"
               "WHY ANSWERS:\n" + "\n".join(f"- {w.what}: {w.answer}" for w in why if w.verified)
-              + "\n\nFILING EXCERPTS:\n" + _excerpts(text, ["we sell", "our customers", "segment", "revenue", "competition", "products"]))
+              + "\n\nFILING EXCERPTS:\n" + _excerpts(text, ["we sell", "our customers", "segment", "revenue", "competition", "products",
+                                                       "competitive", "brand", "patent"]))
 
     def check(d):
         if not (isinstance(d.get("reasons"), list) and 1 <= len(d["reasons"]) <= 3 and all(isinstance(x, str) and x for x in d["reasons"])):
             raise ValueError("`reasons` must be 1 to 3 sentences")
         if not (isinstance(d.get("breaks"), list) and len(d["breaks"]) == 3 and all(isinstance(x, str) and x for x in d["breaks"])):
             raise ValueError("`breaks` must be exactly 3 sentences")
+        m = d.get("moat")
+        if not isinstance(m, dict):
+            raise ValueError("`moat` must be an object")
+        if m.get("customer") not in MOAT_CUSTOMERS:
+            raise ValueError("`moat.customer` must be one of " + ", ".join(MOAT_CUSTOMERS))
+        if m.get("kind") not in MOAT_KINDS:
+            raise ValueError("`moat.kind` must be one of " + ", ".join(MOAT_KINDS))
+        if not (isinstance(m.get("why"), str) and m["why"].strip()):
+            raise ValueError("`moat.why` must be one sentence")
+        if not isinstance(m.get("quote", ""), str):
+            raise ValueError("`moat.quote` must be text")
 
     data = ask_json("strong", THESIS_SYSTEM, prompt, check, ctx)
-    return {"reasons": [x.strip() for x in data["reasons"]], "breaks": [x.strip() for x in data["breaks"]]}
+    return {"moat": moat_of(r, data["moat"], text),
+            "reasons": [x.strip() for x in data["reasons"]], "breaks": [x.strip() for x in data["breaks"]]}
+
+
+def figures_show_moat(r) -> bool:
+    """The figures agree with a moat: capital return good, or operating margin good and stable (roadmap 10.6, B1)."""
+    mark = lambda name: (r.measures.get(name) or {}).get("mark")
+    return mark("capital_return") == "good" or (mark("operating_margin") == "good" and mark("margin_stability") == "good")
+
+
+def moat_of(r, m: dict, text: str) -> dict:
+    """The model's moat with its status: `shown` (the quote is in the filing and the figures agree), `claimed` (the quote is
+    there, the figures do not agree) or `none` (no moat named, or its quote is not in the filing)."""
+    kind, quote = m["kind"], (m.get("quote") or "").strip()
+    min_chars = (config.settings().get("ai") or {}).get("min_quote_chars", 20)
+    verified = kind != "none" and bool(quote) and filing.quote_ok(text, quote, min_chars)
+    status = "none" if not verified else ("shown" if figures_show_moat(r) else "claimed")
+    return {"customer": m["customer"], "kind": kind, "why": m["why"].strip(), "quote": quote if verified else "", "status": status}
+
+
+def moat_line(m: dict) -> str:
+    """One line for the card and the analysis message."""
+    said = {"shown": "shown in the filing and the figures", "claimed": "claimed in the filing, not seen in the figures",
+            "none": "no moat shown" if m.get("kind") == "none" else "no quote found in the filing"}.get(m.get("status"))
+    return f"{m.get('kind')} · customers: {m.get('customer')}" + (f" · {said}" if said else "") + f" — {m.get('why', '')}"
 
 
 def thesis_text(t: dict) -> str:
-    return ("Why it is owned:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["reasons"], 1))
+    moat = ""
+    if t.get("moat"):
+        m = t["moat"]
+        moat = f"Moat: {moat_line(m)}\n" + (f'Evidence: "{m["quote"]}"\n' if m.get("quote") else "")
+    return (moat + "Why it is owned:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["reasons"], 1))
             + "\nWhat would break it:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["breaks"], 1)))
 
 
@@ -354,9 +409,14 @@ def _period(v) -> str:
     return "FY"
 
 
-def reading_items(why: list[Why]) -> list[dict]:
-    return [{"id": w.id, "claim": w.answer, "quote": w.quote, "kind": w.kind, "what": w.what, "terms": []}
-            for w in why if w.verified]
+def reading_items(why: list[Why], thesis: dict | None = None) -> list[dict]:
+    items = [{"id": w.id, "claim": w.answer, "quote": w.quote, "kind": w.kind, "what": w.what, "terms": []}
+             for w in why if w.verified]
+    m = (thesis or {}).get("moat")
+    if m and m["status"] != "none":  # the moat's reason must be in its quote too (roadmap 10.6, B1)
+        items.append({"id": "moat", "claim": f"moat {m['kind']} ({m['customer']}): {m['why']}", "quote": m["quote"],
+                      "kind": "company_specific", "what": "the moat: why a rival cannot easily take the customers", "terms": []})
+    return items
 
 
 def should_audit(ctx: Context, r, previous_grade: str | None, data_check: bool) -> set[str]:
@@ -411,8 +471,14 @@ def run_ai(r, text: str, ctx: Context) -> AIPart:
     if "figure" in kinds:
         audit("figure", figure_items(r))
     if "reading" in kinds:
-        audit("reading", reading_items(part.why))
-    part.unverified = any(a.result == "fail" for a in part.audits)
+        res = audit("reading", reading_items(part.why, part.thesis))
+        if res is not None and part.thesis and any(i["id"] == "moat" for i in res.failed()):
+            part.thesis["moat"].update(status="none", quote="")  # the auditor says the quote does not show it
+            part.notes.append("Moat: the auditor says the quote does not show it — kept as no moat shown.")
+    if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":
+        part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "
+                          "do not show it yet.")
+    part.unverified = any(_real_fails(a) for a in part.audits)
 
     if trig:
         evidence = _evidence(r, part, trig)
@@ -425,6 +491,11 @@ def run_ai(r, text: str, ctx: Context) -> AIPart:
     return part
 
 
+def _real_fails(a) -> list[dict]:
+    """The failed items that count against the entry: a failed moat item only turns the moat into "no moat shown"."""
+    return [i for i in a.failed() if i.get("id") != "moat"] if a.result == "fail" else []
+
+
 def hold_reason(done: dict) -> tuple[str, str] | None:
     """Why a sell suggestion is held back, or None when every audit behind it passed (roadmap, "Changes after the phase 2 audit").
     The figure audit and the sell audit must have run and passed; the reading audit must pass when it ran."""
@@ -435,13 +506,14 @@ def hold_reason(done: dict) -> tuple[str, str] | None:
     errors = [a for a in ran if a.error]
     if errors:
         return "not_run", "; ".join(f"{a.audit}: {a.error}" for a in errors)
-    failed = [a for a in ran if a.result == "fail"]
+    failed = [a for a in ran if _real_fails(a)]
     if failed:
-        return "disagrees", "; ".join(f"{a.audit}: " + ", ".join(i["id"] for i in a.failed()) for a in failed)
-    unconfirmed = [a for a in ran if a.result != "pass"]
+        return "disagrees", "; ".join(f"{a.audit}: " + ", ".join(i["id"] for i in _real_fails(a)) for a in failed)
+    open_ = lambda a: [i for i in a.items if i["verdict"] != "pass" and i.get("id") != "moat"]  # the moat never holds a sell suggestion
+    unconfirmed = [a for a in ran if a.result != "pass" and (open_(a) or not a.items)]
     if unconfirmed:
         return "unconfirmed", "; ".join(
-            f"{a.audit} ({sum(i['verdict'] != 'pass' for i in a.items)} of {len(a.items)} items not confirmed)" for a in unconfirmed)
+            f"{a.audit} ({len(open_(a))} of {len(a.items)} items not confirmed)" for a in unconfirmed)
     return None
 
 

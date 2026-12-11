@@ -67,6 +67,7 @@ Köşeli parantez isteğe bağlı. `fundamental` kaydında kaynak olur (ör. `20
 | Önceki kayda göre ne değişti | What changed |
 
 `### Thesis` altında iki parça olur: neden sahip olunduğu (en çok 3 madde) ve tezi bozacak 3 şey. Başlık kısa kalır; kod `### Thesis` satırını arar.
+2026-12-11'den beri yazılan ilk tezlerde bu iki parçanın önünde bir `Moat:` satırı (ve alıntı varsa `Evidence:` satırı) durur; eski tezler olduğu gibi kalır.
 
 ## Kartın içindeki YAML
 
@@ -265,6 +266,11 @@ Bugünkü klasör adı durur. Sağ sütun, çeviride ve yeni kodda kullanılacak
 `signals` durumu: bekliyor → `pending` · bitti → `done`.
 
 `card_entries` tez durumu (`thesis_status`): sağlam → `intact` · bozuldu → `broken` · izle → `watch`.
+
+Hendek (`card_entries`, 2026-12-11; yalnız yeni tez yazılan girişte, başka yerde boş):
+- müşteri (`moat_customer`): tüketici → `consumers` · şirketler → `businesses` · devlet → `governments` · karışık → `mixed`
+- tür (`moat_kind`): marka → `brand` · geçiş maliyeti → `switching_cost` · ağ etkisi → `network` · maliyet avantajı → `cost_advantage` · ölçek → `scale` · lisans / düzenleme → `licence` · patent / teknoloji → `technology` · görünür hendek yok → `none`
+- sonuç (`moat_status`): gösterildi (alıntı dosyada, rakamlar destekliyor) → `shown` · iddia var, rakamda görünmüyor → `claimed` · gösterilmedi (hendek yok ya da alıntı dosyada yok) → `none`
 
 `holdings` satır türü: alış → `buy` · satış → `sell` · temettü → `dividend` · bölünme → `split`.
 

@@ -305,10 +305,13 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
                      (cik, r.lynch_type, r.grade, day, r.out_of_scope, day,
                       r.sector if sector_moved else (old_sector or r.sector), _country(subs),
                       (subs.get("exchanges") or [None])[0], sid))
+        moat = (part.thesis or {}).get("moat") if part else None  # roadmap 10.6, B1: only on an entry with a new thesis
         conn.execute("INSERT INTO card_entries (stock_id, date, record, who, source, grade, lynch_type, thesis_status, "
-                     "unverified, filing, created_at) VALUES (?, ?, 'fundamental', 'agent_3', ?, ?, ?, ?, ?, ?, ?)",
+                     "unverified, filing, moat_customer, moat_kind, moat_status, created_at) "
+                     "VALUES (?, ?, 'fundamental', 'agent_3', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (sid, day, source["label"], r.grade, r.lynch_type, part.thesis_status if part else None,
-                      1 if part and part.unverified else 0, facts.latest_accn, now))
+                      1 if part and part.unverified else 0, facts.latest_accn,
+                      moat["customer"] if moat else None, moat["kind"] if moat else None, moat["status"] if moat else None, now))
         for a in (part.audits if part else []):
             auditor.save(conn, sid, a, facts.latest_accn)
         _save_financials(conn, sid, facts, r, now)
@@ -348,6 +351,8 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
     if n_missing:
         lines.append(f"New missing figures: {n_missing} (see /missing)")
     lines.extend(market_notes)
+    if part is not None and part.thesis and part.thesis.get("moat"):
+        lines.append("Moat: " + ai_parts.moat_line(part.thesis["moat"]))
     if part is not None:
         lines.extend(part.lines())
     lines.append(f"Card: {path}")

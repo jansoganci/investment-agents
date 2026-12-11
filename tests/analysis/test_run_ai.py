@@ -25,10 +25,13 @@ def test_the_first_ai_run_writes_the_thesis_the_answers_and_the_audits(db, env, 
     with runlog.run("analysis") as r:
         out = run.analyze(db, "NVDA", src, today="2026-10-06", use_ai=True, run=r)
     body = drive.find_card("NVDA").read_text()
-    assert "### Thesis\nWhy it is owned:\n1. It sells the chips AI runs on." in body
+    assert "### Thesis\nMoat: technology · customers: businesses · shown in the filing and the figures" in body
+    assert "Why it is owned:\n1. It sells the chips AI runs on." in body
     assert "What would break it:\n1. Revenue growth turns negative." in body and "3. A major customer leaves." in body
-    entry = db.execute("SELECT thesis_status, unverified FROM card_entries").fetchone()
-    assert entry == ("intact", 0)
+    assert "moat:" in body and "kind: technology" in body  # the data block keeps the moat too
+    entry = db.execute("SELECT thesis_status, unverified, moat_customer, moat_kind, moat_status FROM card_entries").fetchone()
+    assert entry == ("intact", 0, "businesses", "technology", "shown")
+    assert "Moat: technology · customers: businesses" in out.text
     assert sorted(x[0] for x in db.execute("SELECT audit FROM audits")) == ["figure", "reading"]  # a first card: cards 1 + 2
     assert db.execute("SELECT count(*) FROM ai_calls").fetchone()[0] == len(fake.calls) >= 4
     # NVDA was new: its number did not exist while the AI ran; every call is linked to it once it is saved (GE, 2026-10-06)
@@ -55,6 +58,7 @@ def test_a_second_run_checks_the_thesis_and_does_not_write_a_new_one(db, env, sr
     assert "Unchanged — see the thesis of 2026-10-06. Status: watch. debt is up, still covered" in last["body"]
     assert "thesis_check:" in last["body"]
     assert db.execute("SELECT thesis_status FROM card_entries ORDER BY id DESC").fetchone()[0] == "watch"
+    assert db.execute("SELECT moat_kind FROM card_entries ORDER BY id DESC").fetchone()[0] is None  # a check asks no moat
     assert "Thesis watch: debt is up, still covered" in out.text
     # the thesis the next check reads is still the first one
     assert card.last_thesis(drive.find_card("NVDA").read_text())[0] == "2026-10-06"

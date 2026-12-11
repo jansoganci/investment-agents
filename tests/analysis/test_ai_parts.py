@@ -18,8 +18,10 @@ pytestmark = pytest.mark.usefixtures("db")
 TEXT = filing_text("NVDA")["text"]
 NOTES = "As of July 26, 2026, we had $33.5 billion aggregate principal amount of senior notes outstanding."
 R = analyse_run("NVDA", quarters=True)
-THESIS = {"reasons": ["It sells the chips AI runs on.", "Cash flow pays for the growth."],
-          "breaks": ["Revenue growth turns negative.", "Debt rises above free cash flow for years.", "A major customer leaves."]}
+MOAT = {"customer": "businesses", "kind": "technology", "why": "Its software ties developers to its chips.", "quote": NOTES}
+THESIS = {"moat": MOAT, "reasons": ["It sells the chips AI runs on.", "Cash flow pays for the growth."],
+          "breaks": ["Revenue growth turns negative.", "Gross margin falls below 60% two years running.", "A major customer leaves."]}
+SHOWN = dict(MOAT, status="shown")  # the quote is in the filing and NVDA's capital return is good
 
 
 def ctx(**kw):
@@ -70,21 +72,45 @@ def test_every_flag_and_every_weak_measure_gets_a_why_item():
 
 
 def test_the_first_thesis_has_at_most_3_reasons_and_exactly_3_breaks(monkeypatch):
-    fake = FakeAI(lambda *a: {"reasons": ["a"], "breaks": ["one", "two"]}).install(monkeypatch)
-    answers = iter([{"reasons": ["a"], "breaks": ["one", "two"]}, THESIS])
+    fake = FakeAI(lambda *a: {"moat": MOAT, "reasons": ["a"], "breaks": ["one", "two"]}).install(monkeypatch)
+    answers = iter([{"moat": MOAT, "reasons": ["a"], "breaks": ["one", "two"]}, THESIS])
     fake.handler = lambda *a: next(answers)
     t = parts.first_thesis(R, [], TEXT, ctx())
-    assert t == THESIS and len(fake.calls) == 2  # a bad shape is told and tried once more
+    assert t == dict(THESIS, moat=SHOWN) and len(fake.calls) == 2  # a bad shape is told and tried once more
     assert "could not be used" in fake.calls[1][2]
-    FakeAI(lambda *a: {"reasons": ["a"], "breaks": ["one"]}).install(monkeypatch)
+    FakeAI(lambda *a: {"moat": MOAT, "reasons": ["a"], "breaks": ["one"]}).install(monkeypatch)
     with pytest.raises(parts.AIFormatError):
         parts.first_thesis(R, [], TEXT, ctx())
 
 
+def test_the_moat_must_use_the_fixed_lists(monkeypatch):
+    for bad in ({"reasons": ["a"], "breaks": ["1", "2", "3"]},                              # no moat at all
+                {**THESIS, "moat": {**MOAT, "kind": "monopoly"}},                          # a kind not on the list
+                {**THESIS, "moat": {**MOAT, "customer": "everyone"}},
+                {**THESIS, "moat": {**MOAT, "why": " "}}):
+        FakeAI(lambda *a, bad=bad: bad).install(monkeypatch)
+        with pytest.raises(parts.AIFormatError):
+            parts.first_thesis(R, [], TEXT, ctx())
+
+
+def test_the_moat_is_shown_only_with_a_quote_and_figures_that_agree():
+    assert parts.moat_of(R, MOAT, TEXT)["status"] == "shown"
+    rivn = analyse_run("RIVN")  # weak capital return and operating margin: the figures do not show a moat
+    assert parts.moat_of(rivn, MOAT, TEXT)["status"] == "claimed"
+    made_up = parts.moat_of(R, {**MOAT, "quote": "Nvidia holds 99% of every market it serves."}, TEXT)
+    assert (made_up["status"], made_up["quote"], made_up["kind"]) == ("none", "", "technology")  # no quote: not shown
+    none = parts.moat_of(R, {**MOAT, "kind": "none", "quote": NOTES}, TEXT)
+    assert none["status"] == "none" and none["quote"] == ""
+
+
 def test_the_thesis_text_is_plain_and_numbered():
-    txt = parts.thesis_text(THESIS)
+    old = {k: v for k, v in THESIS.items() if k != "moat"}  # a thesis written before the moat (2026-12-11) reads as before
+    txt = parts.thesis_text(old)
     assert txt.startswith("Why it is owned:\n1. It sells") and "What would break it:\n1. Revenue" in txt
     assert txt.endswith("3. A major customer leaves.")
+    txt = parts.thesis_text(dict(THESIS, moat=SHOWN))
+    assert txt.startswith("Moat: technology · customers: businesses · shown in the filing and the figures — Its software")
+    assert f'Evidence: "{NOTES}"\nWhy it is owned:\n1. It sells' in txt and "What would break it:\n1. Revenue" in txt
 
 
 def test_a_thesis_is_never_broken_without_a_verified_quote(monkeypatch):
@@ -110,8 +136,26 @@ def test_the_drop_alert_check_with_news_only_says_watch(monkeypatch):
 def test_a_first_card_gets_the_thesis_and_both_audits(monkeypatch):
     FakeAI(handler()).install(monkeypatch)
     part = parts.run_ai(R, TEXT, ctx())
-    assert part.thesis == THESIS and part.thesis_status == "intact" and part.check is None
+    assert part.thesis == dict(THESIS, moat=SHOWN) and part.thesis_status == "intact" and part.check is None
     assert sorted(a.audit for a in part.audits) == ["figure", "reading"] and not part.unverified and part.sell is None
+    reading = next(a for a in part.audits if a.audit == "reading")
+    assert "moat" in [i["id"] for i in reading.items]  # the moat's reason is checked against its quote
+
+
+def test_a_failed_moat_item_only_drops_the_moat(monkeypatch):
+    FakeAI(handler(verdict={"moat": "fail"})).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx())
+    assert part.thesis["moat"]["status"] == "none" and part.thesis["moat"]["quote"] == ""
+    assert not part.unverified and any(line.startswith("Moat: the auditor says") for line in part.lines())
+    assert parts.hold_reason({"figure": parts.auditor.AuditResult("figure", "pass", [{"id": "liquid", "verdict": "pass"}]),
+                              "sell": parts.auditor.AuditResult("sell", "pass", [{"id": "sell", "verdict": "pass"}]),
+                              "reading": next(a for a in part.audits if a.audit == "reading")}) is None
+
+
+def test_a_claimed_moat_is_said_in_the_message(monkeypatch):
+    FakeAI(handler()).install(monkeypatch)
+    part = parts.run_ai(analyse_run("RIVN"), TEXT, ctx(ticker="RIVN", company="Rivian"))
+    assert part.thesis["moat"]["status"] == "claimed" and any("Moat claimed but not seen in the figures" in x for x in part.lines())
 
 
 def test_an_audit_fail_marks_the_entry_unverified_and_says_which_figure(monkeypatch):
