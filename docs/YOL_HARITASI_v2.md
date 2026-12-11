@@ -1500,6 +1500,13 @@ The rest of `final/compare.md` §4 (35 items) is not decided yet.
   Wednesday message → E3 → F1 + F2; (2) then the three heavy items of the other 28: **C1** the FCF-yield threshold tied to the US
   10-year rate (it changes every stock's price line) · **E1** a sector-weight warning in the Sunday summary · **A1** capital return
   without goodwill (net tangible) beside today's figure; (3) last, the card reviews. Each is built only after my yes.
+- **B1 + B2 design, first decisions (2026-12-11):** the moat is asked in the first thesis (same call): customer (`consumers` ·
+  `businesses` · `governments` · `mixed`), kind (`brand` · `switching_cost` · `network` · `cost_advantage` · `scale` · `licence` ·
+  `technology` · `none`; list approved as it is), one sentence why a rival cannot easily take the customers, and a word-for-word quote
+  from the filing. Result: `shown` (quote checked and the figures agree: capital return good, or operating margin good and stable) ·
+  `claimed` (quote but the figures do not agree → a warning) · `none`. **The moat does not change the grade** (my decision). **It is
+  stored in the database** (my decision; layout proposed, waiting for my yes). B2: still 3 breaks, at least one about how the moat
+  could wear away. Asked only in the first thesis and in the card reviews.
 - **The other 25 items of `final/compare.md`:** 13 medium (A2, A3, A5, C2, D1, D2, E2, E5, E6, E9, F4, G1, G2; G1, the market-value
   band, already waits for my decision) — looked at later, maybe never · 12 light, already covered or only for a wider scope (A6, B3,
   C3, C4, E7, E8, F3, F5, G3, G4, H1, H2) — not now.
