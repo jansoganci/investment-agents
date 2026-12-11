@@ -1472,3 +1472,21 @@ on its own, after its design is written and I say yes (fixed rule 5 and the appr
 | A4 | **Capital intensity** | Yes | Capex ÷ revenue (or ÷ operating cash) and its 3-year direction. Design open. Why now: AI capex is rising fast while returns are uncertain (also seen in CDS spreads). Buffett: "Think airlines" (2007); the Magnificent 7 question (2025 meeting). |
 
 The rest of `final/compare.md` §4 (35 items) is not decided yet.
+
+**Where I see the results (my decisions, 2026-12-11):**
+
+| Item | Card (Drive `card.md`) | Telegram | Decision Desk (karar.truecost.lol) |
+|---|---|---|---|
+| B1 + B2 | in the thesis of every new card | in the analysis message; the bulletin's thesis tag uses the new breaks | yes, on the Ajan page next to the card (after card and Telegram work) |
+| A4 | as a measure in every analysis | only when it becomes a warning (agent 3's notes in the Sunday summary) | yes, as a measure on the Ajan page (later) |
+| D3 | my answer ("not selling, because …") as a dated note | **the Wednesday open-items message**, at the top: sell suggestions waiting for an answer | **no** (portfolio) |
+| E3 | — | the `bought` preview, before I confirm | **no** (portfolio) |
+| F1 + F2 | — | the first Sunday of the month (comparison block), January (yearly block); the same text in Drive `Weekly/` | **no** (portfolio) |
+
+- **The export rule stays as it is:** nothing about my portfolio (holdings, values, `in_portfolio`, the shadows) ever goes to Decision Desk
+  (`docs/EXPORT_PLAN.md`; my decision of 2026-12-05, confirmed 2026-12-11).
+- **The Wednesday open-items message gets a redesign** (it is hard to read today); D3 is designed together with it.
+- **Existing cards are reviewed again under the new rules, last, in parts:** after B1, B2 and A4 are built and tried, two cards per step
+  (10 cards → 5 steps). The card is append-only, so a review is a new dated entry, never a rewrite of the old thesis.
+- **Order of the design sessions:** B1 + B2 → A4 → D3 with the Wednesday message → E3 → F1 + F2 (TÜFE source chosen there) → the
+  card reviews. Each is built only after my yes.
