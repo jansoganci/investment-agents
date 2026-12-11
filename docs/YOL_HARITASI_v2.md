@@ -1496,5 +1496,10 @@ The rest of `final/compare.md` §4 (35 items) is not decided yet.
   same month a year earlier − 1 (not a 12-month average). Always the last month that has a value; a month that has not come out yet is
   never shown as new. The figures are checked against TCMB's own table on the first run. US inflation: FRED (chosen in the F1 + F2 design).
 - **The card reviews are on the to-do list, after everything else is built** (my decision, 2026-12-11); I may run them from the Air.
-- **Order of the design sessions:** B1 + B2 → A4 → D3 with the Wednesday message → E3 → F1 + F2 (TÜFE source chosen there) → the
-  card reviews. Each is built only after my yes.
+- **Order of the work (my decision, 2026-12-11):** (1) the first package, one design session each: B1 + B2 → A4 → D3 with the
+  Wednesday message → E3 → F1 + F2; (2) then the three heavy items of the other 28: **C1** the FCF-yield threshold tied to the US
+  10-year rate (it changes every stock's price line) · **E1** a sector-weight warning in the Sunday summary · **A1** capital return
+  without goodwill (net tangible) beside today's figure; (3) last, the card reviews. Each is built only after my yes.
+- **The other 25 items of `final/compare.md`:** 13 medium (A2, A3, A5, C2, D1, D2, E2, E5, E6, E9, F4, G1, G2; G1, the market-value
+  band, already waits for my decision) — looked at later, maybe never · 12 light, already covered or only for a wider scope (A6, B3,
+  C3, C4, E7, E8, F3, F5, G3, G4, H1, H2) — not now.
