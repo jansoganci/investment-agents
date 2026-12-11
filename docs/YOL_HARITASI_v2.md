@@ -1488,5 +1488,13 @@ The rest of `final/compare.md` §4 (35 items) is not decided yet.
 - **The Wednesday open-items message gets a redesign** (it is hard to read today); D3 is designed together with it.
 - **Existing cards are reviewed again under the new rules, last, in parts:** after B1, B2 and A4 are built and tried, two cards per step
   (10 cards → 5 steps). The card is append-only, so a review is a new dated entry, never a rewrite of the old thesis.
+- **D3 asks every week (my decision, 2026-12-11):** only for a held stock with an open sell suggestion from agent 3, in every
+  Wednesday message until I answer.
+- **TÜFE source (my decision, 2026-12-11):** TCMB EVDS 3 (free REST API, JSON; TÜİK's figures). Series `TP.TUKFIY2025.GENEL` (general
+  CPI, 2025 = 100). The key comes from my EVDS profile (Profilim → API Key), sits in `.env` as `EVDS_API_KEY` and goes in the request's
+  `key` header, never in the address. Monthly change = this month's index ÷ last month's − 1; yearly change = this month's index ÷ the
+  same month a year earlier − 1 (not a 12-month average). Always the last month that has a value; a month that has not come out yet is
+  never shown as new. The figures are checked against TCMB's own table on the first run. US inflation: FRED (chosen in the F1 + F2 design).
+- **The card reviews are on the to-do list, after everything else is built** (my decision, 2026-12-11); I may run them from the Air.
 - **Order of the design sessions:** B1 + B2 → A4 → D3 with the Wednesday message → E3 → F1 + F2 (TÜFE source chosen there) → the
   card reviews. Each is built only after my yes.
