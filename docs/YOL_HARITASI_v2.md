@@ -1453,3 +1453,40 @@ has run cleanly for 4 weeks.
 judgement-based) · industry structure, macro and geopolitics maps (need forecasts) · the old intelligence module `ri/` (the Eye and
 the Counter do this) · the run registry (the card is already append-only and dated) · GREEN / ORANGE / RED synthesis (solid / mid /
 weak does the same job, simply) · a second price source (the old Stooq is broken).
+
+### 10.6 Decisions from the Berkshire study (2026-12-11) — decided, NOT built
+
+Source: the private repo `jansoganci/berkshire-study` (every Berkshire letter 1965–2024 and meeting 1994–2025), its
+`final/compare.md` (Buffett's rules ↔ this system, a gap list; item IDs below are that file's) and two independent audits of it.
+Only the analysis after the reading is in scope (agent 3, agent 4); the Eye and the Counter are unchanged. **Each item below is built
+on its own, after its design is written and I say yes (fixed rule 5 and the approval rule).** Design of B1, A4 and D3 comes first.
+
+| ID | Item | Decision | Notes |
+|---|---|---|---|
+| B1 | **Moat question in the first thesis: "why is it good, and will it last?"** | Yes | Design open: what is asked, the criterion, what answer comes back, how it is used. The figures behind "is it good" stay. The 10 measures live only in the card's data block (raw figures are in `financials`, PEG / FCF yield in `valuations`); comparing a stock with its rivals needs the measures in a table or recomputed from `financials`, and only stocks with a card can be compared. |
+| B2 | **The 3 "things that would break the thesis"** | Yes, partly | Add **the durability of the competitive advantage** (a rival copies the business, margins fall toward the industry). **No** separate "trust in management" item: a stock whose management I do not trust is not bought, and its traces are already measured (dilution: `share_count`; a sudden CEO / CFO departure: agent 2's serious-negative list). Designed together with B1. |
+| D3 | **An unanswered sell suggestion** | Yes, my design | Asked every week until answered. My answer is either "sold" or "not selling, because …, ask again in N months": the reason goes to the card as a dated note, and the question comes back on that date. Buffett: Tesco 2014 ("dawdling", "thumb-sucking"). |
+| E3 | **A second look when I buy** | Yes | The `bought` preview shows one more line: the card's grade, the price line and the open warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013). |
+| E4 | No buying on borrowed money | No | I buy from savings, never on credit; nothing to build or write. |
+| F1 + F2 | **How the system is judged** | Yes | (1) **Two currencies:** the dollar bucket (US and other foreign stocks) is judged against **SPY** (does my picking work?) and **US inflation** (does it grow in real dollars?); the TL bucket (BES) against **TÜFE**; total wealth against the 800 thousand $ goal (exists). Gold stays as a shadow. (2) **Five years:** stock picking is judged against SPY over 5 years, counted from my first real buy; every month "month X of 5 years"; the rule written in advance: if after 5 years I have not beaten SPY, new money goes to an index fund (the decision stays mine). (3) **How often:** the comparison leaves the weekly Sunday summary (weekly keeps value and weights); **the first Sunday of each month** shows the comparison block (SPY, US inflation, TÜFE, months when SPY fell, the 5-year counter, and the context line "in years when the S&P rises more than 15% a quality portfolio often lags"); **once a year** an information block (SPY, gold, BIST 100 in $, USD/TRY, TÜFE, US inflation, BTC). Data: US inflation from FRED (free); TÜFE needs a new source (to be chosen in the design). Buffett: five-year periods (2009, 2012 letters); 90% index fund for his wife (2014 meeting). |
+| A4 | **Capital intensity** | Yes | Capex ÷ revenue (or ÷ operating cash) and its 3-year direction. Design open. Why now: AI capex is rising fast while returns are uncertain (also seen in CDS spreads). Buffett: "Think airlines" (2007); the Magnificent 7 question (2025 meeting). |
+
+The rest of `final/compare.md` §4 (35 items) is not decided yet.
+
+**Where I see the results (my decisions, 2026-12-11):**
+
+| Item | Card (Drive `card.md`) | Telegram | Decision Desk (karar.truecost.lol) |
+|---|---|---|---|
+| B1 + B2 | in the thesis of every new card | in the analysis message; the bulletin's thesis tag uses the new breaks | yes, on the Ajan page next to the card (after card and Telegram work) |
+| A4 | as a measure in every analysis | only when it becomes a warning (agent 3's notes in the Sunday summary) | yes, as a measure on the Ajan page (later) |
+| D3 | my answer ("not selling, because …") as a dated note | **the Wednesday open-items message**, at the top: sell suggestions waiting for an answer | **no** (portfolio) |
+| E3 | — | the `bought` preview, before I confirm | **no** (portfolio) |
+| F1 + F2 | — | the first Sunday of the month (comparison block), January (yearly block); the same text in Drive `Weekly/` | **no** (portfolio) |
+
+- **The export rule stays as it is:** nothing about my portfolio (holdings, values, `in_portfolio`, the shadows) ever goes to Decision Desk
+  (`docs/EXPORT_PLAN.md`; my decision of 2026-12-05, confirmed 2026-12-11).
+- **The Wednesday open-items message gets a redesign** (it is hard to read today); D3 is designed together with it.
+- **Existing cards are reviewed again under the new rules, last, in parts:** after B1, B2 and A4 are built and tried, two cards per step
+  (10 cards → 5 steps). The card is append-only, so a review is a new dated entry, never a rewrite of the old thesis.
+- **Order of the design sessions:** B1 + B2 → A4 → D3 with the Wednesday message → E3 → F1 + F2 (TÜFE source chosen there) → the
+  card reviews. Each is built only after my yes.
