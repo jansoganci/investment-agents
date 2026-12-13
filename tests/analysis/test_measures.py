@@ -251,3 +251,27 @@ def test_capital_intensity_without_capex_is_not_computed_not_zero():
     assert ci["value"] is None and ci["change_3y"] is None and "capital spending not found (2025)" in ci["note"]
     short = capital_intensity(["2024-12-31", "2025-12-31"], {"2025-12-31": 100.0}, {"2025-12-31": 10.0}, {}, {})
     assert short["value"] == pytest.approx(0.10) and short["change_3y"] is None and "no 3-year direction" in short["note"]
+
+
+def test_tangible_return_takes_goodwill_and_intangibles_out_of_the_capital():
+    from agents.analysis.measures import tangible_return
+    Y = ["2021-12-31", "2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"]
+    one = lambda v: {e: v for e in Y}
+    args = dict(op=one(10.0), pretax=one(10.0), tax=one(2.0), assets=one(150.0), cur_liab=one(20.0), liquid=one(30.0))
+    plain = tangible_return(Y, *args.values(), {}, {}, {}, {})
+    assert plain["value"] == pytest.approx(10 * 0.8 / 100) and "no goodwill or intangibles reported" in plain["note"]
+    t = tangible_return(Y, *args.values(), one(40.0), {}, one(10.0), one(10.0))    # parts added when no total line
+    assert t["value"] == pytest.approx(10 * 0.8 / 40)
+    assert "taken out of the capital" in t["note"]
+    assert t["mark"] is None and t["info_only"] is True and t["decisive"] is False
+    total = tangible_return(Y, *args.values(), one(40.0), one(25.0), one(10.0), one(10.0))   # the total line wins
+    assert total["value"] == pytest.approx(10 * 0.8 / 35)
+    gone = tangible_return(Y, *args.values(), one(90.0), one(20.0), {}, {})
+    assert gone["value"] is None and "tangible capital ≤ 0" in gone["note"]
+
+
+def test_tangible_return_never_changes_the_grade_and_is_on_the_card():
+    r = run("KO")
+    m = r.measures["capital_return_tangible"]
+    assert m["value"] is not None and m["mark"] is None
+    assert "capital_return_tangible" not in [n for n, x in r.measures.items() if x["decisive"]]

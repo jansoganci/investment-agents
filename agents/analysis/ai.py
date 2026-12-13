@@ -182,6 +182,8 @@ MEANING = {
     "dividend_cover": "free cash against dividends paid, over 5 years",
     "debt": "debt overall (interest cover and debt years together)",
     "capital_intensity": "capital spending ÷ revenue in the latest year (0.10 = 10%); information only, no mark, not in the grade",
+    "capital_return_tangible": "capital return with goodwill and other intangibles taken out of the capital (0.30 = 30%); much "
+                               "higher than capital_return means acquisitions or brands carry the books; information only, no mark",
 }
 
 

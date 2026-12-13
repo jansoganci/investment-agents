@@ -425,6 +425,12 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         r.measures[NAMES[k]] = {"value": M.get(k), "mark": R[k], "decisive": k in dec, "unit": UNITS.get(k),
                                 "xbrl": X.get(k), "note": N.get(k) or SPECIAL_TEXT.get(special.get(k))}
     r.measures["capital_intensity"] = capital_intensity(Y, rev, capex, op_cash, r.figures["capex"])
+    for fig in ("goodwill", "intangibles", "intangibles_indefinite", "intangibles_finite"):
+        r.figures[fig] = get(fig)
+    r.measures["capital_return_tangible"] = tangible_return(
+        Y, op, pretax, tax, assets, cur_liab, liquid, *(_vals(r.figures[f]) for f in
+                                                         ("goodwill", "intangibles", "intangibles_indefinite", "intangibles_finite")),
+        cyclical=lynch_type == "cyclical")
 
     # --- flags (they never change the grade) -------------------------------------------------------------------------------
     if len(Y) >= 3 and all(e in op_cash and e in net for e in Y[-3:]):
@@ -506,6 +512,57 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
             if m:
                 r.missing.append(m)
     return r
+
+
+def tangible_return(Y, op, pretax, tax, assets, cur_liab, liquid, goodwill, intangibles, indefinite, finite,
+                    cyclical=False) -> dict:
+    """A1 (roadmap 10.6): capital return without goodwill and other intangibles ("net tangible"), beside today's capital return.
+    The same formula as measure 4, with goodwill and intangibles taken out of the capital tied up; the same 3-year / 5-year
+    rule (the lower of the two, the 5-year for a cyclical). Information only: no mark, never decisive, never in the grade.
+    Intangibles: the total line, else the indefinite-lived + the finite-lived parts that are reported. A company that reports
+    no goodwill and no intangibles at all is counted as having none (the note says so)."""
+    out = {"value": None, "mark": None, "decisive": False, "unit": "ratio", "xbrl": None, "note": None, "info_only": True,
+           "change_3y": None}
+    if not Y:
+        return out
+    reported = bool(goodwill or intangibles or indefinite or finite)
+
+    def intang(e):
+        if e in intangibles:
+            return intangibles[e]
+        return indefinite.get(e, 0.0) + finite.get(e, 0.0)
+
+    ret, outside = {}, 0
+    for e in Y[-5:]:
+        if e not in op or e not in assets or e not in cur_liab or e not in liquid:
+            continue
+        p, tx = pretax.get(e), tax.get(e)
+        if p is not None and p > 0 and tx is None:
+            continue  # as measure 4: a profit but no tax figure is not computed
+        rate = min(max(tx / p, 0), 0.35) if p is not None and p > 0 else 0.21
+        tied_up = assets[e] - cur_liab[e] - liquid[e] - goodwill.get(e, 0.0) - intang(e)
+        if tied_up > 0:
+            ret[e] = op[e] * (1 - rate) / tied_up
+        else:
+            outside += 1
+    r5, r3 = _avg([ret.get(e) for e in Y[-5:]]), _avg([ret.get(e) for e in Y[-3:]])
+    out["value"] = r5 if cyclical else (min(r3, r5) if r3 is not None and r5 is not None else r5)
+    last = Y[-1]
+    if out["value"] is None:
+        out["note"] = ("tangible capital ≤ 0 (goodwill and intangibles are larger than the capital tied up)" if outside
+                       else "not computed (a figure of measure 4 is missing)")
+        return out
+    parts = [f"3-year {r3*100:.1f}%" if r3 is not None else None, f"5-year {r5*100:.1f}%" if r5 is not None else None]
+    note = " · ".join(x for x in parts if x)
+    if reported:
+        note += (f"; {last[:4]}: goodwill {goodwill.get(last, 0)/1e9:.2f} bn, other intangibles {intang(last)/1e9:.2f} bn "
+                 "taken out of the capital")
+    else:
+        note += "; no goodwill or intangibles reported: the same as capital return"
+    if outside:
+        note += f"; {outside} year(s) with tangible capital ≤ 0 left out"
+    out["note"] = note
+    return out
 
 
 def capital_intensity(Y, rev, capex, op_cash, capex_series) -> dict:

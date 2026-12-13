@@ -44,6 +44,12 @@ SYNONYMS: dict[str, dict[str, list[str]]] = {
         "current_liabilities": ["LiabilitiesCurrent"],
         "liabilities": ["Liabilities"],
         "leases": ["OperatingLeaseLiability"],
+        # A1 (roadmap 10.6): capital return without goodwill and other intangibles. The total intangibles line first; when a
+        # company reports only its parts, the indefinite-lived and the finite-lived parts are added (measures.tangible_return)
+        "goodwill": ["Goodwill"],
+        "intangibles": ["IntangibleAssetsNetExcludingGoodwill"],
+        "intangibles_indefinite": ["IndefiniteLivedIntangibleAssetsExcludingGoodwill", "IndefiniteLivedTrademarks"],
+        "intangibles_finite": ["FiniteLivedIntangibleAssetsNet"],
     },
     "ifrs-full": {
         # Names added 2026-11-19 (my approval, "1A"): each is last in its list, so a company that has an earlier name keeps it.
@@ -83,11 +89,15 @@ SYNONYMS: dict[str, dict[str, list[str]]] = {
                                 "CurrentLiabilitiesOtherThanLiabilitiesIncludedInDisposalGroupsClassifiedAsHeldForSale"],
         "liabilities": ["Liabilities"],
         "leases": ["LeaseLiabilities"],
+        "goodwill": ["Goodwill"],
+        "intangibles": ["IntangibleAssetsOtherThanGoodwill"],
+        "intangibles_indefinite": [],
+        "intangibles_finite": [],
     },
 }
 
 INSTANT = {"cash", "short_term_investments", "marketable_securities", "short_term_investments_partial", "assets",
-           "current_liabilities", "liabilities", "leases"}
+           "current_liabilities", "liabilities", "leases", "goodwill", "intangibles", "intangibles_indefinite", "intangibles_finite"}
 
 # figures whose unit is not the reporting currency
 UNIT_KIND = {"shares": "shares", "eps": "per_share"}
