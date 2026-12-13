@@ -76,6 +76,9 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
             else:
                 lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · {usd(h.value)} · {h.weight:.0%} · "
                              f"{'+' if h.gain >= 0 else '-'}{usd(abs(h.gain))} ({pct(h.gain_pct)})")
+    for sector, weight, tickers in p.heavy_sectors:  # E1: text only, not a signal
+        lines.append(f"Sector over 30%: {sector} is {weight:.0%} of the stock value ({', '.join(tickers)}). "
+                     "Not a sell signal. Your call.")
     if signals is None:  # no weekly run yet: no alerts or new-money list to show
         lines.append("No weekly run yet (alerts and new money come with it).")
     else:

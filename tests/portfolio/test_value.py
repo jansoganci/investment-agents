@@ -58,3 +58,24 @@ def test_a_shadow_may_go_below_zero(db, monkeypatch):
     text = run.weekly(db)
     assert "SPY -$1,500 (+0.0%)" in text
     assert "A shadow is below zero" in text
+
+
+def test_a_sector_above_30_percent_gets_a_line_and_no_signal(db, monkeypatch):
+    """E1: one sector above 30% of the stock value is named in the block; text only."""
+    for t, sector in (("A", "Information Technology"), ("B", "Information Technology"), ("C", "Consumer Staples"),
+                      ("D", None)):
+        stock(db, t)
+        db.execute("UPDATE stocks SET sector=? WHERE ticker=?", (sector, t))
+        prices(db, t, [("2026-03-02", 10.0), ("2026-03-06", 10.0)])
+    for sym in ("SPY", "GC=F"):
+        prices(db, sym, [("2026-03-02", 100.0), ("2026-03-06", 100.0)])
+    freeze(monkeypatch, "2026-03-02")
+    for t, qty in (("A", "30"), ("B", "20"), ("C", "40"), ("D", "10")):
+        do("bought", qty, t, "10", "2026-03-02")
+    p = value.compute(db, "2026-03-06")
+    assert [(s, round(w, 2), t) for s, w, t in p.heavy_sectors] == [
+        ("Information Technology", 0.5, ["A", "B"]), ("Consumer Staples", 0.4, ["C"])]
+    freeze(monkeypatch, "2026-03-08")
+    text = run.weekly(db)
+    assert "Sector over 30%: Information Technology is 50% of the stock value (A, B). Not a sell signal." in text
+    assert db.execute("SELECT count(*) FROM signals WHERE kind LIKE '%sector%'").fetchone()[0] == 0
