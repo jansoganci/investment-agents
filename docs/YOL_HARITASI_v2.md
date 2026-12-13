@@ -914,6 +914,21 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     change (the figures are already in `financials`). Decision Desk's Ajan page later (10.6). On the saved test set no stock rises
     5 points (Intel and Rivian fell).
 
+57. **An unanswered sell suggestion (D3, my approval of 2026-12-13; roadmap 10.6).** A sell suggestion from agent 3 that passed
+    its audits (`sent`) on a stock I hold opens a question (table `sell_questions`, database version 15); a suggestion the auditor
+    held back is not asked. One question per stock at a time: the same trigger again keeps it, a new trigger replaces it. The
+    Wednesday message asks it first, every week, until I answer: **sold** (the question closes when the position reaches 0; a
+    partial sale keeps it open; the undo of that sale opens it again) or **`keep KO 6 <reason>`** ("not selling, because …"; 1 to
+    24 months): a dated note on the card and a `card_entries` note, and the question leaves the message until that date, then
+    comes back with my reason under it (`/undo` asks it again at once). It also closes by itself when a later analysis shows the
+    trigger is gone (`grade_weak`: the grade is `mid` or `solid` again · `mid_after_solid`: `solid` again · `thesis_broken`: the
+    thesis check says `intact`); an unknown value keeps it. Suggestions made before D3 lived only on the card: a one-time
+    `python -m shared.sell_questions --backfill` opens a question for a held stock whose newest sent suggestion still holds.
+    Never on Decision Desk (the portfolio stays out of the export). **The Wednesday message, redesigned with it:** the title
+    `WEDNESDAY · <day> · N things wait for you`, one line with the count of each kind, then the blocks sell suggestions → figures
+    SEC does not have (my holdings, watched, candidates) → names to match (waiting tags) → other; each block names its command
+    once; "Resolved since last time" moves to the end and also names how a sell question ended.
+
 **When agent 3's acceptance test counts as passed (my decision, 2026-10-09).** Each round of real data finds a few new small
 cases, so without a line the polishing never ends and the next agents wait (fixed rule 5). Round 2 (fresh `~/uat3-data`, the
 auditor Sonnet 5.5) passes when all four hold:
@@ -1408,7 +1423,8 @@ Beyond these commands I can ask Hermes anything; it answers from the database an
 | | `/archive` | `/archive KO` | `watching` → `archived`; no new analysis or spend; a note on the card |
 | | `/unarchive` | `/unarchive KO` | `archived` → `watching` |
 | Portfolio | `/bought` | `/bought 10 KO 85.65` (date and fee optional) | a `buy` row in `holdings`; on the first buy `in_portfolio = yes` and a card note |
-| | `/sold` | `/sold 5 KO 92.10` | a `sell` row; when the position reaches 0, `in_portfolio = no` |
+| | `/sold` | `/sold 5 KO 92.10` | a `sell` row; when the position reaches 0, `in_portfolio = no` (and an open sell question closes) |
+| | `/keep` | `/keep NEM 6 gold is a cycle, the thesis stands` | answers an open sell question with "not selling, because …": a dated card note; the question comes back in 6 months (1 to 24; rule 57) |
 | | `/gold` | `/gold 1 4689` | a gold purchase: grams and the TL price per gram (a sale: minus grams) → a new dated row in `other_assets` (total wealth); a price more than 20% from that day's gram price → "are you sure?" |
 | | `/bes` | `/bes 8670 245000` | this month's BES payment and the BES total (TL) → a new dated row in `other_assets`; a total more than 50% away from the last one → "are you sure?" |
 | Analysis | `/analyze` | `/analyze KO` or `/analyze KO opus-5.5` | runs agent 3 now (filing + latest news); the confirmation shows the **estimated cost**. It cannot be undone — its card entry stays (append-only); a wrong figure is fixed with `/data`, then a new `/analyze` (2026-10-05) |
@@ -1482,7 +1498,7 @@ judgement-based) · industry structure, macro and geopolitics maps (need forecas
 the Counter do this) · the run registry (the card is already append-only and dated) · GREEN / ORANGE / RED synthesis (solid / mid /
 weak does the same job, simply) · a second price source (the old Stooq is broken).
 
-### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4 (accepted)
+### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4 (accepted), D3
 
 Source: the private repo `jansoganci/berkshire-study` (every Berkshire letter 1965–2024 and meeting 1994–2025), its
 `final/compare.md` (Buffett's rules ↔ this system, a gap list; item IDs below are that file's) and two independent audits of it.
@@ -1493,7 +1509,7 @@ on its own, after its design is written and I say yes (fixed rule 5 and the appr
 |---|---|---|---|
 | B1 | **Moat question in the first thesis: "why is it good, and will it last?"** | Yes | Design open: what is asked, the criterion, what answer comes back, how it is used. The figures behind "is it good" stay. The 10 measures live only in the card's data block (raw figures are in `financials`, PEG / FCF yield in `valuations`); comparing a stock with its rivals needs the measures in a table or recomputed from `financials`, and only stocks with a card can be compared. |
 | B2 | **The 3 "things that would break the thesis"** | Yes, partly | Add **the durability of the competitive advantage** (a rival copies the business, margins fall toward the industry). **No** separate "trust in management" item: a stock whose management I do not trust is not bought, and its traces are already measured (dilution: `share_count`; a sudden CEO / CFO departure: agent 2's serious-negative list). Designed together with B1. |
-| D3 | **An unanswered sell suggestion** | Yes, my design | Asked every week until answered. My answer is either "sold" or "not selling, because …, ask again in N months": the reason goes to the card as a dated note, and the question comes back on that date. Buffett: Tesco 2014 ("dawdling", "thumb-sucking"). |
+| D3 | **An unanswered sell suggestion** | Yes, my design | Asked every week until answered. My answer is either "sold" or "not selling, because …, ask again in N months": the reason goes to the card as a dated note, and the question comes back on that date. Buffett: Tesco 2014 ("dawdling", "thumb-sucking"). **Designed and built 2026-12-13 (rule 57): only a sent suggestion on a held stock; a partial sale keeps asking; `keep KO 6 <reason>`, 1 to 24 months; closes by itself when the trigger is gone.** |
 | E3 | **A second look when I buy** | Yes | The `bought` preview shows one more line: the card's grade, the price line and the open warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013). |
 | E4 | No buying on borrowed money | No | I buy from savings, never on credit; nothing to build or write. |
 | F1 + F2 | **How the system is judged** | Yes | (1) **Two currencies:** the dollar bucket (US and other foreign stocks) is judged against **SPY** (does my picking work?) and **US inflation** (does it grow in real dollars?); the TL bucket (BES) against **TÜFE**; total wealth against the 800 thousand $ goal (exists). Gold stays as a shadow. (2) **Five years:** stock picking is judged against SPY over 5 years, counted from my first real buy; every month "month X of 5 years"; the rule written in advance: if after 5 years I have not beaten SPY, new money goes to an index fund (the decision stays mine). (3) **How often:** the comparison leaves the weekly Sunday summary (weekly keeps value and weights); **the first Sunday of each month** shows the comparison block (SPY, US inflation, TÜFE, months when SPY fell, the 5-year counter, and the context line "in years when the S&P rises more than 15% a quality portfolio often lags"); **once a year** an information block (SPY, gold, BIST 100 in $, USD/TRY, TÜFE, US inflation, BTC). Data: US inflation from FRED (free); TÜFE needs a new source (to be chosen in the design). Buffett: five-year periods (2009, 2012 letters); 90% index fund for his wife (2014 meeting). |

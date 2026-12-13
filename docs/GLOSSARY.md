@@ -274,6 +274,8 @@ Hendek (`card_entries`, 2026-12-11; yalnız yeni tez yazılan girişte, başka y
 - tür (`moat_kind`): marka → `brand` · geçiş maliyeti → `switching_cost` · ağ etkisi → `network` · maliyet avantajı → `cost_advantage` · ölçek → `scale` · lisans / düzenleme → `licence` · patent / teknoloji → `technology` · görünür hendek yok → `none`
 - sonuç (`moat_status`): gösterildi (alıntı dosyada, rakamlar destekliyor) → `shown` · iddia var, rakamda görünmüyor → `claimed` · gösterilmedi (hendek yok ya da alıntı dosyada yok) → `none`
 
+Satış sorusu (`sell_questions`, 2026-12-13, D3): durum (`status`) açık → `open` · satmıyorum, tarihte tekrar sor → `kept` · kapandı → `closed`; kapanma nedeni (`closed_why`) satıldı → `sold` · tetik kalktı → `trigger_gone` · yeni tetik yerini aldı → `replaced`; tetik (`trigger`) `agents/analysis/sell.py` ile aynı: `thesis_broken` · `grade_weak` · `mid_after_solid`; neden → `keep_reason`, tekrar sorulacağı gün → `ask_again`.
+
 `holdings` satır türü: alış → `buy` · satış → `sell` · temettü → `dividend` · bölünme → `split`.
 
 Geri alınan satır (`/undo`) silinmez, işaretlenir: geçersiz → `void`.

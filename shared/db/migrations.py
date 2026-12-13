@@ -554,6 +554,31 @@ ALTER TABLE card_entries ADD COLUMN moat_kind TEXT
 ALTER TABLE card_entries ADD COLUMN moat_status TEXT CHECK (moat_status IN ('shown', 'claimed', 'none'));
 """
 
+STEP_15 = """
+-- An unanswered sell suggestion (2026-12-13; roadmap 10.6, D3; rule 57). One row per question: agent 3 opens it with a sent sell
+-- suggestion on a stock I hold; the Wednesday message asks it until I answer. `kept` = "not selling, because …" with the date it is
+-- asked again; `closed` = sold (position 0), the trigger is gone, or a new trigger replaced it. Rows are never deleted.
+CREATE TABLE sell_questions (
+    id             INTEGER PRIMARY KEY,
+    stock_id       INTEGER NOT NULL REFERENCES stocks (id),
+    trigger        TEXT NOT NULL CHECK (trigger IN ('thesis_broken', 'grade_weak', 'mid_after_solid')),
+    opened         TEXT NOT NULL,                  -- the day of the entry that made the suggestion
+    card_entry_id  INTEGER REFERENCES card_entries (id),
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'closed')),
+    keep_reason    TEXT,                           -- my "because …"
+    kept_on        TEXT,
+    ask_again      TEXT,                           -- the day it comes back
+    keep_command   INTEGER REFERENCES command_log (id),
+    closed_on      TEXT,
+    closed_why     TEXT CHECK (closed_why IN ('sold', 'trigger_gone', 'replaced')),
+    close_command  INTEGER REFERENCES command_log (id),
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX sell_questions_stock ON sell_questions (stock_id, status);
+CREATE TRIGGER sell_questions_no_delete BEFORE DELETE ON sell_questions
+BEGIN SELECT RAISE(ABORT, 'sell_questions keeps every row: rows are never deleted'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -570,6 +595,7 @@ STEPS: list[tuple[int, str]] = [
     (12, STEP_12),
     (13, STEP_13),
     (14, STEP_14),
+    (15, STEP_15),
 ]
 
 

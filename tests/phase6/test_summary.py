@@ -54,7 +54,7 @@ def test_counter_notes_stay_on_sunday_and_everything_that_waits_moves_to_wednesd
     assert "- KO (8 posts)" in text and "PEP" not in text                                # the stocks mentioned a lot stay on Sunday
     for moved in ("Tencent", "Standard Oil", "grade unclear", "Archive reminders", "Questions for you", "Data still unclear"):
         assert moved not in text                                                         # these are Wednesday's now
-    assert "Open items: 4 (missing figures, tags that wait for me, documents wanted). The list comes on Wednesday at 20:00." in text
+    assert "Open items: 4 (sell questions, missing figures, tags that wait for me, documents wanted). The list comes on Wednesday at 20:00." in text
 
 
 def test_with_nothing_waiting_sunday_says_so(db, env):

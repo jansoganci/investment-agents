@@ -5,6 +5,7 @@
 
 A repeat is refused: the same trade (kind, ticker, date, quantity, price, fee) entered in the last 10 minutes is taken for a
 second "yes" to the same message, not a second trade (security audit 2026-11-07, T4). Two real, identical trades: add `again`.
+    /keep KO 6 <reason>                      not selling: answers an open sell question (roadmap 10.6, D3); asked again in 6 months
     /gold 1 4689                             grams and the TL price per gram (a sale: minus grams) → `other_assets`
     /bes 8670 245000                         this month's BES payment and the BES total (TL) → `other_assets`
     /portfolio                               the portfolio block (information)
@@ -117,15 +118,21 @@ def _negative(conn, rows) -> list[tuple[str, str, float]]:
     return ledger.replay(conn, None, rows).negative
 
 
-def _set_in_portfolio(conn, stock: dict, number: int, why: str) -> str:
-    """in_portfolio from the ledger now; a card note when it changes. Returns a short line or ''."""
+def _set_in_portfolio(conn, stock: dict, number: int, why: str, undone: int | None = None) -> str:
+    """in_portfolio from the ledger now; a card note when it changes. Returns a short line or ''.
+    At 0 an open sell question closes as sold; the undo of that sale (`undone`) opens it again (roadmap 10.6, D3)."""
+    from shared import sell_questions
+
     now = "yes" if _held(conn, stock["id"]) > 1e-9 else "no"
+    asked = sell_questions.live(conn, stock["id"])
+    sell_questions.after_position_change(conn, stock["id"], now == "yes", number, undone)
+    closed = " The sell question is closed (sold)." if asked and now == "no" else ""
     old = conn.execute("SELECT in_portfolio FROM stocks WHERE id=?", (stock["id"],)).fetchone()[0]
     if now == old:
-        return ""
+        return closed
     conn.execute("UPDATE stocks SET in_portfolio=? WHERE id=?", (now, stock["id"]))
     _card_note(stock["ticker"], f"In portfolio: {old} → {now} ({why}, change #{number})", {"in_portfolio": now})
-    return f" In portfolio: {now}."
+    return f" In portfolio: {now}.{closed}"
 
 
 def _bought(conn, args):
@@ -170,6 +177,10 @@ def _sold(conn, args):
     left = _held(conn, stock["id"], rows)
     if left <= 1e-9:
         preview.append(f"the {ticker} position reaches 0: in_portfolio: no and a dated note on its card")
+        from shared import sell_questions
+
+        if sell_questions.live(conn, stock["id"]):
+            preview.append(f"the open sell question of {ticker} closes as sold")
 
     def apply(conn: sqlite3.Connection, number: int) -> Applied:
         cur = conn.execute("INSERT INTO holdings (kind, stock_id, date, quantity, price, fee, command_id, created_at) "
@@ -196,7 +207,7 @@ def _undo_trade(conn, log: dict):
 
     def do(conn, undo_id):
         conn.execute("UPDATE holdings SET void=1, voided_by=? WHERE id=?", (undo_id, log["target_id"]))
-        return _set_in_portfolio(conn, stock, undo_id, f"/undo of change #{log['id']}").strip()
+        return _set_in_portfolio(conn, stock, undo_id, f"/undo of change #{log['id']}", undone=log["id"]).strip()
 
     return ["the ledger row is marked void and kept; nothing is deleted",
             f"{ticker}: in_portfolio is set again from the ledger (a dated card note if it changes)"], do
@@ -307,11 +318,78 @@ def _portfolio(conn, args):
     return run.on_demand(conn)
 
 
+# --- an unanswered sell suggestion (roadmap 10.6, D3) ----------------------------------------------------------------
+
+def _keep(conn, args):
+    """keep KO 6 <reason>: "not selling, because …, ask again in 6 months". A dated card note; the question comes back then."""
+    from agents.analysis.sell import TRIGGERS
+    from shared import sell_questions
+
+    usage = "usage: /keep KO 6 <why you are not selling>   (months: 1 to 24)"
+    if len(args) < 3 or not re.fullmatch(r"[A-Za-z0-9.\-]{1,10}", args[0]) or not args[1].isdigit():
+        raise Refused(usage)
+    ticker, months, reason = args[0].upper(), int(args[1]), " ".join(args[2:]).strip()
+    lo, hi = sell_questions.MONTHS
+    if not lo <= months <= hi:
+        raise Refused(f"Months must be {lo} to {hi}. " + usage)
+    stock = _known(conn, ticker)
+    q = sell_questions.live(conn, stock["id"])
+    if q is None or stock["in_portfolio"] != "yes":
+        raise Refused(f"{ticker} has no open sell question.")
+    day = clock.today_local()
+    again = sell_questions.add_months(day, months)
+    what = f"sell suggestion of {q['opened']} ({TRIGGERS[q['trigger']]})"
+    note = f"Not selling ({what}): {reason}. Asked again on {again} (in {months} month{'s' if months != 1 else ''})."
+    preview = [f"a dated note on the card of {ticker}: {note}",
+               f"the sell question of {ticker} leaves the Wednesday message until {again}"]
+    before = {k: q[k] for k in ("id", "status", "keep_reason", "kept_on", "ask_again", "keep_command")} | {"ticker": ticker}
+
+    def apply(conn, number):
+        conn.execute("UPDATE sell_questions SET status = 'kept', keep_reason = ?, kept_on = ?, ask_again = ?, keep_command = ? "
+                     "WHERE id = ?", (reason, day, again, number, q["id"]))
+        conn.execute("INSERT INTO card_entries (stock_id, date, record, who, source, command_id, created_at) "
+                     "VALUES (?, ?, 'note', 'user', '/keep', ?, ?)", (stock["id"], day, number, clock.utc_iso()))
+        _card_note(ticker, note, {"last_entry": day})  # the card last
+        conn.execute("UPDATE stocks SET last_entry = ? WHERE id = ?", (day, stock["id"]))
+        return Applied(f"{ticker}: not selling, noted on the card. The question comes back on {again}.", "sell_questions", q["id"],
+                       before=before)
+
+    return Plan(preview, ["keep", ticker, str(months), *reason.split()], apply)
+
+
+def _undo_keep(conn, log: dict):
+    before = log["before"] or {}
+    row = conn.execute("SELECT keep_command, status FROM sell_questions WHERE id = ?", (before.get("id"),)).fetchone()
+    if row is None or row[0] != log["id"] or row[1] != "kept":
+        raise Refused(f"Change #{log['id']}: a later answer or sale replaced it; nothing to undo.")
+    ticker = before["ticker"]
+    stock = _stock(conn, ticker)
+
+    def do(conn, undo_id):
+        conn.execute("UPDATE sell_questions SET status = ?, keep_reason = ?, kept_on = ?, ask_again = ?, keep_command = ? WHERE id = ?",
+                     (before["status"], before["keep_reason"], before["kept_on"], before["ask_again"], before["keep_command"],
+                      before["id"]))
+        day = clock.today_local()
+        conn.execute("INSERT INTO card_entries (stock_id, date, record, who, source, command_id, created_at) "
+                     "VALUES (?, ?, 'note', 'user', '/undo', ?, ?)", (stock["id"], day, undo_id, clock.utc_iso()))
+        _card_note(ticker, f"Change #{log['id']} withdrawn (/undo): the \"not selling\" note above no longer stands; the sell "
+                           f"question is asked again (change #{undo_id})", {"last_entry": day})
+        return "The sell question is asked again."
+
+    return [f"a dated note on the card of {ticker}: the \"not selling\" answer is withdrawn; nothing is deleted",
+            f"the sell question of {ticker} is asked again on Wednesday"], do
+
+
+UNDO["keep"] = _undo_keep
+
+
 register(Command("portfolio", "Holdings, benchmark against SPY and gold, total wealth", "/portfolio", phase=3,
                  info=_portfolio))
 register(Command("bought", "Record a buy: quantity, ticker, price", "/bought 10 KO 85.65", changes=True, phase=3,
                  plan=_bought))
 register(Command("sold", "Record a sale: quantity, ticker, price", "/sold 5 KO 92.10", changes=True, phase=3, plan=_sold))
+register(Command("keep", "Not selling: answer a sell suggestion, ask again in N months", "/keep KO 6 <reason>", changes=True,
+                 phase=3, plan=_keep))
 register(Command("gold", "Record a gold purchase: grams and TL price per gram", "/gold 1 4689", changes=True, phase=3,
                  plan=_gold))
 register(Command("bes", "Record this month's BES payment and the BES total (TL)", "/bes 8670 245000", changes=True,

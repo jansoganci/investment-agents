@@ -18,7 +18,7 @@ def missing(db, sid, figure="operating", year="2024", created="x", status="open"
 
 def test_nothing_open_is_still_a_message(db, env):
     lines, items = open_items.build(db, DAY)
-    assert lines == [f"OPEN ITEMS · {DAY} — nothing open"] and items.count() == 0
+    assert lines == [f"WEDNESDAY · {DAY} · nothing waits for you"] and items.count() == 0
 
 
 def test_holdings_come_first_then_watched_then_candidates(db, env):
@@ -28,9 +28,11 @@ def test_holdings_come_first_then_watched_then_candidates(db, env):
     for sid in (cand, watch, hold):
         missing(db, sid, created=clock.utc_iso())
     text = "\n".join(open_items.build(db, DAY)[0])
-    assert text.index("MY HOLDINGS") < text.index("STOCKS I WATCH") < text.index("CANDIDATES")
+    assert text.index("My holdings") < text.index("Stocks I watch") < text.index("Candidates")
     assert text.index("HHH") < text.index("WWW") < text.index("CCC")
-    assert "data CCC 2024 operating <value, e.g. 0.25bn>" in text and "/data" not in text        # written without the slash
+    assert text.splitlines()[:2] == [f"WEDNESDAY · {DAY} · 3 things wait for you", "3 figures"]
+    assert "Write: data TICKER YEAR FIGURE <value, e.g. 0.25bn>" in text                         # the command once, at the top
+    assert "→ data CCC 2024 operating" in text and "/data" not in text                           # written without the slash
     assert "archive <TICKER>" in text                                                            # how to drop a candidate's questions
 
 
@@ -59,8 +61,9 @@ def test_waiting_tags_are_all_listed_with_their_reason_and_how_to_answer(db, env
     db.execute("UPDATE tags SET note = 'SEC does not know the ticker X' WHERE tag = 'Name 3'")
     db.commit()
     text = "\n".join(open_items.build(db, DAY)[0])
-    assert "TAGS THAT WAIT FOR ME (12)" in text and "Name 11" in text                              # no 5-name cut
-    assert "- Name 3 — SEC does not know the ticker X → tag Name 3 company <TICKER>  (or: tag Name 3 company non-us)" in text
+    assert "NAMES TO MATCH (12)" in text and "Name 11" in text                                    # no 5-name cut
+    assert "Write: tag NAME company <TICKER>  (or: tag NAME company non-us)" in text
+    assert "  Name 3 · SEC does not know the ticker X" in text
 
 
 def test_resolved_since_last_time_counts_only_closed_items_not_hidden_ones(db, env):
@@ -77,7 +80,7 @@ def test_resolved_since_last_time_counts_only_closed_items_not_hidden_ones(db, e
     db.commit()
     text = "\n".join(open_items.build(db, DAY)[0])
     assert "Resolved since last time: 2 (DONE 2023 capex, tag Aramco)" in text and "HID 2023" not in text.split("Resolved")[1].splitlines()[0]
-    assert text.splitlines()[0] == f"OPEN ITEMS · {DAY} — nothing open"
+    assert text.splitlines()[0] == f"WEDNESDAY · {DAY} · nothing waits for you"
 
 
 def test_the_first_list_has_no_resolved_line_and_the_file_is_saved(db, env):
@@ -97,5 +100,5 @@ def test_a_long_list_is_not_cut(db, env):
 
 def test_the_job_prints_the_message(db, env, capsys):
     assert open_items.main(["--day", DAY]) == 0
-    assert capsys.readouterr().out.startswith(f"OPEN ITEMS · {DAY} — nothing open")
+    assert capsys.readouterr().out.startswith(f"WEDNESDAY · {DAY} · nothing waits for you")
     assert open_items.main(["--bad"]) == 2
