@@ -82,15 +82,20 @@ def monthly_block(conn, day: str) -> list[str]:
         cpi = inflation.months(conn, inflation.US_CPI, as_of)
         shadows = [p.shadows.get("SPY"), value._shadow("US inflation", cpi, flows, as_of, p.put_in, p.got_back, p.yearly),
                    p.shadows.get("Gold")]
-        lines.append(f"Dollar bucket (stocks): {usd(p.stock_value)} · put in {usd(p.put_in)} · got back {usd(p.got_back)} · "
-                     f"return {pct(p.return_pct)}")
-        lines.append("Same money, same days → " + " · ".join(
-            f"{s.name} {usd(s.value)} ({pct(s.return_pct)})" if s is not None and s.value is not None else
-            f"{s.name if s else 'SPY'} — (no figure)" for s in shadows))
-        for s, label in ((shadows[0], "SPY"), (shadows[1], "US inflation")):
-            if s is not None and s.value is not None and not p.no_price:
-                gap = p.stock_value - s.value
-                lines.append(f"You vs {label}: {'+' if gap >= 0 else '-'}{usd(abs(gap))}")
+        if p.no_price:  # a missing close is never $0 (live test 2026-12-13): no value, no return, no comparison this time
+            lines.append(f"Dollar bucket (stocks): no recent close for {', '.join(p.no_price)} on {as_of} · put in "
+                         f"{usd(p.put_in)} · got back {usd(p.got_back)} · the return and the comparison wait for the price "
+                         "job (uv run python -m shared.prices)")
+        else:
+            lines.append(f"Dollar bucket (stocks): {usd(p.stock_value)} · put in {usd(p.put_in)} · got back "
+                         f"{usd(p.got_back)} · return {pct(p.return_pct)}")
+            lines.append("Same money, same days → " + " · ".join(
+                f"{s.name} {usd(s.value)} ({pct(s.return_pct)})" if s is not None and s.value is not None else
+                f"{s.name if s else 'SPY'} — (no figure)" for s in shadows))
+            for s, label in ((shadows[0], "SPY"), (shadows[1], "US inflation")):
+                if s is not None and s.value is not None:
+                    gap = p.stock_value - s.value
+                    lines.append(f"You vs {label}: {'+' if gap >= 0 else '-'}{usd(abs(gap))}")
         n = months_since(p.first_buy, as_of)
         lines.append(f"Month {n} of {YEARS * 12} since your first buy ({p.first_buy}). Written in advance: if after 5 years "
                      "you are behind SPY, new money goes to an index fund (your call).")

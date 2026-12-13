@@ -85,3 +85,18 @@ def test_print_only_command(db, world, capsys):
     assert compare.main(["--day", "2026-12-13", "--force"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("MONTHLY COMPARISON · 2026-12") and "THE YEAR 2025" in out
+
+
+def test_a_missing_close_is_never_counted_as_zero(db, world):
+    # live test 2026-12-13: on 2027-01-01 the last close was too old, and the block said "$0 · return -99.4%"
+    text = "\n".join(compare.monthly_block(db, "2027-01-03"))
+    assert "Dollar bucket (stocks): no recent close for X on 2027-01-01 · put in $1,000" in text
+    assert "Dollar bucket (stocks): $0" not in text and "-99" not in text and "-100" not in text
+    assert "Same money" not in text and "You vs" not in text
+    assert "Month 8 of 60" in text
+
+
+def test_the_portfolio_block_shows_no_return_without_a_close(db, world):
+    text = run.on_demand(db, "2027-01-03")
+    assert "Value $0 (without X: no recent close)" in text
+    assert "Return so far: — (waits for the missing close)" in text and "-100" not in text

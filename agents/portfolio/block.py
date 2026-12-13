@@ -55,11 +55,14 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
         if p.got_back:
             back += f" (sales {usd(sales)} · dividends {usd2(divs)})" if sales and divs else (
                 " (dividends)" if divs else " (sales)")
-        wk = week_change(p, prev)
-        lines.append(f"Value {usd(p.stock_value)}" + (f" · {since_label} {pct(wk)}" if wk is not None else "")
+        wk = week_change(p, prev) if not p.no_price else None
+        missing = f" (without {', '.join(p.no_price)}: no recent close)" if p.no_price else ""
+        lines.append(f"Value {usd(p.stock_value)}{missing}" + (f" · {since_label} {pct(wk)}" if wk is not None else "")
                      + f" · put in {usd(p.put_in)} · {back}")
-        ret = f"Return so far: {pct(p.return_pct)}"
-        lines.append(ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else "   (yearly figure after 12 months)"))
+        # a missing close is never counted as $0 (live test 2026-12-13): the return waits for it
+        ret = f"Return so far: {pct(p.return_pct)}" if not p.no_price else "Return so far: — (waits for the missing close)"
+        lines.append(ret if p.no_price else ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else
+                                                   "   (yearly figure after 12 months)"))
         sh = [p.shadows.get("SPY"), p.shadows.get("Gold")]
         if compare and all(s is not None for s in sh):
             parts = []
