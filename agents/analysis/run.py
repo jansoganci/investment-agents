@@ -99,8 +99,10 @@ def _market(conn, ticker: str, currency: str, src) -> tuple[Market, list[str]]:
         mv = src.market_value(ticker)
     except yahoo.YahooError:
         mv = None
+    ten = prices.latest_close(conn, prices.TEN_YEAR)  # stored by the nightly price job (the bulletin's figures)
     return Market(splits=split_list, market_value=mv, price=last[1] if last else None, fx=fx,
-                  as_of=last[0] if last else None), notes
+                  as_of=last[0] if last else None, ten_year=ten[1] / 100 if ten else None,
+                  ten_year_as_of=ten[0] if ten else None), notes
 
 
 def _source(facts: Facts, r: Result, cik: str) -> dict:

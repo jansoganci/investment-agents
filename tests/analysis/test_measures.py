@@ -275,3 +275,19 @@ def test_tangible_return_never_changes_the_grade_and_is_on_the_card():
     m = r.measures["capital_return_tangible"]
     assert m["value"] is not None and m["mark"] is None
     assert "capital_return_tangible" not in [n for n, x in r.measures.items() if x["decisive"]]
+
+
+def test_fcf_yield_thresholds_follow_the_us_10y():
+    # C1: attractive ≥ 10Y + 1 point, fair ≥ 10Y − 2 points; 5% / 2% without a 10Y figure
+    assert verdicts({"fcf_yield": 0.045})["fcf_yield"] == "fair"
+    assert verdicts({"fcf_yield": 0.045, "ten_year": 0.03})["fcf_yield"] == "attractive"
+    assert verdicts({"fcf_yield": 0.045, "ten_year": 0.042})["fcf_yield"] == "fair"
+    assert verdicts({"fcf_yield": 0.015, "ten_year": 0.042})["fcf_yield"] == "expensive"
+    assert verdicts({"fcf_yield": 0.025, "ten_year": 0.042})["fcf_yield"] == "fair"
+
+
+def test_the_10y_reaches_the_price_line_and_the_grade_does_not_move():
+    plain = run("KO", market_value=3.0e11)
+    tied = run("KO", market_value=3.0e11, ten_year=0.045, ten_year_as_of="2026-12-11")
+    assert tied.price["ten_year"] == 0.045 and tied.price["ten_year_as_of"] == "2026-12-11"
+    assert (tied.grade, tied.measures) == (plain.grade, plain.measures)

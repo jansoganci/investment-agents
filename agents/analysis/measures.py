@@ -47,6 +47,8 @@ class Market:
     price: float | None = None
     fx: float | None = 1.0
     as_of: str | None = None
+    ten_year: float | None = None       # US 10-year yield as a fraction (^TNX close ÷ 100), for the FCF-yield thresholds (C1)
+    ten_year_as_of: str | None = None
 
 
 @dataclass
@@ -612,7 +614,7 @@ def price_line(market: Market, fcf3, fcf_last, net_last, div_last, eps, i3, last
     (decision 2026-10-05); without it everything here stays `not_computed`."""
     out = {"price": market.price, "market_value": market.market_value, "fx": market.fx, "as_of": market.as_of,
            "pe": None, "peg": None, "eps_growth_3y": None, "lynch_dividend_ratio": None, "fcf_yield": None,
-           "fcf_yield_latest": None}
+           "fcf_yield_latest": None, "ten_year": market.ten_year, "ten_year_as_of": market.ten_year_as_of}
     mv, fx = market.market_value, market.fx
     if not mv or not fx:
         return out
@@ -636,14 +638,29 @@ def price_line(market: Market, fcf3, fcf_last, net_last, div_last, eps, i3, last
     return out
 
 
+FCF_FALLBACK = (0.05, 0.02)   # attractive / fair FCF yield when there is no US 10Y figure
+FCF_OVER_10Y = (0.01, -0.02)  # C1: attractive ≥ 10Y + 1 point, fair ≥ 10Y − 2 points
+
+
+def fcf_thresholds(ten_year: float | None) -> dict:
+    """The FCF-yield thresholds (roadmap 10.6 C1): tied to the US 10-year yield; 5% / 2% without it."""
+    if ten_year is None:
+        return {"attractive": FCF_FALLBACK[0], "fair": FCF_FALLBACK[1], "ten_year": None,
+                "note": "no US 10Y figure: fixed 5% / 2%"}
+    good, ok = ten_year + FCF_OVER_10Y[0], max(ten_year + FCF_OVER_10Y[1], 0.0)
+    return {"attractive": good, "fair": ok, "ten_year": ten_year,
+            "note": f"US 10Y {ten_year*100:.2f}%: attractive ≥ {good*100:.2f}%, fair ≥ {ok*100:.2f}%"}
+
+
 def verdicts(price: dict) -> dict:
-    """attractive / fair / expensive for each price measure (roadmap section 3)."""
+    """attractive / fair / expensive for each price measure (roadmap section 3; FCF yield against the US 10Y, C1)."""
     def v(x, good, ok, higher_better):
         if x is None:
             return None
         if higher_better:
             return "attractive" if x >= good else ("fair" if x >= ok else "expensive")
         return "attractive" if x <= good else ("fair" if x <= ok else "expensive")
+    t = fcf_thresholds(price.get("ten_year"))
     return {"peg": v(price.get("peg"), 1, 2, False),
             "lynch_dividend_ratio": v(price.get("lynch_dividend_ratio"), 2, 1, True),
-            "fcf_yield": v(price.get("fcf_yield"), 0.05, 0.02, True)}
+            "fcf_yield": v(price.get("fcf_yield"), t["attractive"], t["fair"], True)}

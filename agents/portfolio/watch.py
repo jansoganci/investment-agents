@@ -161,11 +161,14 @@ def _thesis(conn, stock_id: int) -> str | None:
 def new_money(conn, p: Portfolio, green: list[dict], vals: dict[int, dict], week_end: str) -> None:
     """Writes this week's `new_money_rank` and `weight_cap` signals."""
     weights = {h.stock_id: h.weight for h in p.holdings}
+    ten = conn.execute("SELECT close FROM prices WHERE symbol='^TNX' AND date <= ? ORDER BY date DESC LIMIT 1",
+                       (week_end,)).fetchone()
+    ten_year = ten[0] / 100 if ten else None  # C1: the FCF-yield thresholds follow the US 10Y
     ranked = []
     for s in green:
         hd = high_and_drop(Series(conn, s["ticker"], week_end), week_end)
         v = vals.get(s["id"]) or {}
-        verdict = verdicts({"peg": v.get("peg"), "fcf_yield": v.get("fcf_yield")})
+        verdict = verdicts({"peg": v.get("peg"), "fcf_yield": v.get("fcf_yield"), "ten_year": ten_year})
         computed = [x for x in (verdict["peg"], verdict["fcf_yield"]) if x is not None]
         cond = {"below_high": bool(hd and hd["close"] < hd["high"]),
                 "thesis_intact": _thesis(conn, s["id"]) == "intact",

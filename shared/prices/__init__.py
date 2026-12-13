@@ -20,7 +20,8 @@ from zoneinfo import ZoneInfo
 from shared import clock
 from shared.prices import mof, yahoo
 
-BENCHMARKS = ["SPY", "GC=F", "TRY=X"]
+BENCHMARKS = ["SPY", "GC=F", "TRY=X", "^TNX"]  # ^TNX: the US 10Y yield in percent (FCF-yield thresholds, C1)
+TEN_YEAR = "^TNX"
 SECTOR_FUNDS = {"Energy": "XLE", "Materials": "XLB", "Industrials": "XLI", "Consumer Discretionary": "XLY",
                 "Consumer Staples": "XLP", "Health Care": "XLV", "Financials": "XLF", "Information Technology": "XLK",
                 "Communication Services": "XLC", "Utilities": "XLU", "Real Estate": "XLRE"}

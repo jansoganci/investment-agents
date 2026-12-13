@@ -1,5 +1,6 @@
 """The card writer (roadmap section 3, "Card format"): header updated only by code, entries appended, nothing deleted."""
 
+import pytest
 import yaml
 
 from agents.analysis import card
@@ -91,3 +92,12 @@ def test_capital_intensity_has_no_mark_on_the_card():
     ci = data["measures"]["capital_intensity"]
     assert 0.04 < ci["value"] < 0.05 and ci["change_3y_points"] == 1.0 and "÷ revenue" in ci["note"]
     assert "mark" not in ci and "decisive" not in ci
+
+
+def test_the_card_names_the_fcf_thresholds_it_used():
+    from agents.analysis import card as card_mod
+    r = analyse(Facts(sec_facts("KO"), sec_submissions("KO"), quarters=False), "KO",
+                Market(splits=[], market_value=3.0e11, ten_year=0.042, ten_year_as_of="2026-12-11"))
+    t = card_mod.data_block(r, SOURCE)["price"]["fcf_thresholds"]
+    assert t["attractive"] == pytest.approx(0.052) and t["fair"] == pytest.approx(0.022)
+    assert t["ten_year_as_of"] == "2026-12-11" and "US 10Y 4.20%" in t["note"]

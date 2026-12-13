@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from agents.analysis.measures import Result, verdicts
+from agents.analysis.measures import Result, fcf_thresholds, verdicts
 
 HEADER_ORDER = ("ticker", "company", "exchange", "country", "sector", "subsector", "status", "in_portfolio",
                 "lynch_type", "grade", "last_entry", "opened", "publish")
@@ -263,6 +263,10 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                      "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest"))}
     v = verdicts(p)
     data["price"]["verdict"] = {k: (x or NOT_COMPUTED) for k, x in v.items()}
+    t = fcf_thresholds(p.get("ten_year"))
+    data["price"]["fcf_thresholds"] = {"attractive": _num(t["attractive"]), "fair": _num(t["fair"]),
+                                       "ten_year": _num(t["ten_year"]), "ten_year_as_of": p.get("ten_year_as_of"),
+                                       "note": t["note"]}
     last = r.last
     if last in r.liquid:
         data["liquid"] = {"value": _num(r.liquid[last].value), "parts": r.liquid[last].parts}
