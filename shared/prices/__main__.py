@@ -39,7 +39,8 @@ def main(argv: list[str] | None = None) -> int:
                 for s in (inflation.US_CPI, inflation.TR_TUFE):
                     last = inflation.months(conn, s)[-4:]
                     if last:
-                        lines.append(f"{s} last months: " + " · ".join(f"{d[:7]} {v:.2f}" for d, v in last))
+                        lines.append(f"{s} last months: " + " · ".join(f"{d[:7]} {v:.2f}" for d, v in last)
+                                     + f" (source of the last: {inflation.last_source(conn, s)})")
                 lines += [f"Problem: {p}" for p in problems]
             finally:
                 conn.close()

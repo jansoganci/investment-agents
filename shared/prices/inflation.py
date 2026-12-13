@@ -4,7 +4,9 @@ row a month (date = the month's first day, close = the index; a day already stor
     inflation.update(conn)                     the nightly price job calls it (cheap: one small file + one small JSON)
     inflation.change(conn, US_CPI, "2026-12-13")  the last month with a value, its monthly and yearly change
 
-- **US CPI:** FRED series `CPIAUCNS` (all items, not seasonally adjusted, 1982-84 = 100), its public CSV; no key.
+- **US CPI:** FRED series `CPIAUCNS` (all items, not seasonally adjusted, 1982-84 = 100), its public CSV; no key. FRED gets a
+  second try with a longer wait; if it still fails, the same index comes from BLS, its official source (series `CUUR0000SA0`,
+  public API version 1, the last three years, no key). The live test of 2026-12-13 timed out on FRED twice.
 - **TÜFE:** EVDS series `TP.TUKFIY2025.GENEL` (general CPI, 2025 = 100). The key is `EVDS_API_KEY` from `.env` and goes in the
   request's `key` header, never in the address (my decision, 2026-12-11).
 - **Changes:** monthly = this month ÷ last month − 1; yearly = this month ÷ the same month a year earlier − 1 (not a 12-month
@@ -28,6 +30,9 @@ US_CPI = "US_CPI"
 TR_TUFE = "TR_TUFE"
 FRED_SERIES = "CPIAUCNS"
 FRED_URL = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={FRED_SERIES}"
+FRED_RETRY_TIMEOUT = 90         # seconds for FRED's second try (the first uses `_get`'s 30)
+BLS_SERIES = "CUUR0000SA0"      # the same index as CPIAUCNS: CPI-U, US city average, all items, not seasonally adjusted
+BLS_URL = f"https://api.bls.gov/publicAPI/v1/timeseries/data/{BLS_SERIES}"
 EVDS_SERIES = "TP.TUKFIY2025.GENEL"
 EVDS_BASE = "https://evds3.tcmb.gov.tr/igmevdsms-dis/"
 EVDS_FROM = "01-01-2024"        # the 2025 = 100 series starts in 2025; a year before is asked to be safe
@@ -67,6 +72,49 @@ def parse_fred(text: str) -> list[tuple[str, float]]:
         except ValueError:
             continue
     return out
+
+
+def parse_bls(text: str) -> list[tuple[str, float]]:
+    """BLS' JSON (`Results.series[0].data`: [{"year": "2026", "period": "M10", "value": "324.1"}, …]) → [(YYYY-MM-01, index)].
+    M13 (the year's average) and a value that is not a number ('-', a month not published) are skipped."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        raise InflationError("BLS did not answer with JSON") from None
+    if not isinstance(data, dict) or data.get("status") != "REQUEST_SUCCEEDED":
+        msg = data.get("message") if isinstance(data, dict) else None
+        raise InflationError(f"BLS did not succeed ({'; '.join(map(str, msg)) if msg else 'no status'})")
+    try:
+        rows = data["Results"]["series"][0]["data"]
+    except (KeyError, IndexError, TypeError):
+        raise InflationError("BLS' answer has no series data") from None
+    out = []
+    for r in rows:
+        period, year = str(r.get("period", "")), str(r.get("year", ""))
+        if not re.match(r"^M(0[1-9]|1[0-2])$", period) or not re.match(r"^\d{4}$", year):
+            continue
+        try:
+            out.append((f"{year}-{period[1:]}-01", float(r.get("value"))))
+        except (TypeError, ValueError):
+            continue
+    return sorted(out)
+
+
+def _us_cpi(get) -> tuple[list[tuple[str, float]], str]:
+    """(rows, source): FRED, FRED once more with a longer wait when it could not be reached, then BLS."""
+    errors = []
+    for timeout in (None, FRED_RETRY_TIMEOUT):
+        try:
+            text = get(FRED_URL) if timeout is None else get(FRED_URL, None, timeout)
+            return [r for r in parse_fred(text) if r[0] >= FRED_FROM], "fred"
+        except InflationError as exc:
+            errors.append(f"FRED: {exc}")
+            if "could not be reached" not in str(exc):
+                break  # an answer in an unknown layout does not get better on a second try
+    try:
+        return parse_bls(get(BLS_URL)), "bls"
+    except InflationError as exc:
+        raise InflationError("; ".join(errors + [f"BLS: {exc}"])) from None
 
 
 def _month(tarih: str) -> str | None:
@@ -129,8 +177,8 @@ def update(conn, get=None, now=None, key: str | None = None) -> tuple[dict[str, 
     new: dict[str, int] = {}
     problems: list[str] = []
     try:
-        rows = [r for r in parse_fred(get(FRED_URL)) if r[0] >= FRED_FROM]
-        new[US_CPI] = _store(conn, US_CPI, rows, "fred", today, created)
+        rows, source = _us_cpi(get)
+        new[US_CPI] = _store(conn, US_CPI, rows, source, today, created)
     except InflationError as exc:
         problems.append(f"{US_CPI}: {exc}")
     key = key if key is not None else os.environ.get("EVDS_API_KEY", "")
@@ -143,6 +191,11 @@ def update(conn, get=None, now=None, key: str | None = None) -> tuple[dict[str, 
             problems.append(f"{TR_TUFE}: {exc}")
     conn.commit()
     return new, problems
+
+
+def last_source(conn, symbol: str) -> str | None:
+    row = conn.execute("SELECT source FROM prices WHERE symbol=? ORDER BY date DESC LIMIT 1", (symbol,)).fetchone()
+    return row[0] if row else None
 
 
 def months(conn, symbol: str, upto: str | None = None) -> list[tuple[str, float]]:

@@ -76,3 +76,47 @@ def test_the_yearly_symbols_start_with_two_years(db):
     src = FakeSource()
     prices.run_job(db, src)
     assert ("XU100.IS", "2y") in src.calls and ("BTC-USD", "2y") in src.calls
+
+
+BLS = json.dumps({"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"seriesID": "CUUR0000SA0", "data": [
+    {"year": "2025", "period": "M11", "periodName": "November", "value": "324.5"},
+    {"year": "2025", "period": "M10", "periodName": "October", "value": "-"},
+    {"year": "2025", "period": "M13", "periodName": "Annual", "value": "322.0"},
+    {"year": "2024", "period": "M11", "periodName": "November", "value": "316.0"}]}]}})
+
+
+def test_fred_gets_a_second_try_with_a_longer_wait(db):
+    calls = []
+
+    def flaky(url, headers=None, timeout=30):
+        calls.append((url.split("/")[2], timeout))
+        if "fred" in url and len(calls) == 1:
+            raise inflation.InflationError("fred.stlouisfed.org could not be reached (TimeoutError)")
+        return FRED if "fred" in url else EVDS
+    new, problems = inflation.update(db, flaky, key="k")
+    assert problems == [] and new["US_CPI"] == 3 and calls[:2] == [("fred.stlouisfed.org", 30), ("fred.stlouisfed.org", 90)]
+    assert inflation.last_source(db, "US_CPI") == "fred"
+
+
+def test_when_fred_does_not_answer_the_same_index_comes_from_bls(db):
+    # live test 2026-12-13: FRED timed out twice
+    def no_fred(url, headers=None, timeout=30):
+        if "fred" in url:
+            raise inflation.InflationError("fred.stlouisfed.org could not be reached (TimeoutError)")
+        return BLS if "bls.gov" in url else EVDS
+    new, problems = inflation.update(db, no_fred, key="k")
+    assert problems == [] and new["US_CPI"] == 2          # M13 (the year's average) and '-' (not published) are skipped
+    assert inflation.months(db, "US_CPI") == [("2024-11-01", 316.0), ("2025-11-01", 324.5)]
+    assert inflation.last_source(db, "US_CPI") == "bls"
+    assert inflation.change(db, "US_CPI")["yearly"] == pytest.approx(324.5 / 316.0 - 1)
+
+
+def test_fred_and_bls_both_failing_is_one_problem_line(db):
+    def nothing(url, headers=None, timeout=30):
+        if "evds" in url:
+            return EVDS
+        raise inflation.InflationError(f"{url.split('/')[2]} could not be reached (TimeoutError)")
+    new, problems = inflation.update(db, nothing, key="k")
+    assert "US_CPI" not in new and len(problems) == 1
+    assert problems[0].startswith("US_CPI: FRED: fred.stlouisfed.org could not be reached") and "BLS: api.bls.gov" in problems[0]
+    assert problems[0].count("FRED:") == 2                # the second try is there too
