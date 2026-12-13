@@ -942,6 +942,8 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     long-term + current pair, the current side (current portion, commercial paper, short-term borrowings) is checked against
     `DebtCurrent`. More than 1% apart: the long-term part + `DebtCurrent` is used and the card's debt note says why (IBM's
     short-term borrowings were counted twice; a short current side is filled). Some old figures move (PFE 2020, Intel 2022).
+    Without `DebtCurrent` (IBM, live trial 2026-12-13): when the short-term borrowings are at least the current part and within
+    1% of it, they already hold it, and the current part is not added again (IBM TTM 70.8 → 63.8 bn, the filing's total).
     `python -m agents.analysis.figurecheck KO IBM` prints, read only, our net profit and debt next to every debt-like and
     net-profit tag SEC holds, to settle a dispute.
 63. **The FCF-yield thresholds follow the US 10-year yield (C1, 2026-12-13).** Attractive at the 10Y + 1 point or more, fair at the
@@ -956,8 +958,11 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     against TÜFE over the same months (payments are inside the BES total), the months among the last 12 when SPY fell, "month N of
     60" since my first buy with the rule written in advance, and the context line. **The first Sunday of January** adds the year
     before: SPY (dividends in), gold, BIST 100 in $, USD/TRY, bitcoin, TÜFE and US inflation (December over December). Data:
-    US CPI from FRED (`CPIAUCNS`, no key) and TÜFE from EVDS 3 (`TP.TUKFIY2025.GENEL`, key `EVDS_API_KEY` in the `key` header),
-    one row a month in `prices` (`US_CPI`, `TR_TUFE`), fetched by the nightly job; `XU100.IS` and `BTC-USD` join the job.
+    US CPI from FRED (`CPIAUCNS`, no key; a second try with a longer wait, then the same index from BLS `CUUR0000SA0`) and
+    TÜFE from EVDS 3 (`TP.TUKFIY2025.GENEL`, key `EVDS_API_KEY` in the `key` header), one row a month in `prices` (`US_CPI`,
+    `TR_TUFE`), fetched by the nightly job; `XU100.IS` and `BTC-USD` join the job; they and `TRY=X` get 2 years while last
+    year's closing day is missing. A holding with no recent close is never counted as $0: the block names it and shows no
+    value, return or comparison (live trial 2026-12-13).
     `python -m shared.prices --inflation` fetches and prints now; `python -m agents.portfolio.compare --day D [--force]` prints
     the blocks, read only. Never on Decision Desk.
 
