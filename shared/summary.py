@@ -102,7 +102,7 @@ def spend_line(conn) -> str:
 def _open_items_line(conn) -> str:
     from shared import open_items          # the list itself comes on Wednesday 20:00 (my decision, 2026-11-01)
     n = open_items.collect(conn).count()
-    return f"Open items: {n} (missing figures, tags that wait for me, documents wanted). The list comes on Wednesday at 20:00." if n \
+    return f"Open items: {n} (sell questions, missing figures, tags that wait for me, documents wanted). The list comes on Wednesday at 20:00." if n \
         else "Open items: none."
 
 

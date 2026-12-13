@@ -132,6 +132,16 @@ def test_a_held_stock_with_a_broken_thesis_gets_a_sell_suggestion_with_its_evide
     assert "CONSIDER SELLING · NVDA — the thesis broke" in out.text and "The decision is yours." in out.text
     assert "sell_suggestion" in entries_of("NVDA")[-1]["body"]
     assert db.execute("SELECT count(*) FROM audits WHERE audit='sell'").fetchone()[0] == 1
+    # roadmap 10.6, D3: the sent suggestion opens a question for the Wednesday message
+    assert db.execute("SELECT trigger, opened, status FROM sell_questions").fetchall() == [("thesis_broken", "2026-10-13", "open")]
+    assert "asked every Wednesday until you answer" in out.text
+    # the next analysis with the thesis still broken keeps the same question; an intact thesis closes it
+    run.analyze(db, "NVDA", src, today="2026-10-20", use_ai=True)
+    assert db.execute("SELECT count(*), max(status) FROM sell_questions").fetchone() == (1, "open")
+    FakeAI(handler()).install(monkeypatch)
+    out = run.analyze(db, "NVDA", src, today="2026-10-27", use_ai=True)
+    assert db.execute("SELECT status, closed_why, closed_on FROM sell_questions").fetchone() == ("closed", "trigger_gone", "2026-10-27")
+    assert "The sell question is closed: its trigger is gone" in out.text
 
 
 def test_a_failed_audit_marks_the_entry_unverified_and_holds_the_suggestion(db, env, src, monkeypatch):
@@ -145,6 +155,7 @@ def test_a_failed_audit_marks_the_entry_unverified_and_holds_the_suggestion(db, 
     assert "SELL SUGGESTION HELD · NVDA" in out.text and "UNVERIFIED: the auditor disagrees" in out.text
     assert "CONSIDER SELLING" not in out.text
     assert db.execute("SELECT unverified FROM card_entries ORDER BY id DESC").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM sell_questions").fetchone()[0] == 0     # a held suggestion is not asked (D3)
     assert "unverified: 'yes'" in entries_of("NVDA")[-1]["body"] or "unverified: yes" in entries_of("NVDA")[-1]["body"]
     assert db.execute("SELECT result FROM audits WHERE audit='figure' ORDER BY id DESC").fetchone()[0] == "fail"
 

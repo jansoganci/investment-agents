@@ -24,3 +24,4 @@ data - Enter a missing figure I was asked for
 tag - Fix a wrong tag mapping
 subsector - Approve a new subsector
 undo - Cancel my last change, or change #N; nothing is deleted
+keep - Not selling: answer a sell suggestion, ask again in N months
