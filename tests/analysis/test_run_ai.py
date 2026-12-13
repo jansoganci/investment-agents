@@ -7,7 +7,7 @@ import pytest
 from agents.analysis import card, run
 from shared import ai, drive, runlog
 from shared.ai.fake import FakeAI
-from tests.analysis.test_ai_parts import NOTES, THESIS, handler
+from tests.analysis.test_ai_parts import ANNUAL, BRAND, NOTES, THESIS, annual_handler, handler
 from tests.fixtures.loader import FixtureSources
 
 
@@ -39,6 +39,47 @@ def test_the_first_ai_run_writes_the_thesis_the_answers_and_the_audits(db, env, 
     assert db.execute("SELECT cost_usd FROM runs WHERE job='analysis'").fetchone()[0] > 0  # the dollars are on the run row
     assert "answer" in body and NOTES in body  # a why answer and its quote sit on the warning
     assert "UNVERIFIED" not in out.text and out.grade == "solid"
+
+
+class AnnualSources(FixtureSources):
+    """The saved 10-Q, and a short annual report for NVDA's 10-K (the moat's quote is only there)."""
+
+    def filing_text(self, cik, accession, document):
+        self.calls.append(("filing_text", accession))
+        return ANNUAL["text"] if accession == ANNUAL["filing"] else super().filing_text(cik, accession, document)
+
+
+def test_a_first_thesis_on_a_10q_reads_the_moat_from_the_last_10k(db, env, monkeypatch):
+    src = AnnualSources()
+    FakeAI(annual_handler()).install(monkeypatch)
+    out = run.analyze(db, "NVDA", src, today="2026-10-06", use_ai=True)
+    fetched = [a for k, a in src.calls if k == "filing_text"]
+    assert len(fetched) == 2 and fetched[1] == ANNUAL["filing"]  # the newest filing (a 10-Q), then the last 10-K
+    body = drive.find_card("NVDA").read_text()
+    assert "Moat: technology · customers: businesses · shown in the filing and the figures" in body
+    assert 'Evidence (10-K 2026-01-25): "' + BRAND in body and "source: 10-K 2026-01-25" in body
+    assert db.execute("SELECT moat_status FROM card_entries").fetchone()[0] == "shown"
+    assert sorted(x[0] for x in db.execute("SELECT audit FROM audits")) == ["figure", "reading", "reading"]
+    assert "UNVERIFIED" not in out.text
+    # a thesis check asks no moat, so it fetches no annual report
+    src.calls.clear()
+    FakeAI(handler()).install(monkeypatch)
+    run.analyze(db, "NVDA", src, today="2026-10-13", use_ai=True)
+    assert [a for k, a in src.calls if k == "filing_text"] == [fetched[0]]
+
+
+def test_an_annual_report_that_cannot_be_fetched_leaves_the_moat_to_the_10q(db, env, monkeypatch):
+    from shared.sec import SecError
+
+    class Broken(AnnualSources):
+        def filing_text(self, cik, accession, document):
+            if accession == ANNUAL["filing"]:
+                raise SecError("503")
+            return super().filing_text(cik, accession, document)
+    FakeAI(handler()).install(monkeypatch)
+    out = run.analyze(db, "NVDA", Broken(), today="2026-10-06", use_ai=True)
+    assert "Moat: the annual report could not be fetched (503)" in out.text
+    assert db.execute("SELECT moat_status FROM card_entries").fetchone()[0] == "shown"  # NOTES is in the 10-Q
 
 
 def test_without_ai_the_card_is_as_in_phase_1(db, env, src, monkeypatch):

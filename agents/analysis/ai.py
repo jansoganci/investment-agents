@@ -71,6 +71,8 @@ share against rivals."""
 # The moat (roadmap 10.6, B1): fixed value lists, the same as the database's (step 14).
 MOAT_CUSTOMERS = ("consumers", "businesses", "governments", "mixed")
 MOAT_KINDS = ("brand", "switching_cost", "network", "cost_advantage", "scale", "licence", "technology", "none")
+# The words that pick the annual report's paragraphs for the moat (its business and competition sections).
+MOAT_TERMS = ["competition", "competitive", "compete", "brand", "trademark", "patent", "customers", "switching", "market share"]
 
 CHECK_SYSTEM = """You check whether a company's thesis is still true after its newest filing. You are given the thesis (why it
 is owned and 3 things that would break it), my later notes, the new numbers, and excerpts. Answer with JSON only:
@@ -251,11 +253,16 @@ def ask_why(r, text: str, ctx: Context) -> list[Why]:
 
 # --- the thesis ------------------------------------------------------------------------------------------------------------
 
-def first_thesis(r, why: list[Why], text: str, ctx: Context) -> dict:
+def first_thesis(r, why: list[Why], text: str, ctx: Context, annual: dict | None = None) -> dict:
+    """`annual`: the last annual report ({"text", "label"}) when the newest filing is a quarter; the moat is read from it."""
     prompt = (f"Company: {ctx.company} ({ctx.ticker}). Lynch type {r.lynch_type}, grade {r.grade}.\nNUMBERS:\n{_facts_block(r)}\n"
               "WHY ANSWERS:\n" + "\n".join(f"- {w.what}: {w.answer}" for w in why if w.verified)
               + "\n\nFILING EXCERPTS:\n" + _excerpts(text, ["we sell", "our customers", "segment", "revenue", "competition", "products",
                                                        "competitive", "brand", "patent"]))
+    if annual:
+        budget = (config.settings().get("ai") or {}).get("excerpt_chars", 12000) // 2
+        prompt += (f"\n\nANNUAL REPORT EXCERPTS ({annual['label']}; the newest filing above is a quarterly report, so take the "
+                   "moat's quote from these):\n" + "\n---\n".join(filing.excerpts(annual["text"], MOAT_TERMS, budget)))
 
     def check(d):
         if not (isinstance(d.get("reasons"), list) and 1 <= len(d["reasons"]) <= 3 and all(isinstance(x, str) and x for x in d["reasons"])):
@@ -275,7 +282,7 @@ def first_thesis(r, why: list[Why], text: str, ctx: Context) -> dict:
             raise ValueError("`moat.quote` must be text")
 
     data = ask_json("strong", THESIS_SYSTEM, prompt, check, ctx)
-    return {"moat": moat_of(r, data["moat"], text),
+    return {"moat": moat_of(r, data["moat"], text, annual),
             "reasons": [x.strip() for x in data["reasons"]], "breaks": [x.strip() for x in data["breaks"]]}
 
 
@@ -285,14 +292,21 @@ def figures_show_moat(r) -> bool:
     return mark("capital_return") == "good" or (mark("operating_margin") == "good" and mark("margin_stability") == "good")
 
 
-def moat_of(r, m: dict, text: str) -> dict:
+def moat_of(r, m: dict, text: str, annual: dict | None = None) -> dict:
     """The model's moat with its status: `shown` (the quote is in the filing and the figures agree), `claimed` (the quote is
-    there, the figures do not agree) or `none` (no moat named, or its quote is not in the filing)."""
+    there, the figures do not agree) or `none` (no moat named, or its quote is not in the filing). The quote is looked for in
+    the newest filing first, then in the annual report when one was given; a quote found there carries `source` (its label)."""
     kind, quote = m["kind"], (m.get("quote") or "").strip()
     min_chars = (config.settings().get("ai") or {}).get("min_quote_chars", 20)
-    verified = kind != "none" and bool(quote) and filing.quote_ok(text, quote, min_chars)
+    in_newest = kind != "none" and bool(quote) and filing.quote_ok(text, quote, min_chars)
+    in_annual = (not in_newest and kind != "none" and bool(quote) and annual is not None
+                 and filing.quote_ok(annual["text"], quote, min_chars))
+    verified = in_newest or in_annual
     status = "none" if not verified else ("shown" if figures_show_moat(r) else "claimed")
-    return {"customer": m["customer"], "kind": kind, "why": m["why"].strip(), "quote": quote if verified else "", "status": status}
+    out = {"customer": m["customer"], "kind": kind, "why": m["why"].strip(), "quote": quote if verified else "", "status": status}
+    if in_annual:
+        out["source"] = annual["label"]
+    return out
 
 
 def moat_line(m: dict) -> str:
@@ -306,7 +320,8 @@ def thesis_text(t: dict) -> str:
     moat = ""
     if t.get("moat"):
         m = t["moat"]
-        moat = f"Moat: {moat_line(m)}\n" + (f'Evidence: "{m["quote"]}"\n' if m.get("quote") else "")
+        where = f" ({m['source']})" if m.get("source") else ""
+        moat = f"Moat: {moat_line(m)}\n" + (f'Evidence{where}: "{m["quote"]}"\n' if m.get("quote") else "")
     return (moat + "Why it is owned:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["reasons"], 1))
             + "\nWhat would break it:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["breaks"], 1)))
 
@@ -432,8 +447,9 @@ def should_audit(ctx: Context, r, previous_grade: str | None, data_check: bool) 
     return kinds
 
 
-def run_ai(r, text: str, ctx: Context) -> AIPart:
-    """All of agent 3's AI parts for one analysis. Never raises for an AI problem: it notes it and carries on."""
+def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
+    """All of agent 3's AI parts for one analysis. Never raises for an AI problem: it notes it and carries on.
+    `annual`: the last annual report ({"text", "label"}) for a first thesis whose newest filing is a quarter (the moat)."""
     part = AIPart()
     if r.out_of_scope:
         return part
@@ -443,7 +459,7 @@ def run_ai(r, text: str, ctx: Context) -> AIPart:
         part.notes.append(f"The 'why?' answers are missing: {exc}")
     try:
         if ctx.previous_thesis is None:
-            part.thesis = first_thesis(r, part.why, text, ctx)
+            part.thesis = first_thesis(r, part.why, text, ctx, annual)
             part.thesis_status = "intact"
         else:
             part.check = thesis_check(r, part.why, text, ctx)
@@ -471,9 +487,15 @@ def run_ai(r, text: str, ctx: Context) -> AIPart:
     if "figure" in kinds:
         audit("figure", figure_items(r))
     if "reading" in kinds:
-        res = audit("reading", reading_items(part.why, part.thesis))
+        from_annual = bool(part.thesis and part.thesis["moat"].get("source"))
+        res = audit("reading", reading_items(part.why, None if from_annual else part.thesis))
+        if from_annual and part.thesis["moat"]["status"] != "none":
+            # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
+            res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id)
+            part.audits.append(res)
         if res is not None and part.thesis and any(i["id"] == "moat" for i in res.failed()):
             part.thesis["moat"].update(status="none", quote="")  # the auditor says the quote does not show it
+            part.thesis["moat"].pop("source", None)
             part.notes.append("Moat: the auditor says the quote does not show it — kept as no moat shown.")
     if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":
         part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "

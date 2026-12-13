@@ -51,6 +51,17 @@ def test_primary_document_and_url():
         "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000075/x.htm"
 
 
+def test_form_of_and_the_latest_annual_report():
+    subs = sec_submissions("NVDA")
+    assert sec.form_of(subs, "0001045810-26-000075") == "10-Q" and sec.form_of(subs, "0000000000-00-000000") is None
+    assert sec.latest_annual(subs) == {"accession": "0001045810-26-000021", "document": "nvda-20260125.htm",
+                                       "form": "10-K", "report_date": "2026-01-25"}
+    amended = {"filings": {"recent": {"accessionNumber": ["a", "b"], "form": ["10-K/A", "20-F"],
+                                      "primaryDocument": ["a.htm", "b.htm"], "reportDate": ["2025-12-31", "2025-12-31"]}}}
+    assert sec.latest_annual(amended)["accession"] == "b"  # an amendment often holds only part of the report
+    assert sec.latest_annual({"filings": {"recent": {}}}) is None
+
+
 def test_a_short_table_row_with_a_number_is_kept_and_short_prose_is_not():
     text = "Long-term debt 32,366 7,469\nTotal assets 99,000 88,000\nSee the notes.\nDebt\nWe issued notes. " + "x" * 50
     parts = filing.excerpts(text, ["long-term debt", "debt", "see the notes"])
