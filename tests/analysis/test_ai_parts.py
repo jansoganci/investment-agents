@@ -158,6 +158,61 @@ def test_a_claimed_moat_is_said_in_the_message(monkeypatch):
     assert part.thesis["moat"]["status"] == "claimed" and any("Moat claimed but not seen in the figures" in x for x in part.lines())
 
 
+# --- the moat from the annual report (my decision, 2026-12-13: a 10-Q has no business or competition section) ---------------
+
+BRAND = "Our CUDA platform is used by millions of developers, which makes it hard for customers to move to other chips."
+ANNUAL = {"text": "Item 1. Business\nCompetition\n" + BRAND + "\nWe compete with large companies in every market we serve.",
+          "label": "10-K 2026-01-25", "filing": "0001045810-26-000021"}
+FROM_10K = dict(MOAT, quote=BRAND)
+
+
+def annual_handler(verdict="pass"):
+    """handler(), with the thesis quoting the annual report and the auditor quoting it for the moat item."""
+    base = handler(thesis=dict(THESIS, moat=FROM_10K))
+
+    def h(job, system, prompt):
+        if job == "auditor" and "moat" in [i["id"] for i in items_in(prompt)]:
+            return [{"id": i["id"], "verdict": verdict, "quote": BRAND, "reason": "ok"} for i in items_in(prompt)]
+        return base(job, system, prompt)
+    return h
+
+
+def test_a_moat_quote_from_the_annual_report_counts_and_says_where_it_is_from():
+    assert BRAND not in TEXT  # the 10-Q does not hold it
+    assert parts.moat_of(R, FROM_10K, TEXT)["status"] == "none"  # without the annual report: as before
+    m = parts.moat_of(R, FROM_10K, TEXT, ANNUAL)
+    assert m["status"] == "shown" and m["quote"] == BRAND and m["source"] == "10-K 2026-01-25"
+    assert "source" not in parts.moat_of(R, MOAT, TEXT, ANNUAL)  # a quote the newest filing holds is taken from it first
+    assert parts.moat_of(R, {**MOAT, "quote": "Nvidia holds 99% of every market it serves."}, TEXT, ANNUAL)["status"] == "none"
+    assert 'Evidence (10-K 2026-01-25): "' + BRAND in parts.thesis_text(dict(THESIS, moat=m))
+
+
+def test_the_thesis_prompt_carries_the_annual_reports_moat_paragraphs(monkeypatch):
+    fake = FakeAI(lambda *a: dict(THESIS, moat=FROM_10K)).install(monkeypatch)
+    t = parts.first_thesis(R, [], TEXT, ctx(), ANNUAL)
+    assert "ANNUAL REPORT EXCERPTS (10-K 2026-01-25" in fake.calls[0][2] and BRAND in fake.calls[0][2]
+    assert t["moat"]["source"] == "10-K 2026-01-25"
+    plain =FakeAI(lambda *a: THESIS).install(monkeypatch)
+    parts.first_thesis(R, [], TEXT, ctx())
+    assert "ANNUAL REPORT" not in plain.calls[0][2]  # no annual report given: the prompt is as before
+
+
+def test_a_moat_from_the_annual_report_is_audited_against_that_report(monkeypatch):
+    FakeAI(annual_handler()).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx(), ANNUAL)
+    readings = [a for a in part.audits if a.audit == "reading"]
+    assert len(readings) == 2  # the why answers against the 10-Q, the moat against the 10-K
+    assert [i["id"] for i in readings[1].items] == ["moat"] and readings[1].result == "pass"
+    assert "moat" not in [i["id"] for i in readings[0].items]
+    assert part.thesis["moat"]["status"] == "shown" and not part.unverified
+
+
+def test_a_failed_moat_from_the_annual_report_only_drops_the_moat(monkeypatch):
+    FakeAI(annual_handler(verdict="fail")).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx(), ANNUAL)
+    assert part.thesis["moat"]["status"] == "none" and "source" not in part.thesis["moat"] and not part.unverified
+
+
 def test_an_audit_fail_marks_the_entry_unverified_and_says_which_figure(monkeypatch):
     FakeAI(handler(verdict={"liquid": "fail"})).install(monkeypatch)
     part = parts.run_ai(R, TEXT, ctx())

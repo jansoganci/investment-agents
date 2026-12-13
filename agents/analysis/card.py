@@ -288,6 +288,8 @@ def data_block(r: Result, source: dict, part=None) -> dict:
             m = part.thesis["moat"]
             data["moat"] = {"customer": m["customer"], "kind": m["kind"], "status": m["status"], "why": m["why"],
                             "quote": m["quote"] or None}
+            if m.get("source"):  # the quote is from the annual report, not the newest filing
+                data["moat"]["source"] = m["source"]
         if part.check:
             data["thesis_check"] = {k: v for k, v in part.check.items() if v not in (None, "")}
         if part.audits:

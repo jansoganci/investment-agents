@@ -113,3 +113,23 @@ def primary_document(subs: dict, accession: str) -> str | None:
         if accn == accession:
             return doc
     return None
+
+
+def form_of(subs: dict, accession: str) -> str | None:
+    """The form (`10-K`, `10-Q` …) of one filing in the filing list."""
+    recent = (subs.get("filings") or {}).get("recent") or {}
+    for accn, form in zip(recent.get("accessionNumber", []), recent.get("form", [])):
+        if accn == accession:
+            return form
+    return None
+
+
+def latest_annual(subs: dict) -> dict | None:
+    """The newest annual report (10-K / 20-F / 40-F; an amendment `/A` is left out, it often holds only part of the report)
+    in the filing list, newest first as SEC gives it: {"accession", "document", "form", "report_date"}, or None."""
+    recent = (subs.get("filings") or {}).get("recent") or {}
+    for accn, form, doc, day in zip(recent.get("accessionNumber", []), recent.get("form", []),
+                                    recent.get("primaryDocument", []), recent.get("reportDate", [])):
+        if form in FORMS_ANNUAL and not form.endswith("/A") and doc:
+            return {"accession": accn, "document": doc, "form": form, "report_date": day or ""}
+    return None

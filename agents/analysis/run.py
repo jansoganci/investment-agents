@@ -233,7 +233,27 @@ def _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model
         text = src.filing_text(cik, accn, doc)
     except sec.SecError as exc:
         return ai_parts.AIPart(notes=[f"AI skipped: the filing text could not be fetched ({exc})"]), ctx
-    return ai_parts.run_ai(r, text, ctx), ctx
+    annual, note = _annual_for_moat(cik, subs, accn, src, ctx)
+    part = ai_parts.run_ai(r, text, ctx, annual)
+    if note:
+        part.notes.append(note)
+    return part, ctx
+
+
+def _annual_for_moat(cik, subs, accn, src, ctx) -> tuple[dict | None, str | None]:
+    """The last annual report, for the moat of a first thesis when the newest filing is a quarter: a 10-Q has no business or
+    competition section, so the moat's quote is looked for in the 10-K (my decision, 2026-12-13; roadmap rule 55).
+    ({"text", "label"} or None, a note or None). A thesis check asks no moat, so it fetches nothing more."""
+    if ctx.previous_thesis is not None or sec.form_of(subs, accn) not in sec.FORMS_QUARTER:
+        return None, None
+    found = sec.latest_annual(subs)
+    if not found:
+        return None, "Moat: no annual report in SEC's filing list; the moat is read from the quarterly report."
+    try:
+        text = src.filing_text(cik, found["accession"], found["document"])
+    except sec.SecError as exc:
+        return None, f"Moat: the annual report could not be fetched ({exc}); the moat is read from the quarterly report."
+    return {"text": text, "label": f"{found['form']} {found['report_date']}".strip(), "filing": found["accession"]}, None
 
 
 def _insert_stock(conn, cik, ticker, company, subs, r, day, now) -> dict:

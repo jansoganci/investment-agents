@@ -896,6 +896,12 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     `Moat:` line under `### Thesis` and `moat:` in the data block) and to `card_entries` (`moat_customer`, `moat_kind`,
     `moat_status`; database version 14). Asked only when a first thesis is written (and later in the card reviews); a thesis check
     does not ask it again. Cards written before keep their old thesis until their review.
+    **The moat from the annual report (my decision, 2026-12-13):** the live trial found no quote for KO or IBM, because the
+    newest filing was a 10-Q and a 10-Q has no business or competition section. So when a first thesis is written on a 10-Q, the
+    last annual report (10-K / 20-F / 40-F, not an amendment) is fetched too and its moat paragraphs go into the same call. The
+    figures still come from the newest filing. The quote is looked for in the newest filing first, then in the annual report; a
+    quote found there is marked on the card (`Evidence (10-K <date>)`, `moat.source`) and the auditor checks the moat item against
+    that report in a call of its own. If the annual report cannot be fetched, the moat is read from the 10-Q as before (one note).
 
 **When agent 3's acceptance test counts as passed (my decision, 2026-10-09).** Each round of real data finds a few new small
 cases, so without a line the polishing never ends and the next agents wait (fixed rule 5). Round 2 (fresh `~/uat3-data`, the
