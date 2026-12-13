@@ -928,6 +928,38 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     `WEDNESDAY · <day> · N things wait for you`, one line with the count of each kind, then the blocks sell suggestions → figures
     SEC does not have (my holdings, watched, candidates) → names to match (waiting tags) → other; each block names its command
     once; "Resolved since last time" moves to the end and also names how a sell question ended.
+58. **The moat quote the auditor rejected stays on the card (2026-12-13, the batch after D3).** When the auditor says the moat quote
+    does not show the moat, the moat stays `none` (rule 55), and the card also keeps the quote (`rejected_quote`, its
+    `rejected_source`) and the auditor's reason (`rejected_reason`); the thesis text shows them on one line.
+59. **The Wednesday figure list, grouped by stock (2026-12-13).** A stock with one missing figure keeps its one line; a stock with
+    several gets one head line with one `data` command as an example and one line per figure with its years.
+60. **A second look when I buy (E3, 2026-12-13).** The `bought` preview shows the card's grade and Lynch type, the price-line
+    verdicts and the open warnings (warnings I closed are left out), or "no analysis on the card yet". It blocks nothing.
+61. **Capital return on tangible capital (A1, 2026-12-13).** Beside measure 4, `capital_return_tangible`: the same formula with
+    goodwill and other intangibles taken out of the capital (the total intangibles line, else indefinite + finite). Information
+    only: no mark, never decisive, never in the grade. The four new figures go to `financials` (no database change).
+62. **Debt: the current side checked against the balance sheet (2026-12-13; the auditor's IBM and KO disputes).** When debt is a
+    long-term + current pair, the current side (current portion, commercial paper, short-term borrowings) is checked against
+    `DebtCurrent`. More than 1% apart: the long-term part + `DebtCurrent` is used and the card's debt note says why (IBM's
+    short-term borrowings were counted twice; a short current side is filled). Some old figures move (PFE 2020, Intel 2022).
+    `python -m agents.analysis.figurecheck KO IBM` prints, read only, our net profit and debt next to every debt-like and
+    net-profit tag SEC holds, to settle a dispute.
+63. **The FCF-yield thresholds follow the US 10-year yield (C1, 2026-12-13).** Attractive at the 10Y + 1 point or more, fair at the
+    10Y − 2 points or more (never below 0), else expensive; without a 10Y figure the old 5% / 2%. The 10Y is the latest stored
+    `^TNX` close. The card's data block names the thresholds and the 10Y's date (`price.fcf_thresholds`); the new-money ranking
+    uses the 10Y of that week. The grade does not change; the 4-week "expensive" signal (FCF yield below 1%) is unchanged.
+64. **A sector above 30% of the stock value (E1, 2026-12-13).** The portfolio block names each such sector with its tickers:
+    "Not a sell signal. Your call." Text only, no signal; a stock with no sector is left out.
+65. **How the system is judged (F1 + F2, 2026-12-13).** The weekly portfolio block keeps value and weights; `/portfolio` keeps the
+    SPY / gold line. **The first Sunday of each month** the summary adds the comparison: the dollar bucket against SPY and against
+    US inflation (the same money on the same days, like the SPY shadow), the BES TL total from its first entry to the latest
+    against TÜFE over the same months (payments are inside the BES total), the months among the last 12 when SPY fell, "month N of
+    60" since my first buy with the rule written in advance, and the context line. **The first Sunday of January** adds the year
+    before: SPY (dividends in), gold, BIST 100 in $, USD/TRY, bitcoin, TÜFE and US inflation (December over December). Data:
+    US CPI from FRED (`CPIAUCNS`, no key) and TÜFE from EVDS 3 (`TP.TUKFIY2025.GENEL`, key `EVDS_API_KEY` in the `key` header),
+    one row a month in `prices` (`US_CPI`, `TR_TUFE`), fetched by the nightly job; `XU100.IS` and `BTC-USD` join the job.
+    `python -m shared.prices --inflation` fetches and prints now; `python -m agents.portfolio.compare --day D [--force]` prints
+    the blocks, read only. Never on Decision Desk.
 
 **When agent 3's acceptance test counts as passed (my decision, 2026-10-09).** Each round of real data finds a few new small
 cases, so without a line the polishing never ends and the next agents wait (fixed rule 5). Round 2 (fresh `~/uat3-data`, the
@@ -1498,7 +1530,7 @@ judgement-based) · industry structure, macro and geopolitics maps (need forecas
 the Counter do this) · the run registry (the card is already append-only and dated) · GREEN / ORANGE / RED synthesis (solid / mid /
 weak does the same job, simply) · a second price source (the old Stooq is broken).
 
-### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4 (accepted), D3 (accepted)
+### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built: B1 + B2, A4, D3 (accepted); E3, F1 + F2, C1, E1, A1 (built 2026-12-13, rules 58–65, live trial open)
 
 Source: the private repo `jansoganci/berkshire-study` (every Berkshire letter 1965–2024 and meeting 1994–2025), its
 `final/compare.md` (Buffett's rules ↔ this system, a gap list; item IDs below are that file's) and two independent audits of it.
@@ -1510,12 +1542,16 @@ on its own, after its design is written and I say yes (fixed rule 5 and the appr
 | B1 | **Moat question in the first thesis: "why is it good, and will it last?"** | Yes | Design open: what is asked, the criterion, what answer comes back, how it is used. The figures behind "is it good" stay. The 10 measures live only in the card's data block (raw figures are in `financials`, PEG / FCF yield in `valuations`); comparing a stock with its rivals needs the measures in a table or recomputed from `financials`, and only stocks with a card can be compared. |
 | B2 | **The 3 "things that would break the thesis"** | Yes, partly | Add **the durability of the competitive advantage** (a rival copies the business, margins fall toward the industry). **No** separate "trust in management" item: a stock whose management I do not trust is not bought, and its traces are already measured (dilution: `share_count`; a sudden CEO / CFO departure: agent 2's serious-negative list). Designed together with B1. |
 | D3 | **An unanswered sell suggestion** | Yes, my design | Asked every week until answered. My answer is either "sold" or "not selling, because …, ask again in N months": the reason goes to the card as a dated note, and the question comes back on that date. Buffett: Tesco 2014 ("dawdling", "thumb-sucking"). **Designed and built 2026-12-13 (rule 57): only a sent suggestion on a held stock; a partial sale keeps asking; `keep KO 6 <reason>`, 1 to 24 months; closes by itself when the trigger is gone. Accepted 2026-12-13 after a live trial on a copy of the production database.** |
-| E3 | **A second look when I buy** | Yes | The `bought` preview shows one more line: the card's grade, the price line and the open warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013). |
+| E3 | **A second look when I buy** | Yes | The `bought` preview shows one more line: the card's grade, the price line and the open warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013). **Built 2026-12-13 (rule 60).** |
 | E4 | No buying on borrowed money | No | I buy from savings, never on credit; nothing to build or write. |
-| F1 + F2 | **How the system is judged** | Yes | (1) **Two currencies:** the dollar bucket (US and other foreign stocks) is judged against **SPY** (does my picking work?) and **US inflation** (does it grow in real dollars?); the TL bucket (BES) against **TÜFE**; total wealth against the 800 thousand $ goal (exists). Gold stays as a shadow. (2) **Five years:** stock picking is judged against SPY over 5 years, counted from my first real buy; every month "month X of 5 years"; the rule written in advance: if after 5 years I have not beaten SPY, new money goes to an index fund (the decision stays mine). (3) **How often:** the comparison leaves the weekly Sunday summary (weekly keeps value and weights); **the first Sunday of each month** shows the comparison block (SPY, US inflation, TÜFE, months when SPY fell, the 5-year counter, and the context line "in years when the S&P rises more than 15% a quality portfolio often lags"); **once a year** an information block (SPY, gold, BIST 100 in $, USD/TRY, TÜFE, US inflation, BTC). Data: US inflation from FRED (free); TÜFE needs a new source (to be chosen in the design). Buffett: five-year periods (2009, 2012 letters); 90% index fund for his wife (2014 meeting). |
+| F1 + F2 | **How the system is judged** | Yes | (1) **Two currencies:** the dollar bucket (US and other foreign stocks) is judged against **SPY** (does my picking work?) and **US inflation** (does it grow in real dollars?); the TL bucket (BES) against **TÜFE**; total wealth against the 800 thousand $ goal (exists). Gold stays as a shadow. (2) **Five years:** stock picking is judged against SPY over 5 years, counted from my first real buy; every month "month X of 5 years"; the rule written in advance: if after 5 years I have not beaten SPY, new money goes to an index fund (the decision stays mine). (3) **How often:** the comparison leaves the weekly Sunday summary (weekly keeps value and weights); **the first Sunday of each month** shows the comparison block (SPY, US inflation, TÜFE, months when SPY fell, the 5-year counter, and the context line "in years when the S&P rises more than 15% a quality portfolio often lags"); **once a year** an information block (SPY, gold, BIST 100 in $, USD/TRY, TÜFE, US inflation, BTC). Data: US inflation from FRED (free); TÜFE needs a new source (to be chosen in the design). Buffett: five-year periods (2009, 2012 letters); 90% index fund for his wife (2014 meeting). **Built 2026-12-13 (rule 65): US inflation from FRED `CPIAUCNS`; BES vs TÜFE on its TL total.** |
 | A4 | **Capital intensity** | Yes | Capex ÷ revenue (or ÷ operating cash) and its 3-year direction. **Designed and built 2026-12-13 (rule 56): ÷ revenue as the measure, ÷ operating cash in its note, no mark, `capex_rising` at +5 points in 3 years.** Why now: AI capex is rising fast while returns are uncertain (also seen in CDS spreads). Buffett: "Think airlines" (2007); the Magnificent 7 question (2025 meeting). |
 
-The rest of `final/compare.md` §4 (35 items) is not decided yet.
+| C1 | FCF-yield threshold tied to the US 10Y | Yes | **Built 2026-12-13 (rule 63):** attractive ≥ 10Y + 1 point, fair ≥ 10Y − 2 points; 5% / 2% without a 10Y. |
+| E1 | Sector-weight warning | Yes | **Built 2026-12-13 (rule 64):** a sector above 30% of the stock value, a line in the portfolio block. |
+| A1 | Capital return without goodwill | Yes | **Built 2026-12-13 (rule 61):** goodwill and other intangibles out; information only. |
+
+The rest of `final/compare.md` §4 (32 items) is not decided yet.
 
 **Where I see the results (my decisions, 2026-12-11):**
 

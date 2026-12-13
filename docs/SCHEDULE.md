@@ -23,7 +23,7 @@ Every command is run from the production folder `~/Downloads/investment-agents` 
 reads and searches for up to 10 stocks, agent 3 asks SEC). The Eye's 07:00 pass ends before 09:00. Do not start the chain by hand while
 another pass of the same job runs.
 
-**Sunday and Wednesday (2026-11-01):** Sunday is the analysis (failures, candidates, card changes, agent 3's notes, mentions, portfolio, spend, one line "Open items: N"); everything that waits for me (sell suggestions waiting for my answer first (rule 57), missing figures, tags, documents for non-US companies, unclear grades, archive reminders, what was resolved) comes on Wednesday 20:00. Neither message is cut.
+**Sunday and Wednesday (2026-11-01):** Sunday is the analysis (failures, candidates, card changes, agent 3's notes, mentions, portfolio, spend, one line "Open items: N"; on the first Sunday of a month also the comparison block, in January also the yearly block, rule 65); everything that waits for me (sell suggestions waiting for my answer first (rule 57), missing figures, tags, documents for non-US companies, unclear grades, archive reminders, what was resolved) comes on Wednesday 20:00. Neither message is cut.
 
 **Order inside the Sunday chain:** Counter → Research (agent 2) → Analysis (agent 3, new filings) → Portfolio (agent 4) → the summary. A step
 that fails is named at the top of the summary and the next ones still run. The agents' own messages are not sent separately.
