@@ -38,6 +38,7 @@ FLAG_TERMS = {
     "data_check": ["debt", "senior notes", "cash and cash equivalents", "marketable securities", "stock split", "shares"],
     "borderline": ["dividend", "margin", "capital expenditures"],
     "free_cash_negative": ["operating activities", "capital expenditures", "purchases of property"],
+    "capex_rising": ["capital expenditures", "purchases of property", "property and equipment", "data center", "capacity"],
 }
 
 WHY_SYSTEM = """You help a long-term stock investor understand one company's numbers. You are given items (a weak measure or a
@@ -180,6 +181,7 @@ MEANING = {
     "cash_runway": "liquid assets ÷ yearly cash burn: years the cash lasts",
     "dividend_cover": "free cash against dividends paid, over 5 years",
     "debt": "debt overall (interest cover and debt years together)",
+    "capital_intensity": "capital spending ÷ revenue in the latest year (0.10 = 10%); information only, no mark, not in the grade",
 }
 
 
@@ -190,7 +192,11 @@ def _facts_block(r) -> str:
     for name, m in r.measures.items():
         decisive = ", decisive" if m["decisive"] else ""
         meaning = f" — {MEANING[name]}" if name in MEANING else ""
-        if m["value"] is None and m["mark"]:
+        if m.get("info_only"):
+            value = "not_computed" if m["value"] is None else m["value"]
+            change = f"; {m['change_3y']:+.1f} points in 3 years" if m.get("change_3y") is not None else ""
+            rows.append(f"{name}: {value} (no mark{change}){meaning}")
+        elif m["value"] is None and m["mark"]:
             rows.append(f"{name}: {m['mark']}{decisive}{meaning}")
         elif m["value"] is None:
             rows.append(f"{name}: not_computed{meaning}")

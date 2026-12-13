@@ -501,3 +501,15 @@ def test_a_why_answer_may_quote_two_sentences_and_the_writer_and_auditor_know_ou
     assert "which you may repeat" in parts.WHY_SYSTEM
     from shared import auditor
     assert "they are checked elsewhere" in auditor.card_text("reading")
+
+
+def test_capital_intensity_in_the_prompt_and_its_flag_gets_a_why_question():
+    import copy
+    block = parts._facts_block(analyse_run("KO"))
+    line = next(l for l in block.splitlines() if l.startswith("capital_intensity:"))
+    assert "no mark; +1.0 points in 3 years" in line and "not in the grade" in line
+    r = copy.copy(R)
+    r.flags = R.flags + [{"flag": "capex_rising", "detail": "capital spending ÷ revenue 3.5% → 17.6% (+14.1 points since 2022)"}]
+    r.codes = [f"U{i}" for i in range(1, len(r.flags) + 1)]
+    item = next(i for i in parts.why_items(r) if i["id"] == f"U{len(r.flags)}")
+    assert "capital expenditures" in item["terms"]

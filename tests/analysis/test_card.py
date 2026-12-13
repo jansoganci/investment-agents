@@ -83,3 +83,11 @@ def test_out_of_scope_entry():
 def test_what_changed_names_the_grade_change():
     entry = card.fundamental_entry(ko(), SOURCE, "2026-10-05", previous={"grade": "solid", "lynch_type": "slow_grower"})
     assert "grade solid → mid" in entry
+
+
+def test_capital_intensity_has_no_mark_on_the_card():
+    entry = card.fundamental_entry(ko(), SOURCE, "2026-10-05", previous=None)
+    data = yaml.safe_load(entry.split("```yaml\n", 1)[1].split("\n```", 1)[0])
+    ci = data["measures"]["capital_intensity"]
+    assert 0.04 < ci["value"] < 0.05 and ci["change_3y_points"] == 1.0 and "÷ revenue" in ci["note"]
+    assert "mark" not in ci and "decisive" not in ci

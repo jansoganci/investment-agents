@@ -902,6 +902,17 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     figures still come from the newest filing. The quote is looked for in the newest filing first, then in the annual report; a
     quote found there is marked on the card (`Evidence (10-K <date>)`, `moat.source`) and the auditor checks the moat item against
     that report in a call of its own. If the annual report cannot be fetched, the moat is read from the 10-Q as before (one note).
+56. **Capital intensity (A4, my approval of 2026-12-13; roadmap 10.6).** Agent 3 adds one more measure, `capital_intensity`:
+    capital spending ÷ revenue in the latest year (the same `capex` and `revenue` figures as the other measures) and its change
+    in percentage points against 3 years earlier (the same year revenue growth starts from). Capital spending ÷ operating cash is
+    written in its note. It is **information only**: no `good` / `mid` / `weak` mark, never decisive, never in the grade, because
+    sectors differ too much for one threshold (a utility near 30% is normal, software near 3%). Not computed (never zero) when
+    capital spending or revenue is missing or revenue ≤ 0; no direction with fewer than 4 years. **The warning:** when the ratio
+    rose **5 points or more** in 3 years, the flag `capex_rising` is raised; like every open flag the AI explains it with a quote
+    from the filing, and it shows on the card, in the analysis message and in the Sunday summary. The card's data block carries
+    `capital_intensity` (`value`, `change_3y_points`, `note`, no mark); the thesis prompt sees it with what it means. No database
+    change (the figures are already in `financials`). Decision Desk's Ajan page later (10.6). On the saved test set no stock rises
+    5 points (Intel and Rivian fell).
 
 **When agent 3's acceptance test counts as passed (my decision, 2026-10-09).** Each round of real data finds a few new small
 cases, so without a line the polishing never ends and the next agents wait (fixed rule 5). Round 2 (fresh `~/uat3-data`, the
@@ -1471,7 +1482,7 @@ judgement-based) · industry structure, macro and geopolitics maps (need forecas
 the Counter do this) · the run registry (the card is already append-only and dated) · GREEN / ORANGE / RED synthesis (solid / mid /
 weak does the same job, simply) · a second price source (the old Stooq is broken).
 
-### 10.6 Decisions from the Berkshire study (2026-12-11) — decided, NOT built
+### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4
 
 Source: the private repo `jansoganci/berkshire-study` (every Berkshire letter 1965–2024 and meeting 1994–2025), its
 `final/compare.md` (Buffett's rules ↔ this system, a gap list; item IDs below are that file's) and two independent audits of it.
@@ -1486,7 +1497,7 @@ on its own, after its design is written and I say yes (fixed rule 5 and the appr
 | E3 | **A second look when I buy** | Yes | The `bought` preview shows one more line: the card's grade, the price line and the open warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013). |
 | E4 | No buying on borrowed money | No | I buy from savings, never on credit; nothing to build or write. |
 | F1 + F2 | **How the system is judged** | Yes | (1) **Two currencies:** the dollar bucket (US and other foreign stocks) is judged against **SPY** (does my picking work?) and **US inflation** (does it grow in real dollars?); the TL bucket (BES) against **TÜFE**; total wealth against the 800 thousand $ goal (exists). Gold stays as a shadow. (2) **Five years:** stock picking is judged against SPY over 5 years, counted from my first real buy; every month "month X of 5 years"; the rule written in advance: if after 5 years I have not beaten SPY, new money goes to an index fund (the decision stays mine). (3) **How often:** the comparison leaves the weekly Sunday summary (weekly keeps value and weights); **the first Sunday of each month** shows the comparison block (SPY, US inflation, TÜFE, months when SPY fell, the 5-year counter, and the context line "in years when the S&P rises more than 15% a quality portfolio often lags"); **once a year** an information block (SPY, gold, BIST 100 in $, USD/TRY, TÜFE, US inflation, BTC). Data: US inflation from FRED (free); TÜFE needs a new source (to be chosen in the design). Buffett: five-year periods (2009, 2012 letters); 90% index fund for his wife (2014 meeting). |
-| A4 | **Capital intensity** | Yes | Capex ÷ revenue (or ÷ operating cash) and its 3-year direction. Design open. Why now: AI capex is rising fast while returns are uncertain (also seen in CDS spreads). Buffett: "Think airlines" (2007); the Magnificent 7 question (2025 meeting). |
+| A4 | **Capital intensity** | Yes | Capex ÷ revenue (or ÷ operating cash) and its 3-year direction. **Designed and built 2026-12-13 (rule 56): ÷ revenue as the measure, ÷ operating cash in its note, no mark, `capex_rising` at +5 points in 3 years.** Why now: AI capex is rising fast while returns are uncertain (also seen in CDS spreads). Buffett: "Think airlines" (2007); the Magnificent 7 question (2025 meeting). |
 
 The rest of `final/compare.md` §4 (35 items) is not decided yet.
 
