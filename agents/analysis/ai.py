@@ -134,10 +134,10 @@ class AIPart:
 
     def lines(self) -> list[str]:
         out = list(self.notes)
-        if self.unverified:
+        if self.unverified:  # only the items that count against the entry: a failed moat item never does
             out.append("UNVERIFIED: the auditor disagrees — " + "; ".join(
-                f"{a.audit}: " + ", ".join(f"{i['id']} ({i['reason']})" for i in a.failed()) for a in self.audits
-                if a.result == "fail"))
+                f"{a.audit}: " + ", ".join(f"{i['id']} ({i['reason']})" for i in _real_fails(a)) for a in self.audits
+                if _real_fails(a)))
         elif any(a.result == "not_found" for a in self.audits):
             out.append("The auditor could not confirm everything (see the card's audit lines).")
         if self.check and self.check["status"] != "intact":
@@ -312,7 +312,8 @@ def moat_of(r, m: dict, text: str, annual: dict | None = None) -> dict:
 def moat_line(m: dict) -> str:
     """One line for the card and the analysis message."""
     said = {"shown": "shown in the filing and the figures", "claimed": "claimed in the filing, not seen in the figures",
-            "none": "no moat shown" if m.get("kind") == "none" else "no quote found in the filing"}.get(m.get("status"))
+            "none": "no moat shown" if m.get("kind") == "none" else
+                    "quote rejected by the auditor" if m.get("rejected") else "no quote found in the filing"}.get(m.get("status"))
     return f"{m.get('kind')} · customers: {m.get('customer')}" + (f" · {said}" if said else "") + f" — {m.get('why', '')}"
 
 
@@ -494,7 +495,8 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
             res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id)
             part.audits.append(res)
         if res is not None and part.thesis and any(i["id"] == "moat" for i in res.failed()):
-            part.thesis["moat"].update(status="none", quote="")  # the auditor says the quote does not show it
+            # the auditor says the quote does not show it: no moat, said apart from a quote that was never found
+            part.thesis["moat"].update(status="none", quote="", rejected=True)
             part.thesis["moat"].pop("source", None)
             part.notes.append("Moat: the auditor says the quote does not show it — kept as no moat shown.")
     if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":

@@ -211,6 +211,20 @@ def test_a_failed_moat_from_the_annual_report_only_drops_the_moat(monkeypatch):
     FakeAI(annual_handler(verdict="fail")).install(monkeypatch)
     part = parts.run_ai(R, TEXT, ctx(), ANNUAL)
     assert part.thesis["moat"]["status"] == "none" and "source" not in part.thesis["moat"] and not part.unverified
+    assert part.thesis["moat"]["rejected"] and "quote rejected by the auditor" in parts.moat_line(part.thesis["moat"])
+    assert "no quote found" not in parts.thesis_text(part.thesis)
+
+
+def test_a_moat_quote_not_in_the_filing_still_says_no_quote_found():
+    m = parts.moat_of(R, FROM_10K, TEXT)  # the quote is not in the 10-Q and no annual report was given
+    assert m["status"] == "none" and "rejected" not in m and "no quote found in the filing" in parts.moat_line(m)
+
+
+def test_a_failed_moat_item_is_left_out_of_the_unverified_line(monkeypatch):
+    FakeAI(handler(verdict={"moat": "fail", "liquid": "fail"})).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx())
+    line = next(x for x in part.lines() if x.startswith("UNVERIFIED"))
+    assert part.unverified and "liquid" in line and "moat" not in line
 
 
 def test_an_audit_fail_marks_the_entry_unverified_and_says_which_figure(monkeypatch):
