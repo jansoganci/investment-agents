@@ -102,6 +102,19 @@ def test_the_bulletin_figures_are_in_the_job_and_start_with_three_months(db):
     assert ("^GSPC", "5d") in second.calls and not any(r == "3mo" for _, r in second.calls)
 
 
+def test_usd_try_gets_two_years_while_last_years_closing_day_is_missing(db):
+    # live test 2026-12-13: TRY=X had only recent days, so the January block had no BIST 100 in $ and no USD/TRY
+    db.execute("INSERT INTO prices (symbol, date, close, adj_close, currency, source, created_at) "
+               "VALUES ('TRY=X', '2099-01-02', 40.0, 40.0, 'TRY', 'test', 'x')")
+    db.commit()
+    first = FakeSource()
+    prices.run_job(db, first)
+    assert ("TRY=X", "2y") in first.calls and ("XU100.IS", "2y") in first.calls and ("SPY", "5d") in first.calls
+    second = FakeSource()          # the fake answers with a 2020 close, so last year's closing day is there now
+    prices.run_job(db, second)
+    assert ("TRY=X", "5d") in second.calls and ("XU100.IS", "5d") in second.calls
+
+
 def test_a_failing_japan_file_is_named_in_the_message(db, monkeypatch):
     from shared.prices import mof
 

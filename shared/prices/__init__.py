@@ -8,7 +8,7 @@ What the nightly job fetches: the stocks I hold, the green list (watching + soli
 USD/TRY, the 11 sector funds, the commodities linked to stocks that have a card (`commodity_links`, symbols in
 `settings.yaml` `commodity_symbols`) and the morning bulletin's figures (`settings.yaml` `bulletin.market`; a symbol with no
 history yet gets 3 months, the Japan 10Y yield comes from the Ministry of Finance's file, `shared/prices/mof.py`), the US 10Y
-(`^TNX`, the FCF-yield thresholds), BIST 100 and bitcoin for the January block (2 years the first time), and the monthly US CPI
+(`^TNX`, the FCF-yield thresholds), BIST 100, bitcoin and USD/TRY for the January block (2 years while last year's closing day is missing), and the monthly US CPI
 and TÜFE indexes (`shared/prices/inflation.py`).
 History is kept: a day that is already stored is skipped, never overwritten (the database refuses it too). A day that has
 not closed yet is not stored.
@@ -23,6 +23,9 @@ from shared import clock
 from shared.prices import inflation, mof, yahoo
 
 YEARLY = ["XU100.IS", "BTC-USD"]  # the January block (F1 + F2): BIST 100 in TL (shown in $ with TRY=X) and bitcoin
+# The January block needs last year's closing day: these get 2 years whenever they have no close on or before last year's
+# 31 December (TRY=X had only recent days in the live test of 2026-12-13, so BIST 100 in $ and USD/TRY were blank).
+YEAR_ENDS = YEARLY + ["TRY=X"]
 BENCHMARKS = ["SPY", "GC=F", "TRY=X", "^TNX"] + YEARLY  # ^TNX: the US 10Y yield in percent (FCF-yield thresholds, C1)
 TEN_YEAR = "^TNX"
 SECTOR_FUNDS = {"Energy": "XLE", "Materials": "XLB", "Industrials": "XLI", "Consumer Discretionary": "XLY",
@@ -118,10 +121,13 @@ def run_job(conn, source=None, mof_get_text=None, inflation_get=None) -> str | N
     """The nightly job. Returns an error message for Telegram, or None when all is well (no message)."""
     failed = []
     market = set(market_symbols())
+    last_year_end = f"{int(clock.today_local()[:4]) - 1}-12-31"
     for symbol in job_symbols(conn):
         # a bulletin figure seen for the first time gets 3 months, so its 1-month change is there from the first morning
         first = not conn.execute("SELECT 1 FROM prices WHERE symbol = ? LIMIT 1", (symbol,)).fetchone()
-        range_ = "2y" if first and symbol in YEARLY else ("3mo" if first and symbol in market else "5d")  # yearly block: 2 year ends
+        no_year_end = symbol in YEAR_ENDS and not conn.execute(
+            "SELECT 1 FROM prices WHERE symbol = ? AND date <= ? LIMIT 1", (symbol, last_year_end)).fetchone()
+        range_ = "2y" if no_year_end else ("3mo" if first and symbol in market else "5d")  # yearly block: 2 year ends
         try:
             fetch(conn, symbol, range_, source)
         except yahoo.YahooError as exc:
