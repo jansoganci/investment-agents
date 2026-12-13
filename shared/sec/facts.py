@@ -320,6 +320,8 @@ class Facts:
                         parts[n] = v.value
                         break
             parts, checked = self._current_check(parts, e, forms)
+            if not checked:
+                parts, checked = self._short_includes_current(parts)
             totals = [sum(v.value for v in c.values()) for c, _ in cands[:3]]
             disagree = len(totals) > 1 and min(totals) > 0 and max(totals) > 1.25 * min(totals)
             first = next(iter(found.values()))
@@ -344,6 +346,21 @@ class Facts:
         note = (f"current debt {current/1e9:.2f} bn ({' + '.join(n for n in parts if n != pair[0])}) ≠ the balance sheet's "
                 f"{total_name} {total.value/1e9:.2f} bn: {total_name} used")
         return {pair[0]: parts[pair[0]], total_name: total.value}, note
+
+    def _short_includes_current(self, parts: dict) -> tuple[dict, str]:
+        """IBM (the auditor's dispute of 2026-12-13, again in the live test): its `ShortTermBorrowings` ("Short-term debt")
+        already holds the current maturities that the pair's current part also holds (TTM 2026-09-30: 7.013 vs 7.009 bn).
+        When the short-term figure is at least the current part and within 1% of it, the current part is not added again.
+        Returns (parts, a note or '')."""
+        pair = next(((lt, cur) for lt, cur in DEBT_PAIRS[self.taxonomy] if lt in parts and cur in parts), None)
+        short = next((n for n in SHORT_TERM_DEBT[self.taxonomy] if n in parts), None)
+        if pair is None or short is None:
+            return parts, ""
+        cur, st = parts[pair[1]], parts[short]
+        if not (cur > 0 and st >= cur and st - cur <= 0.01 * st):
+            return parts, ""
+        note = (f"{short} {st/1e9:.2f} bn already includes the current part {pair[1]} {cur/1e9:.2f} bn: counted once")
+        return {n: v for n, v in parts.items() if n != pair[1]}, note
 
     def _debt_zero(self, end: str, forms) -> "Debt | None":
         """Debt of 0 for an end with no complete debt group, or None (roadmap section 3, "A company with no debt").
@@ -375,7 +392,7 @@ class Debt(Value):
     candidates: list = field(default_factory=list)
     disagree: bool = False
     assumed: bool = False  # counted as 0 because nothing is reported (a company with no debt)
-    checked: str = ""      # the current side was replaced by the balance sheet's current-debt total (why)
+    checked: str = ""      # the current side was corrected: the balance sheet's current-debt total, or counted once (why)
 
 
 def _names(taxonomy: str) -> set[str]:

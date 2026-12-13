@@ -306,3 +306,18 @@ def test_short_term_loans_missing_from_the_parts_come_in_through_the_balance_she
 def test_a_current_side_that_matches_the_balance_sheet_is_left_as_it_is():
     d = _ko_with({"DebtCurrent": 6.18 * BN})   # within 1% of 1.960 + 4.209 bn
     assert d.value == pytest.approx((35.547 + 1.960 + 4.209) * BN, rel=1e-4) and d.checked == ""
+
+
+def test_short_term_borrowings_that_hold_the_current_maturities_count_them_once():
+    # IBM in the live test (2026-12-13): no `DebtCurrent`, and its `ShortTermBorrowings` (7.013 bn) already holds the
+    # current maturities (7.009 bn); the filing's total is long-term + short-term (63.817 bn)
+    d = _ko_with({"ShortTermBorrowings": 1.970 * BN})   # KO 2023's current part is 1.960 bn: within 1%, and not below it
+    assert d.value == pytest.approx((35.547 + 1.970) * BN, rel=1e-4)
+    assert set(d.parts) == {"LongTermDebtNoncurrent", "ShortTermBorrowings"}
+    assert "already includes the current part LongTermDebtCurrent 1.96 bn" in d.checked
+
+
+def test_short_term_borrowings_unlike_the_current_part_are_added():
+    for st in (2.5, 1.950):   # far above it; just below it (cannot hold it)
+        d = _ko_with({"ShortTermBorrowings": st * BN})
+        assert d.value == pytest.approx((35.547 + 1.960 + st) * BN, rel=1e-4) and d.checked == ""
