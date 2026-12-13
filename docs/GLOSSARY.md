@@ -121,6 +121,7 @@ Fiyat satırındaki yargı kelimeleri: `cazip` → `attractive` · `makul` → `
 | 10 | Kasadaki para kaç yıl yeter | `cash_runway` |
 | T | Temettü nakitle karşılanıyor | `dividend_cover` |
 | — | Borç (6 + 7 birlikte) | `debt` |
+| A4 | Sermaye yoğunluğu: yatırım harcaması ÷ gelir ve 3 yıllık yönü (işaretsiz, nota girmez; kural 56) | `capital_intensity` |
 
 ## Lynch türü (`lynch_type`)
 
@@ -142,6 +143,7 @@ Küçülme notu bugün `ORTA (küçülme kuralı)`. Yeni ad: `mid` ve ayrıca `s
 |---|---|---|
 | tek seferlik | `one_off` | işletme nakdi 2 yılda %30'dan çok düştü ama net kâr arttı; ya da satış kazancı faaliyet kârının çoğunu açıklıyor |
 | nakit düşüyor | `fcf_falling` | son yıl serbest nakit eksi ve 3 yıldır düşüyor |
+| yatırım harcaması artıyor | `capex_rising` | yatırım harcaması ÷ gelir 3 yılda 5 puan ya da daha çok arttı (A4, kural 56) |
 | veri kontrol | `data_check` | likit %50'den, borç %30'dan fazla değişti; borç adayları uyuşmuyor; bölünme Yahoo ile teyit edilmedi |
 | sınırda | `borderline` | değer eşiğe %10'dan yakın |
 | eski veri | `stale_data` | SEC'in verisi en yeni raporu henüz içermiyor: rakamlar bir önceki rapordan (yol haritası kural 43) |

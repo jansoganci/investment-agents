@@ -238,8 +238,13 @@ def data_block(r: Result, source: dict, part=None) -> dict:
         data["fast_grower_safety"] = "yes"
     data["measures"] = {}
     for name, m in r.measures.items():
-        item = {"value": _num(m["value"]), "mark": m["mark"] or NOT_COMPUTED,
-                "decisive": "yes" if m["decisive"] else "no"}
+        if m.get("info_only"):  # A4 capital intensity: no mark and never decisive (roadmap 10.6, rule 56)
+            item = {"value": _num(m["value"])}
+            if m.get("change_3y") is not None:
+                item["change_3y_points"] = round(m["change_3y"], 1)
+        else:
+            item = {"value": _num(m["value"]), "mark": m["mark"] or NOT_COMPUTED,
+                    "decisive": "yes" if m["decisive"] else "no"}
         if m.get("unit") and m["value"] is not None:
             item["unit"] = m["unit"]
         if m.get("xbrl"):

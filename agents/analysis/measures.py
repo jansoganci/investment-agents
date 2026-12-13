@@ -34,6 +34,8 @@ SPECIAL_TEXT = {"cash_over_debt": "cash > debt", "produces_cash": "the business 
                 "no_cash_with_debt": "does not produce cash from the business, and has debt (research item)",
                 "just_turned_profit": "just turned from a loss to a profit", "loss_then_and_now": "a loss 3 years ago and now"}
 ORDER = [WEAK, MID, GOOD]
+# A4 capital intensity (roadmap 10.6, rule 56): capex ÷ revenue rose this many points or more in 3 years → `capex_rising`
+CAPEX_RISE_POINTS = 5
 SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 20)
 
 
@@ -422,6 +424,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     for k in list(range(1, 11)) + ["B", "T"]:
         r.measures[NAMES[k]] = {"value": M.get(k), "mark": R[k], "decisive": k in dec, "unit": UNITS.get(k),
                                 "xbrl": X.get(k), "note": N.get(k) or SPECIAL_TEXT.get(special.get(k))}
+    r.measures["capital_intensity"] = capital_intensity(Y, rev, capex, op_cash, r.figures["capex"])
 
     # --- flags (they never change the grade) -------------------------------------------------------------------------------
     if len(Y) >= 3 and all(e in op_cash and e in net for e in Y[-3:]):
@@ -472,6 +475,10 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     if newer:  # roadmap rule 43: the figures are older than the newest filing
         flags.append({"flag": "stale_data", "detail": f"figures end {facts.ends[-1]}; the {newer['form']} to "
                                                       f"{newer['report_date']} (filed {newer['filed']}) is not in SEC's data yet"})
+    ci = r.measures["capital_intensity"]
+    if ci["change_3y"] is not None and ci["change_3y"] >= CAPEX_RISE_POINTS:
+        flags.append({"flag": "capex_rising", "detail": f"capital spending ÷ revenue {ci['value_3y_ago']*100:.1f}% → "
+                      f"{ci['value']*100:.1f}% ({ci['change_3y']:+.1f} points since {ci['since']})"})
     if acq.get(last) and acq[last] >= 0.05e9:
         notes.append(f"acquisitive: {acq[last]/1e9:.1f} bn spent on acquisitions in the latest year")
 
@@ -499,6 +506,46 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
             if m:
                 r.missing.append(m)
     return r
+
+
+def capital_intensity(Y, rev, capex, op_cash, capex_series) -> dict:
+    """A4 (roadmap 10.6, rule 56): capital spending ÷ revenue in the latest year and its change in points against 3 years earlier;
+    capital spending ÷ operating cash goes in the note. Information only: no mark, never decisive, never in the grade. Sectors differ
+    too much for one threshold (a utility near 30% is normal, software near 3%); only a rise of `CAPEX_RISE_POINTS` raises a flag."""
+    out = {"value": None, "mark": None, "decisive": False, "unit": "ratio", "xbrl": None, "note": None, "info_only": True,
+           "change_3y": None, "value_3y_ago": None, "since": None}
+    if not Y:
+        return out
+    last = Y[-1]
+
+    def ratio(e):
+        return capex[e] / rev[e] if e in capex and rev.get(e) is not None and rev[e] > 0 else None
+
+    out["value"] = ratio(last)
+    if out["value"] is None:
+        gone = [w for w, src in (("capital spending", capex), ("revenue", rev)) if last not in src]
+        out["note"] = (", ".join(gone) + f" not found ({last[:4]})") if gone else f"revenue ≤ 0 ({last[:4]})"
+        return out
+    if last in capex_series:
+        out["xbrl"] = capex_series[last].tag
+    note = f"capital spending {capex[last]/1e9:.2f} ÷ revenue {rev[last]/1e9:.2f} bn"
+    if len(Y) >= 4:  # 3 years back, the same year revenue growth starts from
+        i3 = Y[-4]
+        old = ratio(i3)
+        if old is not None:
+            out["value_3y_ago"], out["since"] = old, i3[:4]
+            out["change_3y"] = (out["value"] - old) * 100
+            note += f"; {i3[:4]} {old*100:.1f}% ({out['change_3y']:+.1f} points)"
+        else:
+            note += f"; {i3[:4]} not computed"
+    else:
+        note += "; fewer than 4 years, no 3-year direction"
+    if op_cash.get(last) is not None and op_cash[last] > 0:
+        note += f"; capital spending ÷ operating cash {capex[last]/op_cash[last]*100:.0f}%"
+    elif last in op_cash:
+        note += "; operating cash ≤ 0"
+    out["note"] = note
+    return out
 
 
 def price_line(market: Market, fcf3, fcf_last, net_last, div_last, eps, i3, last, n3, applied) -> dict:

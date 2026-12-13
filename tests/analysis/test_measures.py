@@ -200,3 +200,54 @@ def test_an_approximate_operating_profit_is_not_asked_a_missing_one_is():
     assert asked == {f.year_label(f.ttm_end)}
     full = analyse(Facts(sec_facts("DOW"), sec_submissions("DOW")), "DOW", Market())
     assert not [m for m in full.missing if m["figure"] == "operating"]      # nothing is asked when every year is covered
+
+
+# --- A4 capital intensity (roadmap 10.6, rule 56) ----------------------------------------------------------------------------
+
+def _ko_capex_times(k):
+    """KO with its latest annual capital spending multiplied by k (2.11 → 8.44 bn at k = 4: 4.4% → 17.6% of revenue)."""
+    raw = copy.deepcopy(sec_facts("KO"))
+    f0 = Facts(copy.deepcopy(raw), sec_submissions("KO"), quarters=False)
+    for row in raw["facts"]["us-gaap"]["PaymentsToAcquirePropertyPlantAndEquipment"]["units"]["USD"]:
+        if row["end"] == f0.ends[-1]:
+            row["val"] *= k
+    return analyse(Facts(raw, sec_submissions("KO"), quarters=False), "KO", Market(splits=[]))
+
+
+def test_capital_intensity_is_capex_over_revenue_with_its_3_year_direction():
+    ci = run("KO").measures["capital_intensity"]
+    assert ci["value"] == pytest.approx(2.11 / 47.94, abs=0.001)
+    assert ci["since"] == "2022" and ci["change_3y"] == pytest.approx(1.0, abs=0.1)
+    assert "÷ operating cash 29%" in ci["note"]
+    assert ci["mark"] is None and ci["decisive"] is False and ci["info_only"] is True
+
+
+def test_capital_intensity_never_raises_a_flag_on_the_golden_set():
+    for t in GOLDEN:  # Intel and Rivian fell; none rose 5 points
+        assert not [f for f in run(t).flags if f["flag"] == "capex_rising"]
+
+
+def test_a_5_point_rise_raises_capex_rising():
+    r = _ko_capex_times(4)
+    ci = r.measures["capital_intensity"]
+    assert ci["change_3y"] > 5
+    flag = next(f for f in r.flags if f["flag"] == "capex_rising")
+    assert "3.5% → 17.6%" in flag["detail"] and "since 2022" in flag["detail"]
+
+
+def test_capital_intensity_never_changes_the_grade(monkeypatch):
+    from agents.analysis import measures
+    before = run("KO")
+    monkeypatch.setattr(measures, "CAPEX_RISE_POINTS", -100)  # the flag is raised on KO's own figures
+    after = run("KO")
+    assert any(f["flag"] == "capex_rising" for f in after.flags)
+    assert (after.grade, after.lynch_type) == (before.grade, before.lynch_type)
+    assert "capital_intensity" not in [n for n, m in after.measures.items() if m["decisive"]]
+
+
+def test_capital_intensity_without_capex_is_not_computed_not_zero():
+    from agents.analysis.measures import capital_intensity
+    ci = capital_intensity(["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"], {"2025-12-31": 100.0}, {}, {}, {})
+    assert ci["value"] is None and ci["change_3y"] is None and "capital spending not found (2025)" in ci["note"]
+    short = capital_intensity(["2024-12-31", "2025-12-31"], {"2025-12-31": 100.0}, {"2025-12-31": 10.0}, {}, {})
+    assert short["value"] == pytest.approx(0.10) and short["change_3y"] is None and "no 3-year direction" in short["note"]
