@@ -31,7 +31,7 @@ CLOSED_WHY = {"sold": "sold", "trigger_gone": "its trigger is gone", "replaced":
 @dataclass
 class Items:
     sell: list = field(default_factory=list)          # [(key, [lines])]
-    missing: dict = field(default_factory=dict)       # section → {ticker: [(key, line)]}
+    missing: dict = field(default_factory=dict)       # section → {ticker: [(key, {year, figure, name, where, command})]}
     tags: list = field(default_factory=list)           # [(key, line)]
     other: list = field(default_factory=list)          # lines (documents wanted, subsectors, unclear grades, archive reminders)
     other_n: int = 0                                   # how many of those lines are items (a heading is not one)
@@ -85,9 +85,10 @@ def collect(conn, day: str | None = None) -> Items:
         year = row["year"] or "?"
         cmd_year = year[4:] if year.startswith("TTM ") else year
         ttm = "TTM " if year.startswith("TTM ") else ""
-        line = f"  {row['ticker']} · {year} {name} ({where}) → data {row['ticker']} {ttm}{cmd_year} {row['figure']}"
+        info = {"year": year, "figure": row["figure"], "name": name, "where": where,
+                "command": f"data {row['ticker']} {ttm}{cmd_year} {row['figure']}"}
         key = f"missing|{row['ticker']}|{year}|{row['figure']}"
-        items.missing.setdefault(section, {}).setdefault(row["ticker"], []).append((key, line))
+        items.missing.setdefault(section, {}).setdefault(row["ticker"], []).append((key, info))
     for tag, note in conn.execute("SELECT tag, note FROM tags WHERE status = 'waiting' ORDER BY id"):
         items.tags.append((f"tag|{tag}", f"  {tag} · {note or 'the SEC check did not confirm it'}"))
     _carded, non_us = summary.counter_lines(conn)
@@ -157,6 +158,23 @@ def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
+def _ticker_lines(ticker: str, rows: list[dict]) -> list[str]:
+    """One stock's missing figures, grouped by figure (my decision, 2026-12-13: TTE alone took 27 lines, each with its whole
+    command). One figure → one line with its command; more → a head line with the first command, then one line per figure
+    with its years."""
+    by_figure: dict[str, list[dict]] = {}
+    for info in rows:
+        by_figure.setdefault(info["figure"], []).append(info)
+    if len(rows) == 1:
+        i = rows[0]
+        return [f"  {ticker} · {i['year']} {i['name']} ({i['where']}) → {i['command']}"]
+    out = [f"  {ticker} · {len(rows)} figures · e.g. → {rows[0]['command']}"]
+    for infos in by_figure.values():
+        years = ", ".join(i["year"] for i in infos)
+        out.append(f"    {infos[0]['name']}: {years} ({infos[0]['where']})")
+    return out
+
+
 def build(conn, day: str | None = None) -> tuple[list[str], Items]:
     day = day or clock.today_local()
     items = collect(conn, day)
@@ -183,8 +201,8 @@ def build(conn, day: str | None = None) -> tuple[list[str], Items]:
             if not per:
                 continue
             lines.append(section)
-            for _ticker, rows in sorted(per.items()):
-                lines += [line for _key, line in rows]
+            for ticker, rows in sorted(per.items()):
+                lines += _ticker_lines(ticker, [info for _key, info in rows])
     if items.tags:
         lines += ["", f"NAMES TO MATCH ({len(items.tags)}) · which stock is each name?",
                   "Write: tag NAME company <TICKER>  (or: tag NAME company non-us)"] + [line for _k, line in items.tags]

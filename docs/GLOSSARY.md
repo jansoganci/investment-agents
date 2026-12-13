@@ -516,3 +516,18 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | ajan kart dosyası | `card file` | `Export/cards/YYYY-Www.json` + `latest.json`: hisse kartı başına bir satır, haftalık (`docs/EXPORT_CARDS_PLAN.md`) |
 | kartın açık eksik rakamları (dışa aktarımda) | `missing` | `[{figure, year, since}]`; çarşamba mesajının kuralı, elde tutulanlar bölümü olmadan; geriye doldurulan haftada `null` |
 | o hafta sayaç hiç çalışmadı / çalıştı ama bir şey bulmadı | `no_run` / `empty` | `no_run` = veri yok · `empty` = herkes 0 |
+
+## Berkshire paketi, kalan işler (2026-12-13, kurallar 58–65)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| denetçinin reddettiği hendek alıntısı | `rejected_quote` · `rejected_reason` · `rejected_source` | kartın `moat` bölümü (kural 58) |
+| ikinci bakış (alırken) | `second_look` | `bought` önizlemesi, `shared/commands/portfolio.py` (kural 60) |
+| maddi sermaye getirisi (şerefiyesiz) | `capital_return_tangible` · `goodwill` · `intangibles` | `agents/analysis/measures.py` (kural 61) |
+| kısa vadeli borç kontrolü | `DebtCurrent` · `Debt.checked` | `shared/sec/facts.py` (kural 62) |
+| itirazlı rakamlara bakış | `figurecheck` | `python -m agents.analysis.figurecheck KO IBM` |
+| ABD 10 yıllık faiz, FCF eşikleri | `^TNX` · `fcf_thresholds` · `ten_year` | kart `price.fcf_thresholds` (kural 63) |
+| sektör ağırlığı %30'u aşınca | `heavy_sectors` · `SECTOR_MAX` | portföy bloğu (kural 64) |
+| ABD enflasyonu / TÜFE | `US_CPI` (FRED `CPIAUCNS`) · `TR_TUFE` (EVDS `TP.TUKFIY2025.GENEL`, `EVDS_API_KEY`) | `prices` tablosu, `shared/prices/inflation.py` |
+| aylık karşılaştırma / yıllık blok | `monthly_block` · `yearly_block` | ayın ilk pazarı / ocak; `agents/portfolio/compare.py` (kural 65) |
+| 5 yıl sayacı | `months_since` | "Month N of 60", ilk gerçek alımdan |

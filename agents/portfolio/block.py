@@ -41,7 +41,10 @@ def week_change(p: Portfolio, prev: dict | None) -> float | None:
     return moved / prev["stock_value"]
 
 
-def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, since_label: str, extra: list[str] = ()) -> str:
+def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, since_label: str, extra: list[str] = (),
+           compare: bool = True) -> str:
+    """`compare=False` (the weekly Sunday block, F1 + F2): value and weights only; the comparison with SPY and gold comes
+    monthly (`agents/portfolio/compare.py`)."""
     divs = sum(a for _, a, kind, _ in (p.ledger.flows if p.ledger else []) if kind == "dividend")
     sales = p.got_back - divs
     lines = []
@@ -52,13 +55,16 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
         if p.got_back:
             back += f" (sales {usd(sales)} · dividends {usd2(divs)})" if sales and divs else (
                 " (dividends)" if divs else " (sales)")
-        wk = week_change(p, prev)
-        lines.append(f"Value {usd(p.stock_value)}" + (f" · {since_label} {pct(wk)}" if wk is not None else "")
+        wk = week_change(p, prev) if not p.no_price else None
+        missing = f" (without {', '.join(p.no_price)}: no recent close)" if p.no_price else ""
+        lines.append(f"Value {usd(p.stock_value)}{missing}" + (f" · {since_label} {pct(wk)}" if wk is not None else "")
                      + f" · put in {usd(p.put_in)} · {back}")
-        ret = f"Return so far: {pct(p.return_pct)}"
-        lines.append(ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else "   (yearly figure after 12 months)"))
+        # a missing close is never counted as $0 (live test 2026-12-13): the return waits for it
+        ret = f"Return so far: {pct(p.return_pct)}" if not p.no_price else "Return so far: — (waits for the missing close)"
+        lines.append(ret if p.no_price else ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else
+                                                   "   (yearly figure after 12 months)"))
         sh = [p.shadows.get("SPY"), p.shadows.get("Gold")]
-        if all(s is not None for s in sh):
+        if compare and all(s is not None for s in sh):
             parts = []
             for s in sh:
                 y = f", yearly {pct(s.xirr)}" if p.yearly and s.xirr is not None else ""
@@ -76,6 +82,9 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
             else:
                 lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · {usd(h.value)} · {h.weight:.0%} · "
                              f"{'+' if h.gain >= 0 else '-'}{usd(abs(h.gain))} ({pct(h.gain_pct)})")
+    for sector, weight, tickers in p.heavy_sectors:  # E1: text only, not a signal
+        lines.append(f"Sector over 30%: {sector} is {weight:.0%} of the stock value ({', '.join(tickers)}). "
+                     "Not a sell signal. Your call.")
     if signals is None:  # no weekly run yet: no alerts or new-money list to show
         lines.append("No weekly run yet (alerts and new money come with it).")
     else:

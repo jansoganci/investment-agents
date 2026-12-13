@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from agents.analysis.measures import Result, verdicts
+from agents.analysis.measures import Result, fcf_thresholds, verdicts
 
 HEADER_ORDER = ("ticker", "company", "exchange", "country", "sector", "subsector", "status", "in_portfolio",
                 "lynch_type", "grade", "last_entry", "opened", "publish")
@@ -238,7 +238,7 @@ def data_block(r: Result, source: dict, part=None) -> dict:
         data["fast_grower_safety"] = "yes"
     data["measures"] = {}
     for name, m in r.measures.items():
-        if m.get("info_only"):  # A4 capital intensity: no mark and never decisive (roadmap 10.6, rule 56)
+        if m.get("info_only"):  # A4 capital intensity, A1 tangible return: no mark and never decisive (roadmap 10.6)
             item = {"value": _num(m["value"])}
             if m.get("change_3y") is not None:
                 item["change_3y_points"] = round(m["change_3y"], 1)
@@ -263,6 +263,10 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                      "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest"))}
     v = verdicts(p)
     data["price"]["verdict"] = {k: (x or NOT_COMPUTED) for k, x in v.items()}
+    t = fcf_thresholds(p.get("ten_year"))
+    data["price"]["fcf_thresholds"] = {"attractive": _num(t["attractive"]), "fair": _num(t["fair"]),
+                                       "ten_year": _num(t["ten_year"]), "ten_year_as_of": p.get("ten_year_as_of"),
+                                       "note": t["note"]}
     last = r.last
     if last in r.liquid:
         data["liquid"] = {"value": _num(r.liquid[last].value), "parts": r.liquid[last].parts}
@@ -297,6 +301,9 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                 data["moat"]["source"] = m["source"]
             if m.get("rejected"):  # a quote was found, but the auditor says it does not show the moat
                 data["moat"]["rejected"] = True
+                for k in ("rejected_quote", "rejected_reason", "rejected_source"):
+                    if m.get(k):
+                        data["moat"][k] = m[k]
         if part.check:
             data["thesis_check"] = {k: v for k, v in part.check.items() if v not in (None, "")}
         if part.audits:

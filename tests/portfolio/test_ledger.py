@@ -73,8 +73,7 @@ def test_the_weekly_run_records_the_dividend_the_split_and_the_snapshot(db, ledg
     assert "Ledger: KO split 2:1 — your 10 shares are now 20; check it in Midas" in text
     assert "Ledger: KO dividend 2026-03-02: 10 shares × $0.5 − 20% withholding = $4.00" in text
     assert "Return so far: +16.4%   (yearly figure after 12 months)" in text
-    assert "Same money, same days → SPY $2,223 (+8.2%) · Gold $2,240 (+8.8%)" in text
-    assert "You vs SPY: +$207" in text
+    assert "Same money" not in text and "You vs SPY" not in text  # F1 + F2: the comparison is monthly now (the snapshot keeps it)
     assert "KO 12 @ $50.05 · $780 · 32% · +$179 (+29.9%)" in text
     assert "Total wealth: stocks $2.4k + gold 10 g $0.7k + BES $2.5k = $5.7k · 0.7% of $800k" in text
     rows = db.execute("SELECT kind, date, quantity, amount, split_ratio FROM holdings WHERE command_id IS NULL "

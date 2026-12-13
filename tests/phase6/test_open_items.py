@@ -102,3 +102,17 @@ def test_the_job_prints_the_message(db, env, capsys):
     assert open_items.main(["--day", DAY]) == 0
     assert capsys.readouterr().out.startswith(f"WEDNESDAY · {DAY} · nothing waits for you")
     assert open_items.main(["--bad"]) == 2
+
+
+def test_many_figures_of_one_stock_are_grouped_by_figure_with_one_command(db, env):
+    sid = stock(db, "TTE", "watching")
+    for year in ("2021", "2022", "2023"):
+        missing(db, sid, figure="operating", year=year, created=clock.utc_iso())
+    missing(db, sid, figure="capex", year="TTM 2026-09-30", created=clock.utc_iso())
+    lines, items = open_items.build(db, DAY)
+    tte = [line for line in lines if "TTE" in line or line.startswith("    ")]
+    assert tte[0] == "  TTE · 4 figures · e.g. → data TTE 2021 operating"
+    assert len(tte) == 3 and items.figures() == 4                 # a head line + one line per figure, not one per year
+    assert any(line.startswith("    ") and "2021, 2022, 2023" in line for line in tte)
+    assert any(line.startswith("    ") and "TTM 2026-09-30" in line for line in tte)
+    assert sum("data TTE" in line for line in lines) == 1         # the command once

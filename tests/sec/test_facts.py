@@ -168,9 +168,11 @@ def test_boeing_debt_group_needs_all_parts():
 
 def test_pfizer_2020_debt_is_the_noncurrent_group_not_the_single_item():
     # Pfizer 2020: `LongTermDebt` held a single 4 bn item; the true total is about 40 bn
+    # Since 2026-12-13 the current side (2.002 current portion + 0.556 commercial paper) is checked against the balance
+    # sheet's `DebtCurrent` (2.703 bn, it also holds Pfizer's other short-term borrowings) and that total is used.
     d = facts("PFE", quarters=False).debt()["2020-12-31"]
-    assert d.value == pytest.approx((37.133 + 2.002 + 0.556) * BN, rel=1e-4)
-    assert d.tags[:2] == ["LongTermDebtNoncurrent", "LongTermDebtCurrent"]
+    assert d.value == pytest.approx((37.133 + 2.703) * BN, rel=1e-4)
+    assert d.tags == ["LongTermDebtNoncurrent", "DebtCurrent"] and "DebtCurrent used" in d.checked
 
 
 def test_ge_debt_long_term_under_the_lease_name_plus_debt_current():
@@ -274,3 +276,48 @@ def test_the_long_term_debt_line_alone_when_no_current_portion_is_reported():
     k = facts("NKE")  # and the long-term line alone is never a candidate beside it (no false "candidates disagree")
     d = k.debt()[k.ends[-1]]
     assert d.value == 7_893e6 and not d.disagree and d.candidates == [7_893e6]
+
+
+def _ko_with(rows: dict):
+    """KO's facts with extra balance rows for 2023-12-31 (its 10-K): {tag: value}."""
+    import copy
+    raw = copy.deepcopy(sec_facts("KO"))
+    for tag, val in rows.items():
+        raw["facts"]["us-gaap"].setdefault(tag, {"units": {"USD": []}})["units"]["USD"].append(
+            {"end": "2023-12-31", "val": val, "form": "10-K", "fy": 2023, "fp": "FY", "filed": "2024-02-20",
+             "accn": "0000021344-24-000009"})
+    return Facts(raw, sec_submissions("KO"), quarters=False).debt()["2023-12-31"]
+
+
+def test_current_maturities_counted_twice_are_replaced_by_the_balance_sheet_total():
+    # IBM's dispute (2026-12-13): short-term borrowings already hold the current maturities
+    d = _ko_with({"ShortTermBorrowings": 3.0 * BN, "DebtCurrent": 3.0 * BN})
+    assert d.value == pytest.approx(35.547 * BN + 3.0 * BN, rel=1e-4)
+    assert "4.96 bn (LongTermDebtCurrent + ShortTermBorrowings)" in d.checked  # 1.960 + 3.0, not 3.0
+
+
+def test_short_term_loans_missing_from_the_parts_come_in_through_the_balance_sheet_total():
+    # KO's dispute (2026-12-13): loans and notes payable hold more than the commercial paper we add up
+    # (KO 2023: current portion 1.960 + commercial paper 4.209 = 6.169 bn)
+    d = _ko_with({"DebtCurrent": 6.5 * BN})
+    assert d.value == pytest.approx((35.547 + 6.5) * BN, rel=1e-4) and d.tags == ["LongTermDebtNoncurrent", "DebtCurrent"]
+
+
+def test_a_current_side_that_matches_the_balance_sheet_is_left_as_it_is():
+    d = _ko_with({"DebtCurrent": 6.18 * BN})   # within 1% of 1.960 + 4.209 bn
+    assert d.value == pytest.approx((35.547 + 1.960 + 4.209) * BN, rel=1e-4) and d.checked == ""
+
+
+def test_short_term_borrowings_that_hold_the_current_maturities_count_them_once():
+    # IBM in the live test (2026-12-13): no `DebtCurrent`, and its `ShortTermBorrowings` (7.013 bn) already holds the
+    # current maturities (7.009 bn); the filing's total is long-term + short-term (63.817 bn)
+    d = _ko_with({"ShortTermBorrowings": 1.970 * BN})   # KO 2023's current part is 1.960 bn: within 1%, and not below it
+    assert d.value == pytest.approx((35.547 + 1.970) * BN, rel=1e-4)
+    assert set(d.parts) == {"LongTermDebtNoncurrent", "ShortTermBorrowings"}
+    assert "already includes the current part LongTermDebtCurrent 1.96 bn" in d.checked
+
+
+def test_short_term_borrowings_unlike_the_current_part_are_added():
+    for st in (2.5, 1.950):   # far above it; just below it (cannot hold it)
+        d = _ko_with({"ShortTermBorrowings": st * BN})
+        assert d.value == pytest.approx((35.547 + 1.960 + st) * BN, rel=1e-4) and d.checked == ""

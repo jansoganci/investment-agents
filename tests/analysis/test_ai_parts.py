@@ -166,13 +166,13 @@ ANNUAL = {"text": "Item 1. Business\nCompetition\n" + BRAND + "\nWe compete with
 FROM_10K = dict(MOAT, quote=BRAND)
 
 
-def annual_handler(verdict="pass"):
+def annual_handler(verdict="pass", reason="ok"):
     """handler(), with the thesis quoting the annual report and the auditor quoting it for the moat item."""
     base = handler(thesis=dict(THESIS, moat=FROM_10K))
 
     def h(job, system, prompt):
         if job == "auditor" and "moat" in [i["id"] for i in items_in(prompt)]:
-            return [{"id": i["id"], "verdict": verdict, "quote": BRAND, "reason": "ok"} for i in items_in(prompt)]
+            return [{"id": i["id"], "verdict": verdict, "quote": BRAND, "reason": reason} for i in items_in(prompt)]
         return base(job, system, prompt)
     return h
 
@@ -513,3 +513,17 @@ def test_capital_intensity_in_the_prompt_and_its_flag_gets_a_why_question():
     r.codes = [f"U{i}" for i in range(1, len(r.flags) + 1)]
     item = next(i for i in parts.why_items(r) if i["id"] == f"U{len(r.flags)}")
     assert "capital expenditures" in item["terms"]
+
+
+def test_a_rejected_moat_quote_stays_on_the_card_with_the_auditors_reason(monkeypatch):
+    from agents.analysis import card
+    FakeAI(annual_handler(verdict="fail", reason="it only says customers like the brand")).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx(), ANNUAL)
+    m = part.thesis["moat"]
+    assert m["quote"] == "" and m["rejected_quote"] == BRAND and m["rejected_source"] == "10-K 2026-01-25"
+    text = parts.thesis_text(part.thesis)
+    assert ('Rejected quote (10-K 2026-01-25): "' + BRAND + '" — auditor: it only says customers like the brand') in text
+    assert "Evidence" not in text
+    data = card.data_block(R, {"filing": {"form": "10-Q"}}, part)
+    assert data["moat"]["rejected_quote"] == BRAND and data["moat"]["rejected_reason"].startswith("it only says")
+    assert data["moat"]["quote"] is None and data["moat"]["status"] == "none"

@@ -44,6 +44,12 @@ SYNONYMS: dict[str, dict[str, list[str]]] = {
         "current_liabilities": ["LiabilitiesCurrent"],
         "liabilities": ["Liabilities"],
         "leases": ["OperatingLeaseLiability"],
+        # A1 (roadmap 10.6): capital return without goodwill and other intangibles. The total intangibles line first; when a
+        # company reports only its parts, the indefinite-lived and the finite-lived parts are added (measures.tangible_return)
+        "goodwill": ["Goodwill"],
+        "intangibles": ["IntangibleAssetsNetExcludingGoodwill"],
+        "intangibles_indefinite": ["IndefiniteLivedIntangibleAssetsExcludingGoodwill", "IndefiniteLivedTrademarks"],
+        "intangibles_finite": ["FiniteLivedIntangibleAssetsNet"],
     },
     "ifrs-full": {
         # Names added 2026-11-19 (my approval, "1A"): each is last in its list, so a company that has an earlier name keeps it.
@@ -83,11 +89,15 @@ SYNONYMS: dict[str, dict[str, list[str]]] = {
                                 "CurrentLiabilitiesOtherThanLiabilitiesIncludedInDisposalGroupsClassifiedAsHeldForSale"],
         "liabilities": ["Liabilities"],
         "leases": ["LeaseLiabilities"],
+        "goodwill": ["Goodwill"],
+        "intangibles": ["IntangibleAssetsOtherThanGoodwill"],
+        "intangibles_indefinite": [],
+        "intangibles_finite": [],
     },
 }
 
 INSTANT = {"cash", "short_term_investments", "marketable_securities", "short_term_investments_partial", "assets",
-           "current_liabilities", "liabilities", "leases"}
+           "current_liabilities", "liabilities", "leases", "goodwill", "intangibles", "intangibles_indefinite", "intangibles_finite"}
 
 # figures whose unit is not the reporting currency
 UNIT_KIND = {"shares": "shares", "eps": "per_share"}
@@ -129,6 +139,17 @@ DEBT_LAST_RESORT: dict[str, list[tuple[list[str], bool, bool]]] = {
 # (`ShortTermBorrowings` often includes `CommercialPaper`).
 SHORT_TERM_DEBT: dict[str, list[str]] = {"us-gaap": ["ShortTermBorrowings", "CommercialPaper"], "ifrs-full": []}
 
+# The balance sheet's own total of current debt (current maturities + short-term borrowings + commercial paper). When a group
+# made of a long-term part and a current part is used, the current side we add up (its current part + the short-term addition)
+# is checked against it: off by more than 1% either way, the balance sheet's total is used instead (the auditor's disputes of
+# 2026-12-13: IBM's current maturities counted twice; KO's short-term loans missing). Pairs: (long-term part, current part).
+DEBT_CURRENT_TOTAL: dict[str, str | None] = {"us-gaap": "DebtCurrent", "ifrs-full": None}
+DEBT_PAIRS: dict[str, list[tuple[str, str]]] = {
+    "us-gaap": [("LongTermDebtNoncurrent", "LongTermDebtCurrent"),
+                ("LongTermDebtAndCapitalLeaseObligations", "LongTermDebtAndCapitalLeaseObligationsCurrent")],
+    "ifrs-full": [],
+}
+
 
 # Debt-balance names that stop the "no debt" assumption when they hold a value other than zero (roadmap section 3, "A company
 # with no debt"). The group names and `SHORT_TERM_DEBT` count too.
@@ -152,4 +173,5 @@ def all_names(taxonomy: str) -> set[str]:
     names = {n for names in SYNONYMS[taxonomy].values() for n in names} | CHECK_NAMES[taxonomy]
     names |= {n for group, _, _ in DEBT_GROUPS[taxonomy] + DEBT_LAST_RESORT[taxonomy] for n in group}
     names |= set(SHORT_TERM_DEBT[taxonomy]) | set(DEBT_BALANCE_EXTRA[taxonomy])
+    names |= {DEBT_CURRENT_TOTAL[taxonomy]} - {None}
     return names

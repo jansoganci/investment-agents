@@ -43,7 +43,7 @@ def weekly(conn, today: str | None = None) -> str:
     title = f"PORTFOLIO — week ending {week_end}"
     if conn.execute("SELECT 1 FROM snapshots WHERE week_end=?", (week_end,)).fetchone():
         return render(compute(conn, week_end), watch.week_signals(conn, week_end), title, _prev(conn, week_end), "week",
-                      ["(This week is already recorded; snapshots are frozen.)"])
+                      ["(This week is already recorded; snapshots are frozen.)"], compare=False)
     conn.execute("BEGIN IMMEDIATE")  # one writer: a /bought meanwhile waits, so the snapshot and the ledger agree
     try:
         p = compute(conn, week_end)
@@ -61,7 +61,7 @@ def weekly(conn, today: str | None = None) -> str:
         conn.rollback()
         raise
     extra = [f"Ledger: {c}" for c in changes] + skipped
-    return render(p, watch.week_signals(conn, week_end), title, _prev(conn, week_end), "week", extra)
+    return render(p, watch.week_signals(conn, week_end), title, _prev(conn, week_end), "week", extra, compare=False)
 
 
 def on_demand(conn, today: str | None = None) -> str:

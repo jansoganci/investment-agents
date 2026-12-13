@@ -149,3 +149,50 @@ def test_the_same_trade_after_ten_minutes_or_after_undo_is_recorded(db, env, mon
     freeze(monkeypatch, "2026-10-09", hour=13)                   # an hour later
     assert do("bought", "10", "KO", "71", "2026-10-08")[0] == 0
     assert held(db) == 20
+
+
+SECOND_LOOK = """
+## 2026-12-06 · fundamental · agent_3 · 2025 annual (10-K)
+### Summary
+Test.
+```yaml
+grade: mid
+lynch_type: stalwart
+price:
+  price: 70
+  verdict:
+    peg: fair
+    lynch_dividend_ratio: not_computed
+    fcf_yield: attractive
+warnings:
+- code: U1
+  name: debt_jump
+  flag_status: open
+  detail: debt 8.5 → 33.4 bn (2026)
+- code: U2
+  name: capex_rising
+  flag_status: open
+  detail: capital spending ÷ revenue 4.0% → 9.5%
+```
+
+## 2026-12-07 · note · user
+Warning U1 closed: one-off acquisition.
+"""
+
+
+def test_bought_preview_shows_a_second_look_from_the_card_and_blocks_nothing(db, env, monkeypatch):
+    setup(db, monkeypatch)
+    make_card("KO", "Coca-Cola Co", SECOND_LOOK)
+    code, text = commands.run(["bought", "10", "KO", "71", "2026-10-08"])
+    assert code == 0 and text.startswith("CONFIRM")
+    assert "second look (card of 2026-12-06): grade mid (stalwart) · price line: PEG fair, FCF yield attractive" in text
+    assert "open warnings: U2 capex_rising: capital spending ÷ revenue 4.0% → 9.5%" in text
+    assert "U1" not in text                                   # a warning I closed is not repeated
+    assert do("bought", "10", "KO", "71", "2026-10-08")[0] == 0  # nothing is blocked
+
+
+def test_bought_preview_says_when_the_card_has_no_analysis_yet(db, env, monkeypatch):
+    setup(db, monkeypatch)
+    make_card("KO", "Coca-Cola Co")
+    code, text = commands.run(["bought", "10", "KO", "71", "2026-10-08"])
+    assert code == 0 and "second look: no analysis on the card yet" in text

@@ -34,6 +34,10 @@ class Holding:
     weight: float | None = None
     gain: float | None = None
     gain_pct: float | None = None
+    sector: str | None = None
+
+
+SECTOR_MAX = 0.30  # E1: one sector above 30% of the stock value gets a line in the block (text only, no signal)
 
 
 @dataclass
@@ -69,6 +73,7 @@ class Portfolio:
     no_price: list[str] = field(default_factory=list)
     first_buy: str | None = None
     ledger: ledgermod.Ledger | None = None
+    heavy_sectors: list[tuple[str, float, list[str]]] = field(default_factory=list)  # E1: (sector, weight, tickers)
 
 
 def one_year_after(day: str) -> str:
@@ -122,6 +127,18 @@ def _shadow(name: str, levels: list[tuple[str, float]], flows: list[tuple[str, f
     return Shadow(name, value, _total(value, put_in, got_back), xirr(flows + [(as_of, value)]) if yearly else None)
 
 
+def heavy_sectors(holdings: list[Holding]) -> list[tuple[str, float, list[str]]]:
+    """Sectors above `SECTOR_MAX` of the stock value, largest first (E1). A stock with no sector is left out."""
+    by: dict[str, tuple[float, list[str]]] = {}
+    for h in holdings:
+        if h.weight is None or not h.sector:
+            continue
+        w, tickers = by.get(h.sector, (0.0, []))
+        by[h.sector] = (w + h.weight, tickers + [h.ticker])
+    heavy = [(sec, w, t) for sec, (w, t) in by.items() if w > SECTOR_MAX + 1e-9]
+    return sorted(heavy, key=lambda x: (-x[1], x[0]))
+
+
 def other_assets(conn, as_of: str) -> Wealth:
     w = Wealth()
     w.gold_grams = conn.execute("SELECT coalesce(sum(grams), 0) FROM other_assets WHERE kind='gold' AND void=0 AND date <= ?",
@@ -140,6 +157,8 @@ def compute(conn, as_of: str) -> Portfolio:
     p = Portfolio(as_of, put_in=led.put_in, got_back=led.got_back, first_buy=led.first_buy, ledger=led)
     for pos in led.held():
         h = Holding(pos.stock_id, pos.ticker, pos.quantity, pos.cost, pos.average_cost)
+        row = conn.execute("SELECT sector FROM stocks WHERE id=?", (pos.stock_id,)).fetchone()
+        h.sector = row[0] if row else None
         got = Series(conn, pos.ticker, as_of).close_on(as_of, PRICE_GAP_DAYS)
         if got is None:
             p.no_price.append(pos.ticker)
@@ -154,6 +173,7 @@ def compute(conn, as_of: str) -> Portfolio:
         if h.value is not None and p.stock_value > 0:
             h.weight = h.value / p.stock_value
     p.return_pct = _total(p.stock_value, p.put_in, p.got_back)
+    p.heavy_sectors = heavy_sectors(p.holdings)
     p.yearly = bool(led.first_buy) and one_year_after(led.first_buy) <= as_of
     flows = [(d, a) for d, a, _, _ in led.flows]
     if p.yearly and not p.no_price:
