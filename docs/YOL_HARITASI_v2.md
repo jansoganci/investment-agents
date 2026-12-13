@@ -1482,7 +1482,7 @@ judgement-based) · industry structure, macro and geopolitics maps (need forecas
 the Counter do this) · the run registry (the card is already append-only and dated) · GREEN / ORANGE / RED synthesis (solid / mid /
 weak does the same job, simply) · a second price source (the old Stooq is broken).
 
-### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4
+### 10.6 Decisions from the Berkshire study (2026-12-11) — decided; built so far: B1 + B2 (accepted), A4 (accepted)
 
 Source: the private repo `jansoganci/berkshire-study` (every Berkshire letter 1965–2024 and meeting 1994–2025), its
 `final/compare.md` (Buffett's rules ↔ this system, a gap list; item IDs below are that file's) and two independent audits of it.
