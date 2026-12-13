@@ -329,6 +329,10 @@ def thesis_text(t: dict) -> str:
         m = t["moat"]
         where = f" ({m['source']})" if m.get("source") else ""
         moat = f"Moat: {moat_line(m)}\n" + (f'Evidence{where}: "{m["quote"]}"\n' if m.get("quote") else "")
+        if m.get("rejected_quote"):
+            src = f" ({m['rejected_source']})" if m.get("rejected_source") else ""
+            why = f" — auditor: {m['rejected_reason']}" if m.get("rejected_reason") else ""
+            moat += f'Rejected quote{src}: "{m["rejected_quote"]}"{why}\n'
     return (moat + "Why it is owned:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["reasons"], 1))
             + "\nWhat would break it:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(t["breaks"], 1)))
 
@@ -500,10 +504,16 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
             # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
             res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id)
             part.audits.append(res)
-        if res is not None and part.thesis and any(i["id"] == "moat" for i in res.failed()):
-            # the auditor says the quote does not show it: no moat, said apart from a quote that was never found
-            part.thesis["moat"].update(status="none", quote="", rejected=True)
-            part.thesis["moat"].pop("source", None)
+        failed_moat = [i for i in (res.failed() if res is not None else []) if i["id"] == "moat"]
+        if failed_moat and part.thesis:
+            # the auditor says the quote does not show it: no moat, said apart from a quote that was never found; the rejected
+            # quote and the auditor's reason stay on the card so I can judge them (moat quote selection, first step)
+            m = part.thesis["moat"]
+            m.update(status="none", rejected=True, rejected_quote=m.get("quote") or "",
+                     rejected_reason=(failed_moat[0].get("reason") or "").strip(), quote="")
+            if m.get("source"):
+                m["rejected_source"] = m["source"]
+            m.pop("source", None)
             part.notes.append("Moat: the auditor says the quote does not show it — kept as no moat shown.")
     if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":
         part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "

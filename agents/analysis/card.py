@@ -297,6 +297,9 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                 data["moat"]["source"] = m["source"]
             if m.get("rejected"):  # a quote was found, but the auditor says it does not show the moat
                 data["moat"]["rejected"] = True
+                for k in ("rejected_quote", "rejected_reason", "rejected_source"):
+                    if m.get(k):
+                        data["moat"][k] = m[k]
         if part.check:
             data["thesis_check"] = {k: v for k, v in part.check.items() if v not in (None, "")}
         if part.audits:
