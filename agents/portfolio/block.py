@@ -41,7 +41,10 @@ def week_change(p: Portfolio, prev: dict | None) -> float | None:
     return moved / prev["stock_value"]
 
 
-def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, since_label: str, extra: list[str] = ()) -> str:
+def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, since_label: str, extra: list[str] = (),
+           compare: bool = True) -> str:
+    """`compare=False` (the weekly Sunday block, F1 + F2): value and weights only; the comparison with SPY and gold comes
+    monthly (`agents/portfolio/compare.py`)."""
     divs = sum(a for _, a, kind, _ in (p.ledger.flows if p.ledger else []) if kind == "dividend")
     sales = p.got_back - divs
     lines = []
@@ -58,7 +61,7 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
         ret = f"Return so far: {pct(p.return_pct)}"
         lines.append(ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else "   (yearly figure after 12 months)"))
         sh = [p.shadows.get("SPY"), p.shadows.get("Gold")]
-        if all(s is not None for s in sh):
+        if compare and all(s is not None for s in sh):
             parts = []
             for s in sh:
                 y = f", yearly {pct(s.xirr)}" if p.yearly and s.xirr is not None else ""

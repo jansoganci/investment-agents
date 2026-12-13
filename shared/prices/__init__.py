@@ -7,7 +7,9 @@ its own.
 What the nightly job fetches: the stocks I hold, the green list (watching + solid), SPY, gold (GC=F, USD per troy ounce),
 USD/TRY, the 11 sector funds, the commodities linked to stocks that have a card (`commodity_links`, symbols in
 `settings.yaml` `commodity_symbols`) and the morning bulletin's figures (`settings.yaml` `bulletin.market`; a symbol with no
-history yet gets 3 months, the Japan 10Y yield comes from the Ministry of Finance's file, `shared/prices/mof.py`).
+history yet gets 3 months, the Japan 10Y yield comes from the Ministry of Finance's file, `shared/prices/mof.py`), the US 10Y
+(`^TNX`, the FCF-yield thresholds), BIST 100 and bitcoin for the January block (2 years the first time), and the monthly US CPI
+and TÜFE indexes (`shared/prices/inflation.py`).
 History is kept: a day that is already stored is skipped, never overwritten (the database refuses it too). A day that has
 not closed yet is not stored.
 """
@@ -18,9 +20,10 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from shared import clock
-from shared.prices import mof, yahoo
+from shared.prices import inflation, mof, yahoo
 
-BENCHMARKS = ["SPY", "GC=F", "TRY=X", "^TNX"]  # ^TNX: the US 10Y yield in percent (FCF-yield thresholds, C1)
+YEARLY = ["XU100.IS", "BTC-USD"]  # the January block (F1 + F2): BIST 100 in TL (shown in $ with TRY=X) and bitcoin
+BENCHMARKS = ["SPY", "GC=F", "TRY=X", "^TNX"] + YEARLY  # ^TNX: the US 10Y yield in percent (FCF-yield thresholds, C1)
 TEN_YEAR = "^TNX"
 SECTOR_FUNDS = {"Energy": "XLE", "Materials": "XLB", "Industrials": "XLI", "Consumer Discretionary": "XLY",
                 "Consumer Staples": "XLP", "Health Care": "XLV", "Financials": "XLF", "Information Technology": "XLK",
@@ -111,21 +114,23 @@ def fx_symbol(currency: str) -> str | None:
     return None if currency in (None, "USD") else f"{currency}USD=X"
 
 
-def run_job(conn, source=None, mof_get_text=None) -> str | None:
+def run_job(conn, source=None, mof_get_text=None, inflation_get=None) -> str | None:
     """The nightly job. Returns an error message for Telegram, or None when all is well (no message)."""
     failed = []
     market = set(market_symbols())
     for symbol in job_symbols(conn):
         # a bulletin figure seen for the first time gets 3 months, so its 1-month change is there from the first morning
-        new_figure = symbol in market and not conn.execute("SELECT 1 FROM prices WHERE symbol = ? LIMIT 1", (symbol,)).fetchone()
+        first = not conn.execute("SELECT 1 FROM prices WHERE symbol = ? LIMIT 1", (symbol,)).fetchone()
+        range_ = "2y" if first and symbol in YEARLY else ("3mo" if first and symbol in market else "5d")  # yearly block: 2 year ends
         try:
-            fetch(conn, symbol, "3mo" if new_figure else "5d", source)
+            fetch(conn, symbol, range_, source)
         except yahoo.YahooError as exc:
             failed.append(f"{symbol}: {exc}")
     try:
         mof.update(conn, mof_get_text)
     except mof.MofError as exc:
         failed.append(f"{mof.SYMBOL}: {exc}")
+    failed += inflation.update(conn, inflation_get)[1]
     if failed:
         from shared import notify
         return notify.message("PRICES — some symbols failed", failed)

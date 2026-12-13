@@ -106,6 +106,15 @@ def _open_items_line(conn) -> str:
         else "Open items: none."
 
 
+def _comparison(conn, day: str) -> list[str]:
+    """F1 + F2: the monthly comparison on the first Sunday of a month, the yearly block in January (agents/portfolio/compare.py)."""
+    from agents.portfolio import compare
+    try:
+        return compare.blocks(conn, day)
+    except Exception as exc:  # noqa: BLE001 — the summary still goes out
+        return ["", f"(the monthly comparison could not be built: {type(exc).__name__}: {exc})"] if compare.first_sunday(day) else []
+
+
 def build(conn, day: str | None = None, portfolio_text: str | None = None, analysis_text: str | None = None,
           errors: list[str] | tuple = ()) -> list[str]:
     day = day or clock.today_local()
@@ -122,6 +131,7 @@ def build(conn, day: str | None = None, portfolio_text: str | None = None, analy
     lines += _section("Stocks with a card mentioned a lot:", carded)
     lines += ["", _open_items_line(conn)]
     lines += ["", "Portfolio:", portfolio_text or "(the portfolio run did not give a block this week)"]
+    lines += _comparison(conn, day)
     lines += ["", spend_line(conn)]
     return lines
 

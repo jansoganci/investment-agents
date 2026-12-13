@@ -17,6 +17,17 @@ def no_real_mof(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_inflation(monkeypatch):
+    """A test never reaches FRED or EVDS: empty answers stand in, with a stand-in EVDS key, unless the test brings its own."""
+    from shared.prices import inflation
+
+    def empty(url, headers=None, timeout=30):
+        return "observation_date,CPIAUCNS\n" if "fred" in url else '{"items": []}'
+    monkeypatch.setattr(inflation, "_get", empty)
+    monkeypatch.setenv("EVDS_API_KEY", "test-key")
+
+
+@pytest.fixture(autouse=True)
 def no_company_step(monkeypatch):
     """The production setting `eye.extract_companies` must not change what an Eye test asks the model; a test that wants the step sets it itself."""
     from shared import config

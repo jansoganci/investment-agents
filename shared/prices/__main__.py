@@ -1,5 +1,6 @@
 """uv run python -m shared.prices            the nightly price job
-uv run python -m shared.prices --ticker KO  one ticker on demand (10 years the first time)"""
+uv run python -m shared.prices --ticker KO  one ticker on demand (10 years the first time)
+uv run python -m shared.prices --inflation  US CPI and TÜFE now: new months stored, the last month of each with its changes"""
 
 from __future__ import annotations
 
@@ -27,8 +28,26 @@ def main(argv: list[str] | None = None) -> int:
             return notify.message(f"PRICES · {symbol}", [f"New days stored: {new} · latest close: {close} · splits on record: {n_splits}"])
 
         return runlog.job_main("prices", one)
+    if argv == ["--inflation"]:
+        def infl(_run):
+            from shared.prices import inflation
+            conn = dbmod.connect()
+            try:
+                new, problems = inflation.update(conn)
+                lines = [f"New months stored: " + (" · ".join(f"{k} {v}" for k, v in new.items()) or "none")]
+                lines += [inflation.text(conn, s) for s in (inflation.US_CPI, inflation.TR_TUFE)]
+                for s in (inflation.US_CPI, inflation.TR_TUFE):
+                    last = inflation.months(conn, s)[-4:]
+                    if last:
+                        lines.append(f"{s} last months: " + " · ".join(f"{d[:7]} {v:.2f}" for d, v in last))
+                lines += [f"Problem: {p}" for p in problems]
+            finally:
+                conn.close()
+            return notify.message("PRICES · inflation", lines)
+
+        return runlog.job_main("prices", infl)
     if argv:
-        print("usage: python -m shared.prices [--ticker KO]")
+        print("usage: python -m shared.prices [--ticker KO | --inflation]")
         return 2
 
     def nightly(_run):

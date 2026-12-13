@@ -55,7 +55,7 @@ def test_a_shadow_may_go_below_zero(db, monkeypatch):
     do("bought", "100", "X", "10", "2026-01-05")   # $1,000
     do("sold", "50", "X", "50", "2026-03-02")      # $2,500 out
     freeze(monkeypatch, "2026-03-08")
-    text = run.weekly(db)
+    text = run.on_demand(db, "2026-03-06")   # /portfolio keeps the comparison; the weekly Sunday block no longer has it
     assert "SPY -$1,500 (+0.0%)" in text
     assert "A shadow is below zero" in text
 
