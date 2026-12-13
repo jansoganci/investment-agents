@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import sqlite3
 
-from shared import clock
+from shared import clock, drive
 from shared.commands import UNDO, Applied, Command, Plan, Refused, register
 from shared.commands.stocks import _card_note, _stock
 
@@ -135,6 +135,32 @@ def _set_in_portfolio(conn, stock: dict, number: int, why: str, undone: int | No
     return f" In portfolio: {now}.{closed}"
 
 
+VERDICT_NAMES = {"peg": "PEG", "lynch_dividend_ratio": "Lynch ratio", "fcf_yield": "FCF yield"}
+
+
+def second_look(stock: dict) -> list[str]:
+    """E3 (roadmap 10.6): one more look before a buy, from the card's newest analysis: the grade, the price line and the open
+    warnings. It blocks nothing. Buffett: "Next time I'll call Charlie" (2013)."""
+    from agents.analysis import card
+
+    path = drive.find_card(stock["ticker"])
+    last = card.last_fundamental(path.read_text(encoding="utf-8")) if path is not None else None
+    if last is None:
+        return ["second look: no analysis on the card yet (grade, price line and warnings unknown)"]
+    day, data = last
+    text = path.read_text(encoding="utf-8")
+    grade = f"grade {data.get('grade') or stock.get('grade') or '?'}"
+    if data.get("lynch_type"):
+        grade += f" ({data['lynch_type']})"
+    verdict = ((data.get("price") or {}).get("verdict") or {})
+    price = ", ".join(f"{name} {verdict[k]}" for k, name in VERDICT_NAMES.items()
+                      if verdict.get(k) and verdict[k] != "not_computed") or "not computed"
+    closed = card.closed_warnings(text)
+    open_ = [w for w in (data.get("warnings") or []) if w.get("flag_status", "open") == "open" and w.get("code") not in closed]
+    warnings = "; ".join(f"{w.get('code')} {w.get('name')}: {w.get('detail')}" for w in open_) or "none"
+    return [f"second look (card of {day}): {grade} · price line: {price}", f"open warnings: {warnings}"]
+
+
 def _bought(conn, args):
     qty, ticker, price, day, fee, again = _trade_args("bought", args)
     stock = _known(conn, ticker)
@@ -146,6 +172,7 @@ def _bought(conn, args):
                _price_check(conn, ticker, day, price)]
     if _held(conn, stock["id"]) <= 1e-9:
         preview.append(f"{ticker} goes into the portfolio (in_portfolio: yes) and a dated note on its card")
+    preview += second_look(stock)
 
     def apply(conn: sqlite3.Connection, number: int) -> Applied:
         cur = conn.execute("INSERT INTO holdings (kind, stock_id, date, quantity, price, fee, command_id, created_at) "
