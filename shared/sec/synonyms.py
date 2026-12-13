@@ -139,6 +139,17 @@ DEBT_LAST_RESORT: dict[str, list[tuple[list[str], bool, bool]]] = {
 # (`ShortTermBorrowings` often includes `CommercialPaper`).
 SHORT_TERM_DEBT: dict[str, list[str]] = {"us-gaap": ["ShortTermBorrowings", "CommercialPaper"], "ifrs-full": []}
 
+# The balance sheet's own total of current debt (current maturities + short-term borrowings + commercial paper). When a group
+# made of a long-term part and a current part is used, the current side we add up (its current part + the short-term addition)
+# is checked against it: off by more than 1% either way, the balance sheet's total is used instead (the auditor's disputes of
+# 2026-12-13: IBM's current maturities counted twice; KO's short-term loans missing). Pairs: (long-term part, current part).
+DEBT_CURRENT_TOTAL: dict[str, str | None] = {"us-gaap": "DebtCurrent", "ifrs-full": None}
+DEBT_PAIRS: dict[str, list[tuple[str, str]]] = {
+    "us-gaap": [("LongTermDebtNoncurrent", "LongTermDebtCurrent"),
+                ("LongTermDebtAndCapitalLeaseObligations", "LongTermDebtAndCapitalLeaseObligationsCurrent")],
+    "ifrs-full": [],
+}
+
 
 # Debt-balance names that stop the "no debt" assumption when they hold a value other than zero (roadmap section 3, "A company
 # with no debt"). The group names and `SHORT_TERM_DEBT` count too.
@@ -162,4 +173,5 @@ def all_names(taxonomy: str) -> set[str]:
     names = {n for names in SYNONYMS[taxonomy].values() for n in names} | CHECK_NAMES[taxonomy]
     names |= {n for group, _, _ in DEBT_GROUPS[taxonomy] + DEBT_LAST_RESORT[taxonomy] for n in group}
     names |= set(SHORT_TERM_DEBT[taxonomy]) | set(DEBT_BALANCE_EXTRA[taxonomy])
+    names |= {DEBT_CURRENT_TOTAL[taxonomy]} - {None}
     return names

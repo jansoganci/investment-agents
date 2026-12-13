@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
-from shared.sec.synonyms import DEBT_GROUPS, DEBT_LAST_RESORT, INSTANT, SHORT_TERM_DEBT, SYNONYMS, UNIT_KIND, debt_balance_names
+from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
+                                 UNIT_KIND, debt_balance_names)
 
 SAME_DAY = 10  # fiscal-year ends less than 10 days apart are the same year (52/53-week years)
 
@@ -318,13 +319,31 @@ class Facts:
                     if v is not None:
                         parts[n] = v.value
                         break
+            parts, checked = self._current_check(parts, e, forms)
             totals = [sum(v.value for v in c.values()) for c, _ in cands[:3]]
             disagree = len(totals) > 1 and min(totals) > 0 and max(totals) > 1.25 * min(totals)
             first = next(iter(found.values()))
             out[e] = Debt(sum(parts.values()), "+".join(parts), first.form, first.accn, e, first.filed, parts,
-                          candidates=totals, disagree=disagree)
+                          candidates=totals, disagree=disagree, checked=checked)
         self._cache["debt"] = out
         return out
+
+    def _current_check(self, parts: dict, end: str, forms) -> tuple[dict, str]:
+        """Checks the current side of a long-term + current pair against the balance sheet's current-debt total (synonyms
+        `DEBT_CURRENT_TOTAL`). Off by more than 1%: the long-term part + that total. Returns (parts, a note or '')."""
+        total_name = DEBT_CURRENT_TOTAL[self.taxonomy]
+        pair = next(((lt, cur) for lt, cur in DEBT_PAIRS[self.taxonomy] if lt in parts and cur in parts), None)
+        if total_name is None or pair is None:
+            return parts, ""
+        total = self._best(total_name, self.currency, end, forms)
+        if total is None or total.value <= 0:
+            return parts, ""
+        current = sum(v for n, v in parts.items() if n != pair[0])
+        if abs(current - total.value) <= 0.01 * total.value:
+            return parts, ""
+        note = (f"current debt {current/1e9:.2f} bn ({' + '.join(n for n in parts if n != pair[0])}) ≠ the balance sheet's "
+                f"{total_name} {total.value/1e9:.2f} bn: {total_name} used")
+        return {pair[0]: parts[pair[0]], total_name: total.value}, note
 
     def _debt_zero(self, end: str, forms) -> "Debt | None":
         """Debt of 0 for an end with no complete debt group, or None (roadmap section 3, "A company with no debt").
@@ -356,6 +375,7 @@ class Debt(Value):
     candidates: list = field(default_factory=list)
     disagree: bool = False
     assumed: bool = False  # counted as 0 because nothing is reported (a company with no debt)
+    checked: str = ""      # the current side was replaced by the balance sheet's current-debt total (why)
 
 
 def _names(taxonomy: str) -> set[str]:

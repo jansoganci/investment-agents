@@ -451,6 +451,8 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
                 flags.append({"flag": "data_check", "detail": f"debt dropped to zero ({b_[:4]})"})
             elif abs(debt[b_] / debt[a_] - 1) > 0.3:
                 flags.append({"flag": "data_check", "detail": f"debt {debt[a_]/1e9:.1f} → {debt[b_]/1e9:.1f} bn ({b_[:4]})"})
+    if last in debt_s and getattr(debt_s[last], "checked", ""):  # the auditor's disputes of 2026-12-13 (IBM, KO)
+        notes.append(f"debt: {debt_s[last].checked}")
     if last in debt_s and debt_s[last].disagree:
         flags.append({"flag": "data_check", "detail": "debt candidates disagree: "
                       + " / ".join(f"{c/1e9:.1f}" for c in debt_s[last].candidates) + " bn"})
