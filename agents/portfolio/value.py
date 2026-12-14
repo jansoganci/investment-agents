@@ -62,7 +62,7 @@ class Wealth:
 class Portfolio:
     as_of: str
     holdings: list[Holding] = field(default_factory=list)
-    stock_value: float = 0.0
+    stock_value: float | None = None
     put_in: float = 0.0
     got_back: float = 0.0
     return_pct: float | None = None
@@ -113,14 +113,14 @@ def _total(value: float, put_in: float, got_back: float) -> float | None:
 
 
 def _shadow(name: str, levels: list[tuple[str, float]], flows: list[tuple[str, float]], as_of: str, put_in: float,
-            got_back: float, yearly: bool) -> Shadow:
+            got_back: float, yearly: bool, *, max_gap_days: int | None = PRICE_GAP_DAYS) -> Shadow:
     units = 0.0
     for day, amount in flows:
-        level = level_on(levels, day)
+        level = level_on(levels, day, max_gap_days)
         if level is None:
             return Shadow(name, None, None)
         units -= amount / level
-    now = level_on(levels, as_of)
+    now = level_on(levels, as_of, max_gap_days)
     if now is None:
         return Shadow(name, None, None)
     value = units * now
@@ -168,15 +168,17 @@ def compute(conn, as_of: str) -> Portfolio:
             h.gain = h.value - pos.cost
             h.gain_pct = h.gain / pos.cost if pos.cost > 0 else None
         p.holdings.append(h)
-    p.stock_value = sum(h.value for h in p.holdings if h.value is not None)
-    for h in p.holdings:
-        if h.value is not None and p.stock_value > 0:
-            h.weight = h.value / p.stock_value
-    p.return_pct = _total(p.stock_value, p.put_in, p.got_back)
-    p.heavy_sectors = heavy_sectors(p.holdings)
+    # A partial sum would change every weight and poison next week's baseline.
+    if not p.no_price:
+        p.stock_value = sum(h.value for h in p.holdings if h.value is not None)
+        for h in p.holdings:
+            if h.value is not None and p.stock_value > 0:
+                h.weight = h.value / p.stock_value
+        p.return_pct = _total(p.stock_value, p.put_in, p.got_back)
+        p.heavy_sectors = heavy_sectors(p.holdings)
     p.yearly = bool(led.first_buy) and one_year_after(led.first_buy) <= as_of
     flows = [(d, a) for d, a, _, _ in led.flows]
-    if p.yearly and not p.no_price:
+    if p.yearly and p.stock_value is not None:
         p.xirr = xirr(flows + [(as_of, p.stock_value)])
     if flows:
         p.shadows["SPY"] = _shadow("SPY", Series(conn, SPY, as_of).total_return(), flows, as_of, p.put_in, p.got_back,
@@ -185,7 +187,7 @@ def compute(conn, as_of: str) -> Portfolio:
                                     p.yearly)
     w = other_assets(conn, as_of)
     w.goal = float(config.settings()["portfolio"]["goal_usd"])
-    if w.gold_value is not None and w.bes_value is not None and not p.no_price:
+    if w.gold_value is not None and w.bes_value is not None and p.stock_value is not None:
         w.total = p.stock_value + w.gold_value + w.bes_value
         w.share = w.total / w.goal if w.goal else None
     p.wealth = w

@@ -73,14 +73,7 @@ class Series:
 
     def close_on(self, day: str, max_gap_days: int | None = None) -> tuple[str, float] | None:
         """The latest close on or before `day`, in today's basis; with `max_gap_days`, None when it is older than that."""
-        found = None
-        for d, c in self.closes():
-            if d > day:
-                break
-            found = (d, c)
-        if found and max_gap_days is not None and date.fromisoformat(day) - date.fromisoformat(found[0]) > timedelta(days=max_gap_days):
-            return None
-        return found
+        return _point_on(self.closes(), day, max_gap_days)
 
     def total_return(self) -> list[tuple[str, float]]:
         """A total-return index: dividends reinvested at the ex-date (a dividend on a day without a close waits for the next close)."""
@@ -112,13 +105,19 @@ class Series:
         return sorted(weeks.items())
 
 
-def level_on(series: list[tuple[str, float]], day: str) -> float | None:
-    found = None
-    for d, v in series:
-        if d > day:
-            break
-        found = v
-    return found
+def _point_on(series: list[tuple[str, float]], day: str, max_gap_days: int | None) -> tuple[str, float] | None:
+    """Find the most recent observation in a date-ordered series, respecting the freshness limit."""
+    for d, v in reversed(series):
+        if d <= day:
+            if max_gap_days is not None and (date.fromisoformat(day) - date.fromisoformat(d)).days > max_gap_days:
+                return None
+            return d, v
+    return None
+
+
+def level_on(series: list[tuple[str, float]], day: str, max_gap_days: int | None = None) -> float | None:
+    point = _point_on(series, day, max_gap_days)
+    return point[1] if point else None
 
 
 def usdtry_on(conn, day: str) -> tuple[str, float] | None:

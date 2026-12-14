@@ -146,3 +146,41 @@ def test_the_25_percent_line(db, monkeypatch):
     cap = [x for t, dd, x in signals(db, "weight_cap") if dd == weeks[1]]
     assert cap[0]["would_rank"] == 1 and cap[0]["weight"] == 1.0
     assert "sell" not in text.lower().replace("not a sell signal", "")  # agent 4 never says sell
+
+
+def test_incomplete_week_does_not_invent_weights_signals_or_next_weeks_gain(db, monkeypatch):
+    from agents.portfolio import value
+
+    for ticker in ("A", "B"):
+        held(db, monkeypatch, ticker, at=50)
+        price(db, ticker, "2026-04-03", 50)
+        price(db, ticker, "2026-04-24", 50)
+    db.execute("UPDATE stocks SET sector='Tech' WHERE ticker='A'")
+    price(db, "A", "2026-04-17", 50)
+    assert value.compute(db, "2026-04-13").stock_value == 1000  # ten days still count
+    p = value.compute(db, "2026-04-17")
+    assert p.no_price == ["B"] and p.stock_value is None and p.return_pct is None
+    assert all(h.weight is None for h in p.holdings) and not p.heavy_sectors
+    text = weekly(db, monkeypatch, "2026-04-17")
+    assert "Value —" in text and "Sector over" not in text and "100%" not in text
+    assert "New money: paused" in text and "green list is empty" not in text
+    assert not signals(db, "new_money_rank") and not signals(db, "weight_cap")
+    sql = "SELECT stock_value, return_pct, total_wealth FROM snapshots WHERE week_end='2026-04-17'"
+    assert db.execute(sql).fetchall() == [(None, None, None)]
+    assert "New money: paused" in run.on_demand(db, "2026-04-24")
+    text = weekly(db, monkeypatch, "2026-04-24")
+    assert "Value $1,000" in text and "week +" not in text and "Return so far: +0.0%" in text
+    assert "New money: paused" not in text
+    assert db.execute(sql).fetchall() == [(None, None, None)]
+    text = weekly(db, monkeypatch, "2026-05-01")
+    assert "week +0.0%" in text
+
+
+def test_legacy_partial_snapshot_is_never_rewritten_or_used_as_base(db, monkeypatch):
+    held(db, monkeypatch)
+    price(db, "X", "2026-04-24", 100)
+    db.execute("INSERT INTO snapshots (week_end,stock_value,put_in,got_back,total_wealth,created_at) "
+               "VALUES ('2026-04-17',500,1000,0,NULL,'x')")
+    db.commit()
+    assert "week +100.0%" not in weekly(db, monkeypatch, "2026-04-24")
+    assert db.execute("SELECT stock_value FROM snapshots WHERE week_end='2026-04-17'").fetchone() == (500,)

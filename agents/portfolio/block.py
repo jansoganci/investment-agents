@@ -35,7 +35,7 @@ def _ordinal(n: int) -> str:
 
 def week_change(p: Portfolio, prev: dict | None) -> float | None:
     """The stock portfolio's move since the previous snapshot, without the money I put in or took out."""
-    if not prev or not prev.get("stock_value"):
+    if p.stock_value is None or not prev or not prev.get("stock_value"):
         return None
     moved = p.stock_value - prev["stock_value"] - (p.put_in - prev["put_in"]) + (p.got_back - prev["got_back"])
     return moved / prev["stock_value"]
@@ -55,8 +55,8 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
         if p.got_back:
             back += f" (sales {usd(sales)} · dividends {usd2(divs)})" if sales and divs else (
                 " (dividends)" if divs else " (sales)")
-        wk = week_change(p, prev) if not p.no_price else None
-        missing = f" (without {', '.join(p.no_price)}: no recent close)" if p.no_price else ""
+        wk = week_change(p, prev)
+        missing = f" (missing close: {', '.join(p.no_price)})" if p.no_price else ""
         lines.append(f"Value {usd(p.stock_value)}{missing}" + (f" · {since_label} {pct(wk)}" if wk is not None else "")
                      + f" · put in {usd(p.put_in)} · {back}")
         # a missing close is never counted as $0 (live test 2026-12-13): the return waits for it
@@ -64,7 +64,7 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
         lines.append(ret if p.no_price else ret + (f" · yearly {pct(p.xirr)} (counts every buy)" if p.yearly else
                                                    "   (yearly figure after 12 months)"))
         sh = [p.shadows.get("SPY"), p.shadows.get("Gold")]
-        if compare and all(s is not None for s in sh):
+        if compare and not p.no_price and all(s is not None for s in sh):
             parts = []
             for s in sh:
                 y = f", yearly {pct(s.xirr)}" if p.yearly and s.xirr is not None else ""
@@ -78,9 +78,10 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
                 lines.append("(A shadow is below zero: a sale took out more than it held — same money, same days.)")
         for h in p.holdings:
             if h.value is None:
-                lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · no close stored yet (not counted)")
+                lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · no recent close")
             else:
-                lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · {usd(h.value)} · {h.weight:.0%} · "
+                weight = f"{h.weight:.0%}" if h.weight is not None else "weight unavailable"
+                lines.append(f"{h.ticker} {qty_text(h.quantity)} @ {usd2(h.average_cost)} · {usd(h.value)} · {weight} · "
                              f"{'+' if h.gain >= 0 else '-'}{usd(abs(h.gain))} ({pct(h.gain_pct)})")
     for sector, weight, tickers in p.heavy_sectors:  # E1: text only, not a signal
         lines.append(f"Sector over 30%: {sector} is {weight:.0%} of the stock value ({', '.join(tickers)}). "
@@ -88,7 +89,7 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
     if signals is None:  # no weekly run yet: no alerts or new-money list to show
         lines.append("No weekly run yet (alerts and new money come with it).")
     else:
-        lines += _signal_lines(signals)
+        lines += _signal_lines(signals, bool(p.no_price))
     w = p.wealth
     gold = f"gold {qty_text(w.gold_grams)} g {k(w.gold_value)}" if abs(w.gold_grams) > 1e-9 else "gold $0.0k"
     lines.append(f"Total wealth: stocks {k(p.stock_value)} + {gold} + BES {k(w.bes_value)} = {k(w.total)} · "
@@ -99,7 +100,7 @@ def render(p: Portfolio, signals: dict | None, title: str, prev: dict | None, si
     return notify.message(title, lines)
 
 
-def _signal_lines(signals: dict) -> list[str]:
+def _signal_lines(signals: dict, missing_price: bool = False) -> list[str]:
     lines = []
     drops = signals.get("drop_alert") or []
     lines.append("Drop alerts: " + ("none" if not drops else " · ".join(
@@ -108,6 +109,9 @@ def _signal_lines(signals: dict) -> list[str]:
     exp = signals.get("expensive_now") or []
     if exp:
         lines.append("Expensive 4 weeks: " + " · ".join(f"{e['ticker']} ({price_text(e['peg'], e['fcf_yield'])})" for e in exp))
+    if missing_price or signals.get("ranking_paused"):
+        lines.append("New money: paused (incomplete prices in the current or weekly portfolio).")
+        return lines
     nm = signals.get("new_money_rank") or []
     caps = signals.get("weight_cap") or []
     if nm or caps:

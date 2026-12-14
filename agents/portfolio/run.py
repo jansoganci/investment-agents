@@ -7,19 +7,34 @@ its block is shown as it is now.
 
 from __future__ import annotations
 
+from math import isclose
+
 from shared import clock
 from agents.portfolio import ledger as ledgermod
 from agents.portfolio import watch
 from agents.portfolio.block import render
 from agents.portfolio.value import Portfolio, compute
 
-SNAP = ("week_end", "stock_value", "put_in", "got_back")
+SNAP = ("week_end", "stock_value", "put_in", "got_back", "total_wealth")
+
+
+def _usable(conn, snapshot: dict) -> bool:
+    if snapshot["stock_value"] is None:
+        return False
+    if snapshot["total_wealth"] is not None:
+        return True
+    # Old partial sums and a missing gold quote both left total wealth NULL.
+    # Trust a sum only if a read-only replay of that week confirms it.
+    replayed = compute(conn, snapshot["week_end"])
+    return replayed.stock_value is not None and isclose(snapshot["stock_value"], replayed.stock_value, abs_tol=1e-6)
 
 
 def _prev(conn, before: str) -> dict | None:
     row = conn.execute(f"SELECT {', '.join(SNAP)} FROM snapshots WHERE week_end < ? ORDER BY week_end DESC LIMIT 1",
                        (before,)).fetchone()
-    return dict(zip(SNAP, row)) if row else None
+    # Never skip an incomplete week and label a longer interval as one week.
+    prev = dict(zip(SNAP, row)) if row else None
+    return prev if prev and _usable(conn, prev) else None
 
 
 def _green(conn) -> list[dict]:
@@ -38,11 +53,19 @@ def _snapshot(conn, p: Portfolio, week_end: str) -> None:
          w.gold_value, w.bes_value, w.total, w.share, clock.utc_iso()))
 
 
+def _signals(conn, week_end: str) -> dict:
+    signals = watch.week_signals(conn, week_end)
+    row = conn.execute(f"SELECT {', '.join(SNAP)} FROM snapshots WHERE week_end=?", (week_end,)).fetchone()
+    # A delayed quote may repair today's view, but cannot create a frozen ranking.
+    signals["ranking_paused"] = not row or not _usable(conn, dict(zip(SNAP, row)))
+    return signals
+
+
 def weekly(conn, today: str | None = None) -> str:
     week_end = watch.week_end_for(today or clock.today_local())
     title = f"PORTFOLIO — week ending {week_end}"
     if conn.execute("SELECT 1 FROM snapshots WHERE week_end=?", (week_end,)).fetchone():
-        return render(compute(conn, week_end), watch.week_signals(conn, week_end), title, _prev(conn, week_end), "week",
+        return render(compute(conn, week_end), _signals(conn, week_end), title, _prev(conn, week_end), "week",
                       ["(This week is already recorded; snapshots are frozen.)"], compare=False)
     conn.execute("BEGIN IMMEDIATE")  # one writer: a /bought meanwhile waits, so the snapshot and the ledger agree
     try:
@@ -53,7 +76,8 @@ def weekly(conn, today: str | None = None) -> str:
         held = [{"id": h.stock_id, "ticker": h.ticker} for h in p.holdings]
         watched = {s["id"]: s for s in held + green}
         vals = watch.valuations(conn, list(watched.values()), week_end)
-        watch.new_money(conn, p, green, vals, week_end)
+        if not p.no_price:
+            watch.new_money(conn, p, green, vals, week_end)
         _snapshot(conn, p, week_end)
         watch.write_notes(list(watched.values()), vals)
         conn.commit()
@@ -61,7 +85,7 @@ def weekly(conn, today: str | None = None) -> str:
         conn.rollback()
         raise
     extra = [f"Ledger: {c}" for c in changes] + skipped
-    return render(p, watch.week_signals(conn, week_end), title, _prev(conn, week_end), "week", extra, compare=False)
+    return render(p, _signals(conn, week_end), title, _prev(conn, week_end), "week", extra, compare=False)
 
 
 def on_demand(conn, today: str | None = None) -> str:
@@ -70,6 +94,6 @@ def on_demand(conn, today: str | None = None) -> str:
     p = compute(conn, day)
     last = conn.execute("SELECT max(week_end) FROM snapshots").fetchone()[0]
     prev = _prev(conn, day)
-    signals = watch.week_signals(conn, last) if last else None
+    signals = _signals(conn, last) if last else None
     extra = [f"Alerts and new money: from the weekly run of {last}."] if last else []
     return render(p, signals, f"PORTFOLIO — latest closes, {day}", prev, f"since {prev['week_end']}" if prev else "week", extra)
