@@ -954,15 +954,20 @@ sent to the figure audit, Microsoft's figure items mostly `not_found` (cause not
     "Not a sell signal. Your call." Text only, no signal; a stock with no sector is left out.
 65. **How the system is judged (F1 + F2, 2026-12-13).** The weekly portfolio block keeps value and weights; `/portfolio` keeps the
     SPY / gold line. **The first Sunday of each month** the summary adds the comparison: the dollar bucket against SPY and against
-    US inflation (the same money on the same days, like the SPY shadow), the BES TL total from its first entry to the latest
+    US inflation (the same money on the same days, like the SPY shadow), the BES TL total from its first entry to the last entry with a matching TÜFE month
     against TÜFE over the same months (payments are inside the BES total), the months among the last 12 when SPY fell, "month N of
     60" since my first buy with the rule written in advance, and the context line. **The first Sunday of January** adds the year
-    before: SPY (dividends in), gold, BIST 100 in $, USD/TRY, bitcoin, TÜFE and US inflation (December over December). Data:
+    before: SPY (dividends in), gold, BIST 100 in $, USD/TRY, bitcoin, TÜFE and US inflation (latest month of the year against the same month a year earlier). Data:
     US CPI from FRED (`CPIAUCNS`, no key; a second try with a longer wait, then the same index from BLS `CUUR0000SA0`) and
     TÜFE from EVDS 3 (`TP.TUKFIY2025.GENEL`, key `EVDS_API_KEY` in the `key` header), one row a month in `prices` (`US_CPI`,
     `TR_TUFE`), fetched by the nightly job; `XU100.IS` and `BTC-USD` join the job; they and `TRY=X` get 2 years while last
     year's closing day is missing. A holding with no recent close is never counted as $0: the block names it and shows no
     value, return or comparison (live trial 2026-12-13).
+    **Option B:** Show the actual dates. Compare two distinct BES months with an index at both ends. For US inflation,
+    replay holdings and flows through the latest stored CPI month, requiring an index in every cash-flow month.
+    Later trades only enter the current view. Keep the 10-day close limit for holdings, benchmarks and year-end prices.
+    An incomplete stock snapshot keeps the week but leaves the stock sum and return empty. No portfolio weights, sector
+    concentration or new-money order on partial values. Never use a partial sum as the next week's base.
     `python -m shared.prices --inflation` fetches and prints now; `python -m agents.portfolio.compare --day D [--force]` prints
     the blocks, read only. Never on Decision Desk.
 

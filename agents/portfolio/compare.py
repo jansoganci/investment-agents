@@ -6,7 +6,7 @@ weights only. Read only: nothing here writes.
     uv run python -m agents.portfolio.compare --day 2026-12-13 --force  both blocks, whatever the day
 
 - **Dollar bucket** (the stocks): against SPY (does my picking work?) and US inflation (does it grow in real dollars?): the same
-  money on the same days, as the SPY and gold shadows do. **TL bucket** (BES): its TL total from the first entry to the latest
+  money on the same days, as the SPY and gold shadows do. **TL bucket** (BES): its TL total from the first entry to the latest matching entry
   against TÜFE over the same months (the payments in between are inside the BES total).
 - **Five years** from my first real buy: "month N of 60"; the rule written in advance: after 5 years behind SPY, new money goes to
   an index fund (the decision stays mine).
@@ -15,10 +15,11 @@ weights only. Read only: nothing here writes.
 from __future__ import annotations
 
 import sys
+from calendar import monthrange
 from datetime import date
 
 from agents.portfolio import value, watch
-from agents.portfolio.block import k, pct, usd
+from agents.portfolio.block import pct, usd
 from agents.portfolio.marketdata import GOLD, SPY, USDTRY, Series, level_on
 from shared.prices import inflation
 
@@ -65,23 +66,54 @@ def bes_line(conn, as_of: str) -> str:
     (d0, t0), (d1, t1) = rows[0], rows[-1]
     if d0 == d1:
         return f"BES (TL) vs TÜFE: one entry so far ({d0}, {t0:,.0f} TL); the comparison starts with the second."
-    tufe = inflation.months(conn, inflation.TR_TUFE, as_of)
-    a, b = level_on(tufe, d0), level_on(tufe, d1)
-    t = f"TÜFE over the same months {pct(b / a - 1)}" if a and b else "TÜFE: no figure for those months yet"
-    return (f"BES (TL): {t0:,.0f} → {t1:,.0f} TL ({d0} → {d1}, {pct(t1 / t0 - 1)}, payments included) · {t}")
+    # Only compare actual BES observations. Never interpolate a missing balance.
+    levels = {d[:7]: v for d, v in inflation.months(conn, inflation.TR_TUFE, as_of)}
+    end = next(((d, v) for d, v in reversed(rows) if d[:7] in levels and d[:7] > d0[:7]), None)
+    if d0[:7] not in levels or not end or not t0:
+        latest = max(levels, default="none")
+        return (f"BES (TL): {t1:,.0f} TL on {d1} · waiting for matching BES and TÜFE months "
+                f"(start {d0[:7]}, latest TÜFE {latest})")
+    d1, t1 = end
+    change = levels[d1[:7]] / levels[d0[:7]] - 1
+    return (f"BES (TL): {t0:,.0f} → {t1:,.0f} TL ({d0} → {d1}, {pct(t1 / t0 - 1)}, payments included) · "
+            f"TÜFE over the same months {pct(change)}")
+
+
+def _us_inflation_line(conn, as_of: str) -> str:
+    """Replay holdings and cash flows at the CPI cutoff. Later trades must not enter either side."""
+    cpi = inflation.months(conn, inflation.US_CPI, as_of)
+    if not cpi:
+        return "US inflation: waiting for CPI."
+    last = date.fromisoformat(cpi[-1][0])
+    cutoff = min(as_of, last.replace(day=monthrange(last.year, last.month)[1]).isoformat())
+    p = value.compute(conn, cutoff)
+    if not p.ledger or not p.first_buy or p.first_buy[:7] >= cutoff[:7]:
+        return f"US inflation: waiting for a second month (latest CPI {cutoff[:7]})."
+    if p.no_price:
+        return f"US inflation: no recent close for {', '.join(p.no_price)} at {cutoff}."
+    flows = [(d, a) for d, a, _, _ in p.ledger.flows]
+    # _shadow uses the previous market close on holidays. CPI needs an exact month instead.
+    months = {d[:7] for d, _ in cpi}
+    missing = sorted({d[:7] for d, _ in flows} - months)
+    if missing:
+        return f"US inflation: missing CPI for {', '.join(missing)}."
+    shadow = value._shadow("US inflation", cpi, flows, cutoff, p.put_in, p.got_back, False, max_gap_days=None)
+    if shadow.value is None or p.stock_value is None:
+        return f"US inflation: incomplete comparison at {cutoff}."
+    gap = p.stock_value - shadow.value
+    return (f"{p.first_buy} → {cutoff}: stocks {usd(p.stock_value)} ({pct(p.return_pct)}) · "
+            f"US inflation {usd(shadow.value)} ({pct(shadow.return_pct)}) · "
+            f"You vs US inflation: {'+' if gap >= 0 else '-'}{usd(abs(gap))}")
 
 
 def monthly_block(conn, day: str) -> list[str]:
     as_of = watch.week_end_for(day)
     p = value.compute(conn, as_of)
     lines = [f"MONTHLY COMPARISON · {day[:7]} (closes of {as_of})"]
-    flows = [(d, a) for d, a, _, _ in (p.ledger.flows if p.ledger else [])]
-    if not p.first_buy or not flows:
+    if not p.first_buy or not p.ledger or not p.ledger.flows:
         lines.append("No buy yet: the comparison and the 5-year counter start with your first real buy.")
     else:
-        cpi = inflation.months(conn, inflation.US_CPI, as_of)
-        shadows = [p.shadows.get("SPY"), value._shadow("US inflation", cpi, flows, as_of, p.put_in, p.got_back, p.yearly),
-                   p.shadows.get("Gold")]
+        shadows = [p.shadows.get("SPY"), p.shadows.get("Gold")]
         if p.no_price:  # a missing close is never $0 (live test 2026-12-13): no value, no return, no comparison this time
             lines.append(f"Dollar bucket (stocks): no recent close for {', '.join(p.no_price)} on {as_of} · put in "
                          f"{usd(p.put_in)} · got back {usd(p.got_back)} · the return and the comparison wait for the price "
@@ -92,10 +124,11 @@ def monthly_block(conn, day: str) -> list[str]:
             lines.append("Same money, same days → " + " · ".join(
                 f"{s.name} {usd(s.value)} ({pct(s.return_pct)})" if s is not None and s.value is not None else
                 f"{s.name if s else 'SPY'} — (no figure)" for s in shadows))
-            for s, label in ((shadows[0], "SPY"), (shadows[1], "US inflation")):
-                if s is not None and s.value is not None:
-                    gap = p.stock_value - s.value
-                    lines.append(f"You vs {label}: {'+' if gap >= 0 else '-'}{usd(abs(gap))}")
+            spy = shadows[0]
+            if spy is not None and spy.value is not None:
+                gap = p.stock_value - spy.value
+                lines.append(f"You vs SPY: {'+' if gap >= 0 else '-'}{usd(abs(gap))}")
+            lines.append(_us_inflation_line(conn, as_of))
         n = months_since(p.first_buy, as_of)
         lines.append(f"Month {n} of {YEARS * 12} since your first buy ({p.first_buy}). Written in advance: if after 5 years "
                      "you are behind SPY, new money goes to an index fund (your call).")
@@ -109,8 +142,9 @@ def monthly_block(conn, day: str) -> list[str]:
 
 
 def _year_change(levels: list[tuple[str, float]], year: int) -> float | None:
-    a, b = level_on(levels, f"{year - 1}-12-31"), level_on(levels, f"{year}-12-31")
-    if a is None or b is None or not [d for d, _ in levels if d <= f"{year - 1}-12-31"]:
+    a = level_on(levels, f"{year - 1}-12-31", value.PRICE_GAP_DAYS)
+    b = level_on(levels, f"{year}-12-31", value.PRICE_GAP_DAYS)
+    if not a or b is None:
         return None
     return b / a - 1
 
@@ -119,7 +153,7 @@ def _in_usd(conn, symbol: str, upto: str) -> list[tuple[str, float]]:
     rate = Series(conn, USDTRY, upto).closes()
     out = []
     for d, c in Series(conn, symbol, upto).closes():
-        r = level_on(rate, d)
+        r = level_on(rate, d, value.PRICE_GAP_DAYS)
         if r:
             out.append((d, c / r))
     return out
@@ -127,9 +161,9 @@ def _in_usd(conn, symbol: str, upto: str) -> list[tuple[str, float]]:
 
 def _cpi_year(conn, symbol: str, year: int) -> str:
     c = inflation.change(conn, symbol, f"{year}-12-31")
-    if c is None or c["yearly"] is None:
+    if c is None or c["yearly"] is None or not c["month"].startswith(f"{year}-"):
         return "—"
-    return pct(c["yearly"]) + ("" if c["month"] == f"{year}-12" else f" (to {c['month']})")
+    return f"{pct(c['yearly'])} ({year - 1}-{c['month'][5:]} → {c['month']})"
 
 
 def yearly_block(conn, day: str) -> list[str]:
@@ -142,8 +176,7 @@ def yearly_block(conn, day: str) -> list[str]:
             ("Bitcoin", _year_change(Series(conn, BTC, upto).closes(), year))]
     lines = [f"THE YEAR {year} (information only)"]
     lines.append(" · ".join(f"{name} {pct(v)}" for name, v in rows))
-    lines.append(f"TÜFE {_cpi_year(conn, inflation.TR_TUFE, year)} · US inflation {_cpi_year(conn, inflation.US_CPI, year)} "
-                 "(December over December)")
+    lines.append(f"TÜFE {_cpi_year(conn, inflation.TR_TUFE, year)} · US inflation {_cpi_year(conn, inflation.US_CPI, year)}")
     missing = [n for n, v in rows if v is None]
     if missing:
         lines.append(f"(No figure for {', '.join(missing)}: two year-end closes are needed.)")
