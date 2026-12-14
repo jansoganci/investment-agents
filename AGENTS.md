@@ -89,6 +89,7 @@ If a file is needed, read it by its full path, copy only the piece that is neede
 ## Current status
 
 - **Portfolio reliability, rule 65 (review pending):** Missing holding closes leave the frozen stock value and return empty.
+  Weekly changes require a usable snapshot exactly seven days earlier. On demand, the comparison shows the actual start date.
   Weights, sector checks and new-money ranking wait for complete prices. Old partial sums are checked without changing history.
   Option B: compare BES and TÜFE through the latest matching observation, and replay stocks and flows through the latest US CPI
   month. Show each period explicitly. BES payments remain included. No database migration or production run.

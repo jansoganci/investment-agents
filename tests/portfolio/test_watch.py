@@ -176,6 +176,19 @@ def test_incomplete_week_does_not_invent_weights_signals_or_next_weeks_gain(db, 
     assert "week +0.0%" in text
 
 
+def test_skipped_week_does_not_turn_two_weeks_into_one(db, monkeypatch):
+    held(db, monkeypatch)
+    price(db, "X", "2026-04-03", 100)
+    price(db, "X", "2026-04-17", 110)
+    weekly(db, monkeypatch, "2026-04-03")
+    assert "since 2026-04-03 +10.0%" in run.on_demand(db, "2026-04-17")
+    for _ in range(2):  # initial report and frozen rerun
+        text = weekly(db, monkeypatch, "2026-04-17")
+        assert "Value $1,100" in text and " · week " not in text
+        assert "Return so far: +10.0%" in text
+    assert "week +0.0%" in weekly(db, monkeypatch, "2026-04-24")
+
+
 def test_legacy_partial_snapshot_is_never_rewritten_or_used_as_base(db, monkeypatch):
     held(db, monkeypatch)
     price(db, "X", "2026-04-24", 100)

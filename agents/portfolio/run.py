@@ -7,6 +7,7 @@ its block is shown as it is now.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from math import isclose
 
 from shared import clock
@@ -29,10 +30,14 @@ def _usable(conn, snapshot: dict) -> bool:
     return replayed.stock_value is not None and isclose(snapshot["stock_value"], replayed.stock_value, abs_tol=1e-6)
 
 
-def _prev(conn, before: str) -> dict | None:
-    row = conn.execute(f"SELECT {', '.join(SNAP)} FROM snapshots WHERE week_end < ? ORDER BY week_end DESC LIMIT 1",
-                       (before,)).fetchone()
-    # Never skip an incomplete week and label a longer interval as one week.
+def _prev(conn, before: str, *, exact_week: bool = False) -> dict | None:
+    if exact_week:
+        previous_friday = (date.fromisoformat(before) - timedelta(days=7)).isoformat()
+        row = conn.execute(f"SELECT {', '.join(SNAP)} FROM snapshots WHERE week_end=?", (previous_friday,)).fetchone()
+    else:
+        # On demand the report labels the actual date of the last snapshot.
+        row = conn.execute(f"SELECT {', '.join(SNAP)} FROM snapshots WHERE week_end < ? ORDER BY week_end DESC LIMIT 1",
+                           (before,)).fetchone()
     prev = dict(zip(SNAP, row)) if row else None
     return prev if prev and _usable(conn, prev) else None
 
@@ -65,7 +70,7 @@ def weekly(conn, today: str | None = None) -> str:
     week_end = watch.week_end_for(today or clock.today_local())
     title = f"PORTFOLIO — week ending {week_end}"
     if conn.execute("SELECT 1 FROM snapshots WHERE week_end=?", (week_end,)).fetchone():
-        return render(compute(conn, week_end), _signals(conn, week_end), title, _prev(conn, week_end), "week",
+        return render(compute(conn, week_end), _signals(conn, week_end), title, _prev(conn, week_end, exact_week=True), "week",
                       ["(This week is already recorded; snapshots are frozen.)"], compare=False)
     conn.execute("BEGIN IMMEDIATE")  # one writer: a /bought meanwhile waits, so the snapshot and the ledger agree
     try:
@@ -85,7 +90,7 @@ def weekly(conn, today: str | None = None) -> str:
         conn.rollback()
         raise
     extra = [f"Ledger: {c}" for c in changes] + skipped
-    return render(p, _signals(conn, week_end), title, _prev(conn, week_end), "week", extra, compare=False)
+    return render(p, _signals(conn, week_end), title, _prev(conn, week_end, exact_week=True), "week", extra, compare=False)
 
 
 def on_demand(conn, today: str | None = None) -> str:
