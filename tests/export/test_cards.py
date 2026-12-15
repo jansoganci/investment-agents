@@ -38,15 +38,16 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert doc["schema"] == 2 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 3 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
         {"ticker": "FCX", "company": "FCX Inc", "exchange": None, "sector": None, "status": "candidate", "grade": None,
          "lynch_type": None, "thesis_status": None, "last_entry": None, "missing": [], "analysis": None},
         {"ticker": "KO", "company": "KO Inc", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
-         "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12", "missing": [],
-         "analysis": None},
+         "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-20", "missing": [],
+         "analysis": {"grade_history": [{"date": day, "grade": None} for day in
+                       ("2026-10-01", "2026-11-12", "2026-11-20")], "price": None, "financials": None}},
     ]
 
 
@@ -188,7 +189,8 @@ def analysis_doc(db, *, publish="yes", ticker="KO", as_of="2026-10-02"):
 def test_analysis_has_only_the_dated_close_and_fundamental_entries(db, env):
     doc = analysis_doc(db)
     analysis = doc["cards"][0]["analysis"]
-    assert analysis == {"price": {"value": 1012.34, "as_of": "2026-10-02"},
+    assert analysis["financials"]["report"] == "10-K"
+    assert {k: analysis[k] for k in ("price", "grade_history")} == {"price": {"value": 1012.34, "as_of": "2026-10-02"},
                         "grade_history": [{"date": "2026-09-01", "grade": "solid"},
                                           {"date": "2026-10-05", "grade": "mid"},
                                           {"date": "2026-10-05", "grade": "mid"}]}
@@ -201,8 +203,11 @@ def test_analysis_has_only_the_dated_close_and_fundamental_entries(db, env):
 
 
 @pytest.mark.parametrize("publish,ticker", [("no", "KO"), ("", "KO"), ("yes", "OTHER")])
-def test_card_must_opt_in_and_match_the_stock(db, env, publish, ticker):
-    assert analysis_doc(db, publish=publish, ticker=ticker)["cards"][0]["analysis"] is None
+def test_company_projection_ignores_markdown_publication_but_needs_matching_file(db, env, publish, ticker):
+    a = analysis_doc(db, publish=publish, ticker=ticker)["cards"][0]["analysis"]
+    assert len(a["grade_history"]) == 3
+    assert (a["financials"] is not None) == (ticker == "KO")
+    assert (a["price"] is not None) == (ticker == "KO")
 
 
 @pytest.mark.parametrize("as_of", [None, "2026-10-06", "2026-02-30"])
@@ -225,3 +230,43 @@ def test_nested_contract_is_closed(db, env, change):
     with pytest.raises(allowlist.ExportError):
         cards.write(doc)
     assert not cards.path().exists()
+
+
+def test_private_notes_and_personal_fields_never_change_the_projection(db, env):
+    from shared import drive
+    from agents.analysis import card
+
+    doc = analysis_doc(db, publish="no")
+    path = drive.find_card("KO")
+    card.append(path, card.note_entry("2026-12-06", "My personal position 81235.37"), {"in_portfolio": "yes"})
+    db.execute("UPDATE stocks SET in_portfolio='yes', last_entry='2026-12-06'")
+    db.execute("INSERT INTO card_entries (stock_id,date,record,who,thesis_status,created_at) "
+               "SELECT id,'2026-12-06','note','user','broken','x' FROM stocks")
+    db.commit()
+    assert cards.build(db, "2026-W49", False, now=SUNDAY_NOON) == doc
+    a = doc["cards"][0]["analysis"]
+    assert a["price"] and a["financials"]["metrics"]["operating_margin"]
+    assert "81235" not in json.dumps(doc)
+
+
+def test_safe_moat_and_rejection_of_extra_fields(db, env):
+    analysis_doc(db)
+    db.execute("UPDATE card_entries SET moat_kind='scale', moat_customer='mixed', moat_status='shown' "
+               "WHERE date='2026-09-01'")
+    db.commit()
+    conn = run.connect()
+    try:
+        doc = cards.build(conn, "2026-W49", False, now=SUNDAY_NOON)
+    finally:
+        conn.close()
+    f = doc["cards"][0]["analysis"]["financials"]
+    assert f["moat"] == dict(date="2026-09-01", kind="scale", customer="mixed", status="shown")
+    for item, key in [(f, "sell"), (f["moat"], "quote"), (f["metrics"], "holdings"),
+                      (f["metrics"]["operating_margin"], "note"), (f["ratios"], "weight")]:
+        item[key] = "private"
+        with pytest.raises(allowlist.ExportError):
+            allowlist.check_cards(doc)
+        del item[key]
+    f["warnings"] = ["private"]
+    with pytest.raises(allowlist.ExportError):
+        allowlist.check_cards(doc)

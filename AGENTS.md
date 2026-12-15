@@ -88,6 +88,8 @@ If a file is needed, read it by its full path, copy only the piece that is neede
 
 ## Current status
 
+- **2026-12-15** Owner approved the schema 3 company-only export for all cards. See `docs/EXPORT_CARDS_PLAN.md`. No portfolio fields, raw prose or private notes. Existing publication headers and finalized files stay untouched.
+
 - **2026-12-15 · Company card export, schema 2.** New analyses preserve the trading date of the close. The optional
   analysis contains the dated price and ordered fundamental grades only for cards with an explicit `publish: yes`.
   Existing final files stay frozen. No migration, live card edits or production runs. See `docs/EXPORT_CARDS_PLAN.md`.

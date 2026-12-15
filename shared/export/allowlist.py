@@ -13,9 +13,10 @@ from shared.export.weeks import WEEK_RE
 READS = {
     "runs": {"job", "started_at", "ended_at", "status"},
     "counts": {"id", "run_at", "kind", "key", "label", "posts_7d", "rank", "has_card"},
-    "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status", "last_entry"},
+    "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status"},
     "tags": {"tag", "maps_to", "exchange", "status"},
-    "card_entries": {"id", "stock_id", "record", "date", "grade", "lynch_type", "thesis_status"},
+    "card_entries": {"id", "stock_id", "record", "date", "grade", "lynch_type", "thesis_status",
+                     "moat_customer", "moat_kind", "moat_status"},
     "missing_data": {"id", "stock_id", "year", "figure", "status", "created_at"},
     "financials": {"stock_id", "figure", "period_end", "source", "void"},
 }
@@ -93,10 +94,17 @@ def valid_close(value) -> bool:
     return type(value) in (int, float) and 0 < value < math.inf
 
 
-def _check_analysis(data, backfilled: bool) -> None:
+def _check_analysis(data, backfilled: bool, schema: int) -> None:
     if data is None:
         return
-    _need(not backfilled and isinstance(data, dict) and set(data) == {"price", "grade_history"}, "analysis fields")
+    keys = {"price", "grade_history"}
+    if schema == 3:
+        keys.add("financials")
+    _need(not backfilled and isinstance(data, dict) and set(data) == keys, "analysis fields")
+    if schema == 3:
+        from shared.export import company
+
+        company.validate(data["financials"], data["price"] is not None)
     history = data["grade_history"]
     _need(isinstance(history, list) and history, "fundamental history")
     for row in history:
@@ -114,16 +122,16 @@ def check_cards(doc: dict) -> None:
     from agents.analysis.ask import HELP
 
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
-    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2) and doc["sample"] is False
+    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3) and doc["sample"] is False
           and isinstance(doc["generated_at"], str), "cards schema / sample")
     _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
     _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")
     _need(isinstance(doc["cards"], list), "cards list")
-    fields = CARD_FIELDS + ("analysis",) if doc["schema"] == 2 else CARD_FIELDS
+    fields = CARD_FIELDS + ("analysis",) if doc["schema"] >= 2 else CARD_FIELDS
     for card in doc["cards"]:
         _need(isinstance(card, dict) and tuple(card) == fields, "card fields")
-        if doc["schema"] == 2:
-            _check_analysis(card["analysis"], doc["backfilled"])
+        if doc["schema"] >= 2:
+            _check_analysis(card["analysis"], doc["backfilled"], doc["schema"])
         _need(isinstance(card["ticker"], str) and card["ticker"] != "", "card ticker")
         allowed = STOCK_STATUSES if doc["backfilled"] else STOCK_STATUSES - {None}
         _need(card["status"] in allowed, f"card status {card['status']!r}")
