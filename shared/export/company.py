@@ -42,6 +42,10 @@ def project(data, moat, dated, closed):
         if item:
             metrics[key] = {"value": number(item.get("value")), "mark": choice(item.get("mark"), MARKS),
                             "decisive": item.get("decisive") == "yes"}
+    # Older cards can contain a rounded -100% or a thousandfold unit jump. Leave history untouched.
+    shares = metrics.get("share_count")
+    if shares and shares["value"] is not None and not (-.99 < shares["value"] < 99):
+        shares.update(value=None, mark=None)
     cash = obj(data.get("free_cash"))
     currency = choice(cash.get("currency"), CURRENCIES)
     price = obj(data.get("price"))

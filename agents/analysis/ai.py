@@ -427,6 +427,9 @@ def figure_items(r) -> list[dict]:
         # longer text pushed balance-sheet rows out of them
         item = {"id": fig, "claim": f"{fig} = {v.value:,.0f} ({v.tag}), period end {last} ({_period(v)}), in {r.currency}",
                 "terms": terms, "values": [] if v.form == "user" else [v.value]}
+        if fig == "shares":
+            item["claim"] = (f"Weighted average diluted shares = {v.value:,.0f} shares, "
+                             f"({v.tag}), period start {v.start or '?'}, period end {v.end} ({_period(v)})")
         if v.ttm:  # a last-4-quarters total is in no filing: its two year-to-date parts are (GE, 2026-10-06)
             item["values"] = [v.ttm["ytd"], v.ttm["ytd_previous_year"]]  # the 4-quarter total itself is printed nowhere
             item["note"] = (f"TTM = the last annual report's {v.ttm['annual']:,.0f} (in the 10-K, not in this filing) + this year to "

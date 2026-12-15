@@ -295,6 +295,15 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     if split_bad:
         flags.append({"flag": "data_check", "detail": "share-count jump not confirmed by Yahoo (possible merger)"})
 
+    if facts.share_issue:
+        N[8] = facts.share_issue
+        flags.append({"flag": "data_check", "detail": facts.share_issue})
+    if facts.share_scales:
+        corrections = ", ".join(f"{end} ×{scale}" for end, scale in facts.share_scales.items())
+        details = f"share units checked against same-period net income and diluted EPS ({corrections})"
+        N[8] = f"{N[8]}. {details}" if N.get(8) else details
+        notes.append(details)
+
     # 9 gross-profit growth
     a9, b9 = gross.get(i3), gross.get(last)
     M[9] = _cagr(a9, b9, n3)

@@ -19,8 +19,9 @@ annual only.
 from __future__ import annotations
 
 from copy import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
+from math import isfinite
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
@@ -58,6 +59,7 @@ class Value:
     filed: str = ""
     parts: dict = field(default_factory=dict)  # for sums: tag → value
     ttm: dict = field(default_factory=dict)  # for the last 4 quarters: annual, ytd, ytd_previous_year
+    start: str | None = None
 
     @property
     def tags(self) -> list[str]:
@@ -83,6 +85,8 @@ class Facts:
         latest = max(((r.get("filed", ""), r.get("accn")) for body in self.raw.values() for rows in body["units"].values()
                       for r in rows if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER), default=("", None))
         self.latest_accn = latest[1]  # the newest filing whose figures are in SEC's data
+        self.share_scales: dict[str, int] = {}
+        self.share_issue: str | None = None
         self.misses: list[dict] = []
         self._cache: dict = {}
         self.annual_ends = self._annual_ends()
@@ -175,7 +179,7 @@ class Facts:
                 best = r
         if best is None:
             return None
-        return Value(float(best["val"]), tag, best["form"], best.get("accn"), best["end"], best["filed"])
+        return Value(float(best["val"]), tag, best["form"], best.get("accn"), best["end"], best["filed"], start=best.get("start"))
 
     # --- figures ------------------------------------------------------------------------------------------------------
 
@@ -232,6 +236,44 @@ class Facts:
             q = self._best(tag, unit, end, FORMS_QUARTER, start=start_now)
         return q
 
+    def _share_scale(self, v: Value) -> int | None:
+        """Use the exact same SEC filing and duration, never TTM earnings for a quarter's average shares."""
+        if self.taxonomy != "us-gaap" or not v.accn or not v.start or v.form == "user":
+            return None
+
+        def unique(tag, unit):
+            values = {row["val"] for row in self._rows(tag, unit)
+                      if row.get("accn") == v.accn and row.get("start") == v.start and row["end"] == v.end}
+            return values.pop() if len(values) == 1 else None
+
+        eps = unique("EarningsPerShareDiluted", self._unit("eps"))
+        net = unique("NetIncomeLoss", self.currency)
+        if not eps or not net:
+            return None
+        # This checks the unit only. Keep the original reported precision, not net / rounded EPS.
+        for scale in (1, 1000, 1000000):
+            if abs(v.value * scale * eps / net - 1) < .01:
+                return scale
+        return None
+
+    def _share_series(self, series: dict[str, Value]) -> dict[str, Value]:
+        """Keep split handling separate. Never guess units from the size of a company."""
+        if any(not isfinite(v.value) or v.value <= 0 for v in series.values()):
+            self.share_issue = "invalid diluted share count"
+            return {}
+        scales = {end: self._share_scale(v) for end, v in series.items()}
+        changes = {end: k for end, k in scales.items() if k and k != 1}
+        checked = {end: replace(v, value=v.value * changes[end]) if end in changes else v
+                   for end, v in series.items()}
+        counts = [v.value for v in checked.values()]
+        # Beyond ordinary splits, quarantine both directions of an unexplained unit discontinuity.
+        if (any(max(a, b) >= 100 * min(a, b) for a, b in zip(counts, counts[1:]))
+                or (changes and sum(k is not None for k in scales.values()) < 2)):
+            self.share_issue = "inconsistent diluted share units, check the original statements"
+            return {}
+        self.share_scales = changes
+        return checked
+
     def _lookup(self, figure: str, end: str) -> Value | None:
         unit = self._unit(figure)
         forms = FORMS_QUARTER if end == self.ttm_end else FORMS_ANNUAL
@@ -263,6 +305,8 @@ class Facts:
                 self._miss(figure, end, self.syn[figure])
             else:
                 out[end] = v
+        if figure == "shares":
+            out = self._share_series(out)
         self._cache[figure] = out
         return out
 

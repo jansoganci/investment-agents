@@ -87,6 +87,8 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-15** Check diluted share units using the same filing and duration. Quarantine unresolved scale jumps. Old entries remain unchanged. Reanalyse affected companies before publishing refreshed cards.
+
 - **2026-12-15** Live exports use card schema 4. Upgrade the database to 17 before exporting. Only fixed company review categories and matching period dates may leave the machine. Earlier final files remain unchanged.
 
 - **2026-12-15** Capital intensity compares matching fiscal periods. Missing prior TTM components suppress only the direction and its warning. New cards record both dates.
