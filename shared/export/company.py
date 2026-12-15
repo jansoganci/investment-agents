@@ -1,0 +1,89 @@
+"""Project a fundamental record into closed, company-only data. No Markdown, AI prose or user fields."""
+from __future__ import annotations
+
+import math
+
+from shared.export import allowlist
+
+MEASURES = ("revenue_growth_3y", "margin_stability", "operating_margin", "capital_return", "cash_conversion",
+            "interest_cover", "debt_years", "share_count", "gross_profit_growth", "cash_runway",
+            "debt", "dividend_cover", "capital_intensity", "capital_return_tangible")
+RATIOS = ("pe", "peg", "lynch_dividend_ratio", "fcf_yield", "fcf_yield_latest")
+AMOUNTS = ("value", "average_3y", "stock_comp")
+FORMS = ("10-K", "10-Q", "20-F", "40-F", "6-K", "10-K/A", "10-Q/A", "20-F/A")
+CURRENCIES = ("USD", "EUR", "GBP", "CAD", "JPY", "CNY", "HKD", "KRW", "TWD", "BRL", "AUD", "CHF", "INR", "SEK", "NOK", "DKK")
+MOATS = ("brand", "switching_cost", "network", "cost_advantage", "scale", "licence", "technology", "none")
+EVIDENCE = ("shown", "claimed", "none")
+CUSTOMERS = ("consumers", "businesses", "governments", "mixed")
+MARKS = ("good", "mid", "weak")
+FLAGS = ("borderline", "capex_rising", "data_check", "fcf_falling", "finance_arm", "one_off", "stale_data")
+
+
+def number(v):
+    return v if type(v) in (float, int) and abs(v) < 1e100 and math.isfinite(v) else None
+
+
+def obj(v):
+    return v if isinstance(v, dict) else {}
+
+
+def choice(v, allowed):
+    return v if v in allowed else None
+
+
+def project(data, moat, dated, closed):
+    source = obj(data.get("source"))
+    end = source.get("period_end")
+    measures = obj(data.get("measures"))
+    metrics = {}
+    for key in MEASURES:
+        item = obj(measures.get(key))
+        if item:
+            metrics[key] = {"value": number(item.get("value")), "mark": choice(item.get("mark"), MARKS),
+                            "decisive": item.get("decisive") == "yes"}
+    cash = obj(data.get("free_cash"))
+    currency = choice(cash.get("currency"), CURRENCIES)
+    price = obj(data.get("price"))
+    warnings = data.get("warnings")
+    flags = [key for key in FLAGS if any(isinstance(w, dict) and w.get("name") == key and
+             w.get("flag_status") != "closed" and str(w.get("code")) not in closed for w in warnings)] if isinstance(warnings, list) else None
+    return {
+        "report": choice(source.get("report"), FORMS),
+        "period_end": end if allowlist.iso_day(end) else None,
+        "moat": dict(zip(("date", "customer", "kind", "status"), moat)) if moat else None,
+        "metrics": metrics,
+        "capex_change_3y_points": number(obj(measures.get("capital_intensity")).get("change_3y_points")),
+        "cash": {"currency": currency, **{k: number(cash.get(k)) for k in AMOUNTS}} if currency else None,
+        "ratios": {k: number(price.get(k)) for k in RATIOS} if dated else None,
+        "warnings": flags,
+    }
+
+
+def validate(d, dated):
+    if d is None:
+        return
+    check = allowlist._need
+    def fields(o, names):
+        check(isinstance(o, dict) and set(o) == set(names), "company fields")
+    def numeric(v):
+        return v is None or number(v) is not None
+    fields(d, ("report", "period_end", "moat", "metrics", "capex_change_3y_points", "cash", "ratios", "warnings"))
+    check(d["report"] in (None, *FORMS) and (d["period_end"] is None or allowlist.iso_day(d["period_end"])), "filing")
+    m = d["moat"]
+    if m is not None:
+        fields(m, ("date", "customer", "kind", "status"))
+        check(allowlist.iso_day(m["date"]) and m["kind"] in MOATS and m["customer"] in CUSTOMERS and m["status"] in EVIDENCE, "moat")
+    check(isinstance(d["metrics"], dict) and set(d["metrics"]).issubset(MEASURES), "metrics")
+    for item in d["metrics"].values():
+        fields(item, ("value", "mark", "decisive"))
+        check(numeric(item["value"]) and item["mark"] in (None, *MARKS) and type(item["decisive"]) is bool, "metric")
+    check(numeric(d["capex_change_3y_points"]), "capex")
+    cash = d["cash"]
+    if cash is not None:
+        fields(cash, ("currency", *AMOUNTS))
+        check(cash["currency"] in CURRENCIES and all(numeric(cash[k]) for k in AMOUNTS), "cash flow")
+    if d["ratios"] is not None:
+        fields(d["ratios"], RATIOS)
+        check(dated and all(numeric(v) for v in d["ratios"].values()), "valuation ratios")
+    flags = d["warnings"]
+    check(flags is None or (isinstance(flags, list) and all(x in FLAGS for x in flags) and len(set(flags)) == len(flags)), "warnings")

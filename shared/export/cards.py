@@ -12,13 +12,13 @@ from pathlib import Path
 
 from agents.analysis import card as analysis_card
 from shared import clock, drive
-from shared.export import allowlist, weeks
+from shared.export import allowlist, company, weeks
 
 DROP_AFTER_DAYS = 28        # a question about a candidate the owner does not watch (shared/open_items.py)
 
 LATEST_THESIS = """
 SELECT thesis_status FROM card_entries
-WHERE stock_id = ? AND thesis_status IS NOT NULL
+WHERE stock_id = ? AND record='fundamental' AND thesis_status IS NOT NULL
 ORDER BY date DESC, id DESC LIMIT 1
 """
 
@@ -33,7 +33,7 @@ ORDER BY m.year, m.figure, m.id
 """
 
 # Backfill: each column on its own, its last non-null value on or before the week's Sunday.
-LAST_VALUE = "SELECT {col} FROM card_entries WHERE stock_id = ? AND date <= ? AND {col} IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1"
+LAST_VALUE = "SELECT {col} FROM card_entries WHERE stock_id = ? AND record IN ('research','fundamental') AND date <= ? AND {col} IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1"
 
 
 def folder() -> Path:
@@ -69,33 +69,37 @@ def _missing(conn, sid: int, status: str, day: str) -> list[dict]:
 
 
 def _analysis(conn, sid: int, ticker: str) -> dict | None:
-    """Only the company fields explicitly enabled on this card may leave the machine."""
+    """Only the fixed company projection is shared, independently of the Markdown publication flag."""
+    rows = conn.execute(
+        "SELECT date, grade FROM card_entries WHERE stock_id=? AND record='fundamental' ORDER BY id", (sid,)).fetchall()
+    if not rows:
+        return None
+    history = [{"date": day, "grade": grade} for day, grade in rows]
+    result = {"grade_history": history, "price": None, "financials": None}
     path = drive.find_card(ticker)
     if not path or path.is_symlink() or path.parent.is_symlink():
-        return None
+        return result
     try:
-        text = path.read_text(encoding="utf-8")
-        header, body = analysis_card.split(text)
+        header, body = analysis_card.split(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    if header.get("ticker") != ticker or header.get("publish") != "yes":
-        return None
-    # Match Agent 3: one row per analysis in insertion order. Two entries can share a day and a grade.
-    history = [{"date": day, "grade": grade} for day, grade in conn.execute(
-        "SELECT date, grade FROM card_entries WHERE stock_id=? AND record='fundamental' ORDER BY id", (sid,))]
-    if not history:
-        return None
-    result = {"grade_history": history, "price": None}
+        return result
+    if header.get("ticker") != ticker:
+        return result
     last = analysis_card.last_fundamental(body)
     if not last or not isinstance(last[1], dict):
         return result
     day, data = last
-    price = data.get("price")
-    if (history[-1] != {"date": day, "grade": data.get("grade")} or not isinstance(price, dict)
-            or not allowlist.valid_close(price.get("price")) or not allowlist.iso_day(price.get("as_of"))
-            or price["as_of"] > day):
+    if history[-1] != {"date": day, "grade": data.get("grade")}:
         return result
-    result["price"] = {"value": price["price"], "as_of": price["as_of"]}
+    price = company.obj(data.get("price"))
+    if (allowlist.valid_close(price.get("price")) and allowlist.iso_day(price.get("as_of"))
+            and price["as_of"] <= day):
+        result["price"] = {"value": price["price"], "as_of": price["as_of"]}
+    moat = conn.execute(
+        "SELECT date, moat_customer, moat_kind, moat_status FROM card_entries "
+        "WHERE stock_id=? AND record='fundamental' AND moat_status IS NOT NULL "
+        "AND moat_customer IS NOT NULL AND moat_kind IS NOT NULL ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
+    result["financials"] = company.project(data, moat, result["price"] is not None, analysis_card.closed_warnings(body))
     return result
 
 
@@ -103,7 +107,9 @@ def _live(conn, now: datetime) -> list[dict]:
     day = clock.today_local(now)
     cards = []
     for sid, ticker, company, exchange, sector, status, grade, lynch, last in conn.execute(
-            "SELECT id, ticker, company, exchange, sector, status, grade, lynch_type, last_entry FROM stocks ORDER BY ticker, id"):
+            "SELECT id, ticker, company, exchange, sector, status, grade, lynch_type, "
+            "(SELECT date FROM card_entries WHERE stock_id=stocks.id AND record IN ('fundamental','research') "
+            "ORDER BY id DESC LIMIT 1) FROM stocks ORDER BY ticker, id"):
         thesis = conn.execute(LATEST_THESIS, (sid,)).fetchone()
         cards.append({"ticker": ticker, "company": company, "exchange": exchange, "sector": sector, "status": status,
                       "grade": grade, "lynch_type": lynch, "thesis_status": thesis[0] if thesis else None, "last_entry": last,
@@ -116,7 +122,7 @@ def _backfill(conn, week: str) -> list[dict]:
     cards = []
     for sid, ticker, company, exchange, sector in conn.execute(
             "SELECT id, ticker, company, exchange, sector FROM stocks ORDER BY ticker, id"):
-        last = conn.execute("SELECT max(date) FROM card_entries WHERE stock_id = ? AND date <= ?", (sid, sunday)).fetchone()[0]
+        last = conn.execute("SELECT max(date) FROM card_entries WHERE stock_id = ? AND record IN ('research','fundamental') AND date <= ?", (sid, sunday)).fetchone()[0]
         if last is None:
             continue
         value = {}
@@ -132,7 +138,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1 if backfilled else 2, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 3, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc

@@ -1,21 +1,13 @@
 # EXPORT_CARDS_PLAN — weekly card files and missing figures for Decision Desk
 
-## Current contract · 2026-12-15
+## Current contract · 2026-12-15 · schema 3
 
-The reader must support both schemas before enabling this writer. New live card files use schema 2.
-Schema 1 remains valid for old and backfilled weeks. Neither the weekly counter nor the database changes.
-This section supersedes the original schema 1 plan below.
+The owner enabled structured company analysis for all existing and future companies. Deploy the schema 3 reader before the writer. Keep schemas 1 and 2 readable. Finalized files stay unchanged. The Markdown header `publish` is untouched and no longer gates this company-only projection. It never authorizes raw cards.
 
-- Each schema 2 card adds `analysis`. It is null by default. Only a matching card with an explicit
-  `publish: yes` header and fundamental records is eligible. No export sets this permission.
-- `analysis.grade_history` is the complete ordered list of fundamental entries for that stock, each containing
-  only `date` and `grade`. The insertion order matches Agent 3. Separate entries on the same day are retained.
-  Each file is self-contained. Never concatenate weeks or infer a new analysis from a repeated weekly grade.
-- `analysis.price` is either null or the raw close `value` and its trading day `as_of` from the latest matching
-  fundamental block. The analysis day, filing date and the date of the Treasury yield are not fallback quote dates.
-  Legacy cards without a dated quote keep a null price until a new analysis supplies it.
-- The exporter never sends the full Markdown, the portfolio, valuations or sell questions. Disabling publication
-  affects future exports only. Existing finalized files and their history are preserved.
+- History comes only from fundamental entries in insertion order. Without one, analysis is null. Without a matching card, only the database grade history is available. Only dated raw closes support valuation ratios.
+- The latest matching financial block supplies period, measures, free cash flow and warnings. Moat categories retain the date of the last assessment. A missing value stays null.
+- Company fields use a closed list of keys, numbers, dates, booleans and fixed categories. Never send user notes, thesis prose, quotes, sell information, portfolio state, cost, size, trades, valuations from the weekly tracking table or full Markdown. Last entry means the last research or fundamental record.
+- A direct schema 3 export requires no new analysis or historical rewrite. A legacy undated quote stays empty until a new analysis supplies the date.
 
 ## Original plan
 
