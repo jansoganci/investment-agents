@@ -23,7 +23,7 @@ def _exchanges(conn) -> tuple[dict, dict]:
 
 def _stock(conn, ticker: str):
     """(id, grade, status) of the stock row for a ticker; None when there is none or the ticker is not unique."""
-    found = conn.execute("SELECT id, grade, status FROM stocks WHERE upper(ticker) = ?", (ticker.upper(),)).fetchall()
+    found = conn.execute("SELECT id, grade, desk_status FROM stocks WHERE upper(ticker) = ?", (ticker.upper(),)).fetchall()
     if len(found) > 1:
         found = [r for r in found if r[2] != "archived"]
     return found[0] if len(found) == 1 else None

@@ -579,6 +579,13 @@ CREATE TRIGGER sell_questions_no_delete BEFORE DELETE ON sell_questions
 BEGIN SELECT RAISE(ABORT, 'sell_questions keeps every row: rows are never deleted'); END;
 """
 
+# An automatic watch is local. Only the derived research status is readable by the exporter.
+STEP_16 = """
+ALTER TABLE stocks ADD COLUMN manual_status TEXT CHECK (manual_status IN ('candidate','archived'));
+ALTER TABLE stocks ADD COLUMN auto_watch_from INTEGER REFERENCES command_log(id);
+ALTER TABLE stocks ADD COLUMN desk_status TEXT GENERATED ALWAYS AS (coalesce(manual_status, status)) VIRTUAL;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -596,6 +603,7 @@ STEPS: list[tuple[int, str]] = [
     (13, STEP_13),
     (14, STEP_14),
     (15, STEP_15),
+    (16, STEP_16),
 ]
 
 

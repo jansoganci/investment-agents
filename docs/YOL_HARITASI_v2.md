@@ -92,6 +92,11 @@ Each stock is one row in the `stocks` table:
 | `exchange` | where the stock trades: NYSE, NASDAQ (later HKEX, SSE, SZSE) | mapping (agent 1) |
 | `country` | where the company is based (e.g. Alibaba: exchange NYSE, country China → ADR) | mapping (agent 1) |
 
+- **2026-12-15 · Local tracking on purchase.** A confirmed `/bought` on a known ticker also sets its local status to
+  `watching` (including a previously archived ticker). No immediate AI job. The usual filing checks apply. A sale does
+  not turn tracking off. Explicit archive and unarchive commands still work. Undoing all buys in an automatic watch
+  period restores the earlier status unless a later manual choice supersedes it. Older holdings are not replayed.
+  Only `desk_status`, the manual research state, is available to the export. The private transition stays on the machine.
 - The **green list** is not a separate status: stocks with `status = watching` and `grade = solid`. A stock that comes out solid **enters automatically**, and Telegram sends a message.
 - `status` and `in_portfolio` live in the database; code updates the card header at the same time and appends a dated note (e.g. `2026-10-10 · Added to portfolio`).
 - A stock that I analyse by hand and that is not in the system yet is added as `candidate` (a status changes only through my
@@ -1464,7 +1469,7 @@ Beyond these commands I can ask Hermes anything; it answers from the database an
 | Stock state | `/watch` | `/watch KO` | `candidate` → `watching`; agent 3 starts the card; a note on the card. A stock with **no card**: agent 2 opens the card first ("added by me"), then agent 3 — the confirmation shows the estimated cost (section 3, agent 2 rule 7) |
 | | `/archive` | `/archive KO` | `watching` → `archived`; no new analysis or spend; a note on the card |
 | | `/unarchive` | `/unarchive KO` | `archived` → `watching` |
-| Portfolio | `/bought` | `/bought 10 KO 85.65` (date and fee optional) | a `buy` row in `holdings`; on the first buy `in_portfolio = yes` and a card note |
+| Portfolio | `/bought` | `/bought 10 KO 85.65` (date and fee optional) | a `buy` row in `holdings`, local `watching`, a portfolio flag from the ledger and a dated card note |
 | | `/sold` | `/sold 5 KO 92.10` | a `sell` row; when the position reaches 0, `in_portfolio = no` (and an open sell question closes) |
 | | `/keep` | `/keep NEM 6 gold is a cycle, the thesis stands` | answers an open sell question with "not selling, because …": a dated card note; the question comes back in 6 months (1 to 24; rule 57) |
 | | `/gold` | `/gold 1 4689` | a gold purchase: grams and the TL price per gram (a sale: minus grams) → a new dated row in `other_assets` (total wealth); a price more than 20% from that day's gram price → "are you sure?" |

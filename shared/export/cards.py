@@ -107,7 +107,7 @@ def _live(conn, now: datetime) -> list[dict]:
     day = clock.today_local(now)
     cards = []
     for sid, ticker, company, exchange, sector, status, grade, lynch, last in conn.execute(
-            "SELECT id, ticker, company, exchange, sector, status, grade, lynch_type, "
+            "SELECT id, ticker, company, exchange, sector, desk_status, grade, lynch_type, "
             "(SELECT date FROM card_entries WHERE stock_id=stocks.id AND record IN ('fundamental','research') "
             "ORDER BY id DESC LIMIT 1) FROM stocks ORDER BY ticker, id"):
         thesis = conn.execute(LATEST_THESIS, (sid,)).fetchone()

@@ -13,7 +13,7 @@ from shared.export.weeks import WEEK_RE
 READS = {
     "runs": {"job", "started_at", "ended_at", "status"},
     "counts": {"id", "run_at", "kind", "key", "label", "posts_7d", "rank", "has_card"},
-    "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status"},
+    "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "desk_status"},
     "tags": {"tag", "maps_to", "exchange", "status"},
     "card_entries": {"id", "stock_id", "record", "date", "grade", "lynch_type", "thesis_status",
                      "moat_customer", "moat_kind", "moat_status"},
