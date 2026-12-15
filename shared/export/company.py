@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 
 from shared.export import allowlist
 
@@ -87,3 +88,27 @@ def validate(d, dated):
         check(dated and all(numeric(v) for v in d["ratios"].values()), "valuation ratios")
     flags = d["warnings"]
     check(flags is None or (isinstance(flags, list) and all(x in FLAGS for x in flags) and len(set(flags)) == len(flags)), "warnings")
+
+
+def matched_period(start, end, basis):
+    if basis not in ("ttm", "annual") or not allowlist.iso_day(start) or not allowlist.iso_day(end):
+        return False
+    return 1086 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 1105
+
+
+def check_review(review, financials):
+    check = allowlist._need
+    fields = {"stage", "audit", "moat_evidence", "comparison_start", "comparison_basis"}
+    check(isinstance(review, dict) and set(review) == fields, "review fields")
+    check(review["stage"] in (None, "new", "review"), "thesis stage")
+    check(review["audit"] in (None, "skipped", "pass", "partial", "fail", "error"), "company audit")
+    f = financials or {}
+    evidence = review["moat_evidence"]
+    check(evidence is None or (f.get("moat") is not None and evidence in (
+        "no_claim", "no_quote", "quote_mismatch", "rejected", "audit_error", "unconfirmed",
+        "supported", "figures_missing_support")), "moat evidence")
+    start, basis = review["comparison_start"], review["comparison_basis"]
+    if f.get("capex_change_3y_points") is None:
+        check(start is None and basis is None, "unexpected comparison period")
+    else:
+        check(matched_period(start, f["period_end"], basis), "comparison period")
