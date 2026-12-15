@@ -108,6 +108,34 @@ def test_unavailable_annual_report_limits_review(db, monkeypatch):
     assert db.execute("SELECT company_audit FROM card_entries ORDER BY id DESC LIMIT 1").fetchone()[0] == "partial"
 
 
+@pytest.mark.parametrize("review,annual_text,verdict,expected", [
+    (True, "", "pass", "partial"),
+    (True, " \n\t ", "pass", "partial"),
+    (False, "", "pass", "partial"),
+    (True, "", "fail", "fail"),
+])
+def test_empty_annual_report_limits_coverage_without_masking_failures(
+        db, monkeypatch, review, annual_text, verdict, expected):
+    class EmptyAnnual(AnnualSources):
+        def filing_text(self, cik, accession, document):
+            if accession == ANNUAL["filing"]:
+                return annual_text
+            return super().filing_text(cik, accession, document)
+
+    if review:
+        FakeAI(handler()).install(monkeypatch)
+        run.analyze(db, "NVDA", AnnualSources(), use_ai=True)
+        path = drive.find_card("NVDA")
+        original = card.last_thesis(path.read_text())
+        assert original
+    FakeAI(handler(verdict=verdict)).install(monkeypatch)
+    out = run.analyze(db, "NVDA", EmptyAnnual(), use_ai=True, full_audit=review)
+    assert db.execute("SELECT company_audit FROM card_entries ORDER BY id DESC LIMIT 1").fetchone()[0] == expected
+    assert "Annual report has no readable text" in out.text
+    if review:
+        assert card.last_thesis(path.read_text()) == original
+
+
 def test_an_unrelated_annual_report_cannot_yield_full_coverage(monkeypatch):
     from tests.analysis.test_ai_parts import R, TEXT, ctx
     FakeAI(handler()).install(monkeypatch)

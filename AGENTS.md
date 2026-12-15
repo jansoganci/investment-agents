@@ -87,6 +87,8 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-15** An empty or whitespace-only annual filing triggers a quarterly-only warning. A passing audit becomes partial, and failures stay visible.
+
 - **2026-12-15** First thesis evidence checks can use a separate annual source alongside the quarter. Use `/analyze TICKER --audit` for an explicit, billable review of existing reasons and breaks. The thesis and prior moat history are preserved. Normal review sampling is unchanged.
 
 - **2026-12-15** Check diluted share units using the same filing and duration. Quarantine unresolved scale jumps. Old entries remain unchanged. Reanalyse affected companies before publishing refreshed cards.

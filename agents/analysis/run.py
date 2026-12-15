@@ -261,6 +261,8 @@ def _annual_for_evidence(cik, subs, accn, src, ctx) -> tuple[dict | None, str | 
         if ctx.previous_thesis:
             return None, f"Thesis review: annual report unavailable ({exc}). Used the quarterly filing only."
         return None, f"Moat: the annual report could not be fetched ({exc}); the moat is read from the quarterly report."
+    if not text or not text.strip():
+        return None, "Annual report has no readable text. Used the quarterly filing only."
     return {"text": text, "label": f"{found['form']} {found['report_date']}".strip(), "filing": found["accession"]}, None
 
 
