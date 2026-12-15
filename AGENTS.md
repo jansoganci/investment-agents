@@ -88,6 +88,8 @@ If a file is needed, read it by its full path, copy only the piece that is neede
 
 ## Current status
 
+- **2026-12-15** Database 17 links new command runs, fundamental entries and audit rows. Scheduled work needs no command. Historical links stay empty.
+
 - **2026-12-15** Confirmed buys start local monitoring. Sales keep it active. Upgrade to database 16 before exporting.
   Export only the manual research status on both feeds. No retroactive changes to holdings or cards.
 

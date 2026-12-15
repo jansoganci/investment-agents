@@ -157,3 +157,23 @@ def test_analyze_takes_a_one_off_model_and_refuses_an_unknown_one(db):
     assert code == 1 and "unknown model" in text
     code, text = commands.run(["analyze", "KO", "opus-5.5", "extra"])
     assert code == 1 and "usage" in text
+
+
+def test_same_day_analyses_link_to_their_own_command_run_and_audits(db, monkeypatch):
+    from shared.ai.fake import FakeAI
+    from tests.analysis.test_ai_parts import handler
+
+    FakeAI(handler()).install(monkeypatch)
+    for _ in range(2):
+        code, text = do("analyze", "NVDA")
+        assert code == 0 and "ANALYSIS" in text
+    rows = db.execute("""
+        SELECT c.id, e.command_id, e.id, r.id FROM command_log c
+        JOIN runs r ON r.command_id=c.id JOIN card_entries e ON e.run_id=r.id
+        WHERE e.record='fundamental' ORDER BY c.id""").fetchall()
+    assert len(rows) == 2 and rows[0][0] != rows[1][0]
+    for command, entry_command, entry, run_id in rows:
+        assert command == entry_command
+        assert db.execute("SELECT COUNT(*) FROM ai_calls WHERE run_id=?", (run_id,)).fetchone()[0]
+    assert db.execute("SELECT COUNT(*) FROM audits WHERE card_entry_id=?", (rows[0][2],)).fetchone()[0] >= 2
+    assert not db.execute("SELECT id FROM audits WHERE card_entry_id IS NULL").fetchall()

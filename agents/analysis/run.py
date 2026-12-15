@@ -329,16 +329,17 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
                       (subs.get("exchanges") or [None])[0], sid))
         moat = (part.thesis or {}).get("moat") if part else None  # roadmap 10.6, B1: only on an entry with a new thesis
         cur = conn.execute("INSERT INTO card_entries (stock_id, date, record, who, source, grade, lynch_type, thesis_status, "
-                     "unverified, filing, moat_customer, moat_kind, moat_status, created_at) "
-                     "VALUES (?, ?, 'fundamental', 'agent_3', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     "unverified, filing, moat_customer, moat_kind, moat_status, created_at, command_id, run_id) "
+                     "VALUES (?, ?, 'fundamental', 'agent_3', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      (sid, day, source["label"], r.grade, r.lynch_type, part.thesis_status if part else None,
                       1 if part and part.unverified else 0, facts.latest_accn,
-                      moat["customer"] if moat else None, moat["kind"] if moat else None, moat["status"] if moat else None, now))
+                      moat["customer"] if moat else None, moat["kind"] if moat else None, moat["status"] if moat else None, now,
+                      getattr(run, "command_id", None), getattr(run, "id", None)))
         # roadmap 10.6, D3: a sent sell suggestion on a stock I hold is asked every Wednesday until I answer
         sell_note = sell_questions.after_analysis(conn, sid, day, cur.lastrowid, stock["in_portfolio"] == "yes", r.grade,
                                                   part.thesis_status if part else None, part.sell if part else None)
         for a in (part.audits if part else []):
-            auditor.save(conn, sid, a, facts.latest_accn)
+            auditor.save(conn, sid, a, facts.latest_accn, card_entry_id=cur.lastrowid)
         _save_financials(conn, sid, facts, r, now)
         n_missing = _save_missing(conn, sid, r.missing, now, {facts.year_label(e) for e in facts.ends})
         # the card last: if anything above fails, the card is not touched

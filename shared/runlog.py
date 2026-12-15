@@ -22,8 +22,9 @@ ABANDONED_AFTER = timedelta(hours=3)   # longer than any job (the Hermes script 
 
 
 class Run:
-    def __init__(self, run_id: int):
+    def __init__(self, run_id: int, command_id: int | None = None):
         self.id = run_id
+        self.command_id = command_id
         self.cost_usd = 0.0
 
     def add_cost(self, usd: float) -> None:
@@ -31,7 +32,7 @@ class Run:
 
 
 @contextmanager
-def run(job: str):
+def run(job: str, *, command_id: int | None = None):
     conn = dbmod.connect()
     try:
         # a process that died (killed, power cut) never closed its row; it would warn in `/status` for ever (audit 2026-10-14, #17)
@@ -39,10 +40,11 @@ def run(job: str):
                      "WHERE job=? AND status='running' AND started_at < ?",
                      (clock.utc_iso(), job, clock.utc_iso(clock.now_utc() - ABANDONED_AFTER)))
         cur = conn.execute(
-            "INSERT INTO runs (job, started_at, status) VALUES (?, ?, 'running')", (job, clock.utc_iso())
+            "INSERT INTO runs (job, started_at, status, command_id) VALUES (?, ?, 'running', ?)",
+            (job, clock.utc_iso(), command_id)
         )
         conn.commit()
-        r = Run(cur.lastrowid)
+        r = Run(cur.lastrowid, command_id)
         try:
             yield r
         except BaseException as exc:

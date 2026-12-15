@@ -586,6 +586,20 @@ ALTER TABLE stocks ADD COLUMN auto_watch_from INTEGER REFERENCES command_log(id)
 ALTER TABLE stocks ADD COLUMN desk_status TEXT GENERATED ALWAYS AS (coalesce(manual_status, status)) VIRTUAL;
 """
 
+# Nullable links preserve legacy entries without assigning them to guessed runs.
+STEP_17 = """
+ALTER TABLE runs ADD COLUMN command_id INTEGER REFERENCES command_log(id);
+ALTER TABLE card_entries ADD COLUMN run_id INTEGER REFERENCES runs(id);
+ALTER TABLE audits ADD COLUMN card_entry_id INTEGER REFERENCES card_entries(id);
+CREATE INDEX audits_by_entry ON audits(card_entry_id);
+CREATE INDEX entries_by_run ON card_entries(run_id);
+ALTER TABLE card_entries ADD COLUMN thesis_stage TEXT CHECK (thesis_stage IN ('new','review'));
+ALTER TABLE card_entries ADD COLUMN audit_reason TEXT;
+ALTER TABLE card_entries ADD COLUMN company_audit TEXT
+    CHECK (company_audit IN ('pass','partial','fail','error','skipped'));
+ALTER TABLE card_entries ADD COLUMN moat_reason TEXT;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -604,6 +618,7 @@ STEPS: list[tuple[int, str]] = [
     (14, STEP_14),
     (15, STEP_15),
     (16, STEP_16),
+    (17, STEP_17),
 ]
 
 
