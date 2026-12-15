@@ -90,7 +90,9 @@ def test_capital_intensity_has_no_mark_on_the_card():
     entry = card.fundamental_entry(ko(), SOURCE, "2026-10-05", previous=None)
     data = yaml.safe_load(entry.split("```yaml\n", 1)[1].split("\n```", 1)[0])
     ci = data["measures"]["capital_intensity"]
-    assert 0.04 < ci["value"] < 0.05 and ci["change_3y_points"] == 1.0 and "÷ revenue" in ci["note"]
+    assert 0.04 < ci["value"] < 0.05 and ci["change_3y_points"] == round(ko().measures["capital_intensity"]["change_3y"], 2) and "÷ revenue" in ci["note"]
+    assert ci["comparison_start"] == "2022-12-31" and ci["comparison_end"] == "2025-12-31"
+    assert ci["comparison_basis"] == "annual"
     assert "mark" not in ci and "decisive" not in ci
 
 

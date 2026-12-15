@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from shared import config, sectors
-from shared.sec.facts import Facts
+from shared.sec.facts import Facts, matched_year
 
 NAMES = {1: "revenue_growth_3y", 2: "margin_stability", 3: "operating_margin", 4: "capital_return",
          5: "cash_conversion", 6: "interest_cover", 7: "debt_years", 8: "share_count", 9: "gross_profit_growth",
@@ -426,7 +426,8 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     for k in list(range(1, 11)) + ["B", "T"]:
         r.measures[NAMES[k]] = {"value": M.get(k), "mark": R[k], "decisive": k in dec, "unit": UNITS.get(k),
                                 "xbrl": X.get(k), "note": N.get(k) or SPECIAL_TEXT.get(special.get(k))}
-    r.measures["capital_intensity"] = capital_intensity(Y, rev, capex, op_cash, r.figures["capex"])
+    r.measures["capital_intensity"] = capital_intensity(
+        Y, rev, capex, op_cash, r.figures["capex"], ttm=bool(facts.ttm_end), prior_ttm=facts.prior_ttm_intensity())
     for fig in ("goodwill", "intangibles", "intangibles_indefinite", "intangibles_finite"):
         r.figures[fig] = get(fig)
     r.measures["capital_return_tangible"] = tangible_return(
@@ -569,7 +570,7 @@ def tangible_return(Y, op, pretax, tax, assets, cur_liab, liquid, goodwill, inta
     return out
 
 
-def capital_intensity(Y, rev, capex, op_cash, capex_series) -> dict:
+def capital_intensity(Y, rev, capex, op_cash, capex_series, *, ttm=False, prior_ttm=None) -> dict:
     """A4 (roadmap 10.6, rule 56): capital spending ÷ revenue in the latest year and its change in points against 3 years earlier;
     capital spending ÷ operating cash goes in the note. Information only: no mark, never decisive, never in the grade. Sectors differ
     too much for one threshold (a utility near 30% is normal, software near 3%); only a rise of `CAPEX_RISE_POINTS` raises a flag."""
@@ -590,17 +591,18 @@ def capital_intensity(Y, rev, capex, op_cash, capex_series) -> dict:
     if last in capex_series:
         out["xbrl"] = capex_series[last].tag
     note = f"capital spending {capex[last]/1e9:.2f} ÷ revenue {rev[last]/1e9:.2f} bn"
-    if len(Y) >= 4:  # 3 years back, the same year revenue growth starts from
-        i3 = Y[-4]
-        old = ratio(i3)
-        if old is not None:
-            out["value_3y_ago"], out["since"] = old, i3[:4]
-            out["change_3y"] = (out["value"] - old) * 100
-            note += f"; {i3[:4]} {old*100:.1f}% ({out['change_3y']:+.1f} points)"
-        else:
-            note += f"; {i3[:4]} not computed"
+    if ttm:
+        start, old = prior_ttm or (None, None)
     else:
-        note += "; fewer than 4 years, no 3-year direction"
+        start = matched_year(last, 3, Y)
+        old = ratio(start) if start else None
+    if old is not None:
+        out.update(value_3y_ago=old, since=start if ttm else start[:4],
+                   comparison_start=start, comparison_end=last, comparison_basis="ttm" if ttm else "annual")
+        out["change_3y"] = round((out["value"] - old) * 100, 10)
+        note += f"; {start} to {last}, from {old*100:.1f}% ({out['change_3y']:+.1f} points)"
+    else:
+        note += "; comparable period unavailable, no 3-year direction"
     if op_cash.get(last) is not None and op_cash[last] > 0:
         note += f"; capital spending ÷ operating cash {capex[last]/op_cash[last]*100:.0f}%"
     elif last in op_cash:
