@@ -10,6 +10,7 @@ import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from agents.analysis import card as analysis_card
 from shared import clock, drive
 from shared.export import allowlist, weeks
 
@@ -67,6 +68,37 @@ def _missing(conn, sid: int, status: str, day: str) -> list[dict]:
     return out
 
 
+def _analysis(conn, sid: int, ticker: str) -> dict | None:
+    """Only the company fields explicitly enabled on this card may leave the machine."""
+    path = drive.find_card(ticker)
+    if not path or path.is_symlink() or path.parent.is_symlink():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+        header, body = analysis_card.split(text)
+    except (OSError, ValueError):
+        return None
+    if header.get("ticker") != ticker or header.get("publish") != "yes":
+        return None
+    # Match Agent 3: one row per analysis in insertion order. Two entries can share a day and a grade.
+    history = [{"date": day, "grade": grade} for day, grade in conn.execute(
+        "SELECT date, grade FROM card_entries WHERE stock_id=? AND record='fundamental' ORDER BY id", (sid,))]
+    if not history:
+        return None
+    result = {"grade_history": history, "price": None}
+    last = analysis_card.last_fundamental(body)
+    if not last or not isinstance(last[1], dict):
+        return result
+    day, data = last
+    price = data.get("price")
+    if (history[-1] != {"date": day, "grade": data.get("grade")} or not isinstance(price, dict)
+            or not allowlist.valid_close(price.get("price")) or not allowlist.iso_day(price.get("as_of"))
+            or price["as_of"] > day):
+        return result
+    result["price"] = {"value": price["price"], "as_of": price["as_of"]}
+    return result
+
+
 def _live(conn, now: datetime) -> list[dict]:
     day = clock.today_local(now)
     cards = []
@@ -75,7 +107,7 @@ def _live(conn, now: datetime) -> list[dict]:
         thesis = conn.execute(LATEST_THESIS, (sid,)).fetchone()
         cards.append({"ticker": ticker, "company": company, "exchange": exchange, "sector": sector, "status": status,
                       "grade": grade, "lynch_type": lynch, "thesis_status": thesis[0] if thesis else None, "last_entry": last,
-                      "missing": _missing(conn, sid, status, day)})
+                      "missing": _missing(conn, sid, status, day), "analysis": _analysis(conn, sid, ticker)})
     return cards
 
 
@@ -100,7 +132,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 2, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc

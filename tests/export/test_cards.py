@@ -38,14 +38,15 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 2 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
         {"ticker": "FCX", "company": "FCX Inc", "exchange": None, "sector": None, "status": "candidate", "grade": None,
-         "lynch_type": None, "thesis_status": None, "last_entry": None, "missing": []},
+         "lynch_type": None, "thesis_status": None, "last_entry": None, "missing": [], "analysis": None},
         {"ticker": "KO", "company": "KO Inc", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
-         "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12", "missing": []},
+         "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-12", "missing": [],
+         "analysis": None},
     ]
 
 
@@ -154,3 +155,73 @@ def test_cli_cards(db, env, capsys):
     assert "2 card(s)" in capsys.readouterr().out and not cards.path().exists()
     assert cli.main(["--cards"]) == 0
     assert len(cards.read()["cards"]) == 2 and cards.written_weeks() == [cards.read()["week"]]
+
+
+def analysis_doc(db, *, publish="yes", ticker="KO", as_of="2026-10-02"):
+    from agents.analysis import card
+    from shared import drive
+    from tests.analysis.test_card import STOCK, SOURCE, ko
+
+    sid = add_stock(db, "KO", grade="mid")
+    entry(db, sid, "2026-09-01", None, grade="solid")
+    for _ in range(2):
+        entry(db, sid, "2026-10-05", None, grade="mid")
+    db.execute("INSERT INTO card_entries (stock_id, date, record, who, grade, created_at) "
+               "VALUES (?, '2026-10-06', 'note', 'user', 'weak', 'x')", (sid,))
+    db.commit()
+    path = drive.card_path("KO", "KO Inc")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = card.new_card(dict(STOCK, ticker=ticker)).replace("publish: no", f"publish: {publish}")
+    result = ko()
+    result.price.update(price=1012.34, as_of=as_of)
+    text += card.fundamental_entry(result, SOURCE, "2026-10-05", previous=None)
+    if as_of is None:  # simulate a legacy card where source.as_of exists but price.as_of does not
+        text = text.replace("  as_of: null\n", "")
+    card.write(path, text + "\nPrivate notes must stay local.\n")
+    conn = run.connect()
+    try:
+        return cards.build(conn, "2026-W49", False, now=SUNDAY_NOON)
+    finally:
+        conn.close()
+
+
+def test_analysis_has_only_the_dated_close_and_fundamental_entries(db, env):
+    doc = analysis_doc(db)
+    analysis = doc["cards"][0]["analysis"]
+    assert analysis == {"price": {"value": 1012.34, "as_of": "2026-10-02"},
+                        "grade_history": [{"date": "2026-09-01", "grade": "solid"},
+                                          {"date": "2026-10-05", "grade": "mid"},
+                                          {"date": "2026-10-05", "grade": "mid"}]}
+    assert "Private" not in json.dumps(doc)
+    assert cards.build(db, "2026-W50", False)["cards"][0]["analysis"] == analysis
+    past = cards.build(db, "2026-W40", True, backfilled=True)
+    assert past["schema"] == 1 and "analysis" not in past["cards"][0]
+    assert cards.write(doc)
+    assert not cards.write(doc)
+
+
+@pytest.mark.parametrize("publish,ticker", [("no", "KO"), ("", "KO"), ("yes", "OTHER")])
+def test_card_must_opt_in_and_match_the_stock(db, env, publish, ticker):
+    assert analysis_doc(db, publish=publish, ticker=ticker)["cards"][0]["analysis"] is None
+
+
+@pytest.mark.parametrize("as_of", [None, "2026-10-06", "2026-02-30"])
+def test_no_fallback_to_the_analysis_date(db, env, as_of):
+    data = analysis_doc(db, as_of=as_of)["cards"][0]["analysis"]
+    assert data["price"] is None and len(data["grade_history"]) == 3
+
+
+@pytest.mark.parametrize("change", [
+    lambda a: a.update(sell_questions=[]),
+    lambda a: a["price"].update(in_portfolio=True),
+    lambda a: a["price"].update(value=True),
+    lambda a: a["price"].update(as_of="2026-10-06"),
+    lambda a: a["grade_history"][0].update(who="user"),
+    lambda a: a["grade_history"][0].update(grade="secret"),
+])
+def test_nested_contract_is_closed(db, env, change):
+    doc = analysis_doc(db)
+    change(doc["cards"][0]["analysis"])
+    with pytest.raises(allowlist.ExportError):
+        cards.write(doc)
+    assert not cards.path().exists()

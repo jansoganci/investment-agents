@@ -257,7 +257,10 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                          "stock_comp": _num(fc.get("stock_comp")), "currency": r.currency,
                          "path_5y": {e: _num(v) for e, v in (fc.get("path_5y") or {}).items()}}
     p = r.price
-    data["price"] = {"price": _num(p.get("price")), "market_value": _num(p.get("market_value")),
+    # Preserve the close and its trading day together, including fractional prices above 1,000.
+    data["price"] = {"price": p["price"] if p.get("price") is not None else NOT_COMPUTED,
+                     "as_of": p.get("as_of") if p.get("price") is not None else None,
+                     "market_value": _num(p.get("market_value")),
                      "pe": _num(p.get("pe")), "peg": _num(p.get("peg")),
                      "lynch_dividend_ratio": _num(p.get("lynch_dividend_ratio")),
                      "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest"))}

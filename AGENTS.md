@@ -88,7 +88,11 @@ If a file is needed, read it by its full path, copy only the piece that is neede
 
 ## Current status
 
-- **Portfolio reliability, rule 65 (review pending):** Missing holding closes leave the frozen stock value and return empty.
+- **2026-12-15 · Company card export, schema 2.** New analyses preserve the trading date of the close. The optional
+  analysis contains the dated price and ordered fundamental grades only for cards with an explicit `publish: yes`.
+  Existing final files stay frozen. No migration, live card edits or production runs. See `docs/EXPORT_CARDS_PLAN.md`.
+
+- **Portfolio reliability, rule 65 (merged in #30):** Missing holding closes leave the frozen stock value and return empty.
   Weekly changes require a usable snapshot exactly seven days earlier. On demand, the comparison shows the actual start date.
   Weights, sector checks and new-money ranking wait for complete prices. Old partial sums are checked without changing history.
   Option B: compare BES and TÜFE through the latest matching observation, and replay stocks and flows through the latest US CPI
