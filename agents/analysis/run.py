@@ -223,39 +223,46 @@ def _context(conn, stock, ticker: str, company: str, run, model, rng, news) -> "
     return ctx
 
 
-def _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model, rng, news):
+def _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model, rng, news, full_audit):
     """The AI parts for this analysis: (the part, its context). Any problem is noted, never raised."""
     accn = source.get("filing")
     doc = sec.primary_document(subs, accn) if accn else None
     ctx = _context(conn, stock, ticker, company, run, model, rng, news)
     ctx.filing = accn
+    ctx.full_audit = full_audit
     if not (accn and doc):
         return ai_parts.AIPart(notes=["AI skipped: the filing's main document was not found"]), ctx
     try:
         text = src.filing_text(cik, accn, doc)
     except sec.SecError as exc:
         return ai_parts.AIPart(notes=[f"AI skipped: the filing text could not be fetched ({exc})"]), ctx
-    annual, note = _annual_for_moat(cik, subs, accn, src, ctx)
+    annual, note = _annual_for_evidence(cik, subs, accn, src, ctx)
     part = ai_parts.run_ai(r, text, ctx, annual)
     if note:
         part.notes.append(note)
         part.annual_excerpts = 0
+        if part.company_audit == "pass":
+            part.company_audit = "partial"
     return part, ctx
 
 
-def _annual_for_moat(cik, subs, accn, src, ctx) -> tuple[dict | None, str | None]:
-    """The last annual report, for the moat of a first thesis when the newest filing is a quarter: a 10-Q has no business or
-    competition section, so the moat's quote is looked for in the 10-K (my decision, 2026-12-13; roadmap rule 55).
-    ({"text", "label"} or None, a note or None). A thesis check asks no moat, so it fetches nothing more."""
-    if ctx.previous_thesis is not None or sec.form_of(subs, accn) not in sec.FORMS_QUARTER:
+def _annual_for_evidence(cik, subs, accn, src, ctx) -> tuple[dict | None, str | None]:
+    """A first thesis or an explicit recheck can use the annual report alongside the quarterly filing."""
+    if (ctx.previous_thesis is not None and not ctx.full_audit) or sec.form_of(subs, accn) not in sec.FORMS_QUARTER:
         return None, None
     found = sec.latest_annual(subs)
     if not found:
+        if ctx.previous_thesis:
+            return None, "Thesis review: annual report missing. Only the quarterly filing was available."
         return None, "Moat: no annual report in SEC's filing list; the moat is read from the quarterly report."
     try:
         text = src.filing_text(cik, found["accession"], found["document"])
     except sec.SecError as exc:
+        if ctx.previous_thesis:
+            return None, f"Thesis review: annual report unavailable ({exc}). Used the quarterly filing only."
         return None, f"Moat: the annual report could not be fetched ({exc}); the moat is read from the quarterly report."
+    if not text or not text.strip():
+        return None, "Annual report has no readable text. Used the quarterly filing only."
     return {"text": text, "label": f"{found['form']} {found['report_date']}".strip(), "filing": found["accession"]}, None
 
 
@@ -270,7 +277,7 @@ def _insert_stock(conn, cik, ticker, company, subs, r, day, now) -> dict:
 
 def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts: dict | None = None, *,
             use_ai: bool = False, run=None, model: str | None = None, rng=None, news: list | None = None,
-            ask_missing: bool = False) -> Outcome:
+            ask_missing: bool = False, full_audit: bool = False) -> Outcome:
     src = sources or LiveSources()
     day = today or clock.today_local()
     now = clock.utc_iso()
@@ -304,7 +311,7 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
             except BaseException:
                 conn.rollback()
                 raise
-        part, ctx = _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model, rng, news)
+        part, ctx = _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model, rng, news, full_audit)
 
     conn.commit()
     conn.execute("BEGIN IMMEDIATE")  # the card and the database change together, one writer at a time

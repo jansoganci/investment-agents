@@ -32,3 +32,10 @@ check whether its underlying measure is disclosed, consistent with the business 
 Treat future thresholds as proposed decision rules, never as reported facts or forecasts by management.
 A pass requires evidence for the factual premise. If the source does not establish it, return not_found.
 Reject contradicted factual claims. Do not infer confirmation from the grade, the market price or other items.
+
+When a separate annual report is supplied, use it for thesis_reason and thesis_break only.
+Check both sources for these items. Prefer the newest filing for current figures and changes.
+Annual business descriptions may support durable facts but cannot establish a later quarter's numbers.
+Quote evidence from one filing per item. If the evidence only supports part of a compound claim, use
+not_found unless the claim is contradicted. A proposed threshold need not appear in a filing.
+Never use the annual supplement to rescue a weak quoted explanation or a rejected moat.

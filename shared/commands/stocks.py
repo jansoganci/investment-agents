@@ -233,9 +233,12 @@ for _name in ("watch", "archive", "unarchive"):
 def _analyze(conn, args):
     from shared import ai
 
+    full_audit = "--audit" in args
+    if full_audit:
+        args = [arg for arg in args if arg != "--audit"]
     if len(args) > 2:
-        raise Refused("usage: /analyze KO [model]   (e.g. /analyze KO opus-5.5)")
-    ticker = _ticker(args, "/analyze KO [model]")
+        raise Refused("usage: /analyze KO [model] [--audit]   (e.g. /analyze KO opus-5.5)")
+    ticker = _ticker(args, "/analyze KO [model] [--audit]")
     model = args[1] if len(args) > 1 else None
     if model is not None:
         try:
@@ -250,6 +253,9 @@ def _analyze(conn, args):
             else "estimated cost unknown: this model has no price in settings.yaml")
     preview = [f"analyze {ticker} now: SEC figures + the AI parts (why answers with quotes, thesis, audits) → a new dated "
                "entry on its card" + (f" · model {model}" if model else ""), cost]
+    if full_audit:
+        preview.append("Run figure and reading audits even outside sampling. Check existing thesis reasons and "
+                       "breaks without replacing the thesis. Auditor charges apply.")
     if stock is None:  # ask SEC now, in the preview, not after `yes`
         from agents.analysis.run import Refused as AnalysisRefused
         from agents.analysis.run import identify
@@ -278,7 +284,8 @@ def _analyze(conn, args):
                 with runlog.run("analysis", command_id=number) as r:
                     c = dbmod.connect()
                     try:
-                        return analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, model=model, ask_missing=True).text
+                        return analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, model=model,
+                                                ask_missing=True, full_audit=full_audit).text
                     finally:
                         c.close()
             except Exception as exc:  # noqa: BLE001 — the message must reach me
@@ -286,7 +293,8 @@ def _analyze(conn, args):
 
         return Applied(f"Analysis of {ticker} requested.", None, None, undoable=False, after=after)
 
-    return Plan(preview, ["analyze", ticker] + ([model] if model else []), apply, recheck=recheck)
+    confirm = ["analyze", ticker] + ([model] if model else []) + (["--audit"] if full_audit else [])
+    return Plan(preview, confirm, apply, recheck=recheck)
 
 
 def _undo_analyze(conn, log):
