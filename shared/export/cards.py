@@ -17,8 +17,9 @@ from shared.export import allowlist, company, weeks
 DROP_AFTER_DAYS = 28        # a question about a candidate the owner does not watch (shared/open_items.py)
 
 LATEST_THESIS = """
-SELECT thesis_status FROM card_entries
-WHERE stock_id = ? AND record='fundamental' AND thesis_status IS NOT NULL
+SELECT CASE WHEN thesis_stage='new' OR (thesis_stage IS NULL AND moat_status IS NOT NULL AND thesis_status='intact')
+            THEN NULL ELSE thesis_status END FROM card_entries
+WHERE stock_id = ? AND record='fundamental' AND (thesis_stage='new' OR thesis_status IS NOT NULL)
 ORDER BY date DESC, id DESC LIMIT 1
 """
 
@@ -71,11 +72,18 @@ def _missing(conn, sid: int, status: str, day: str) -> list[dict]:
 def _analysis(conn, sid: int, ticker: str) -> dict | None:
     """Only the fixed company projection is shared, independently of the Markdown publication flag."""
     rows = conn.execute(
-        "SELECT date, grade FROM card_entries WHERE stock_id=? AND record='fundamental' ORDER BY id", (sid,)).fetchall()
+        "SELECT date, grade, thesis_stage, company_audit, moat_status, thesis_status FROM card_entries "
+        "WHERE stock_id=? AND record='fundamental' ORDER BY id", (sid,)).fetchall()
     if not rows:
         return None
-    history = [{"date": day, "grade": grade} for day, grade in rows]
-    result = {"grade_history": history, "price": None, "financials": None}
+    history = [{"date": day, "grade": grade} for day, grade, *_ in rows]
+    _, _, stage, audit, moat_status, thesis = rows[-1]
+    # Older first theses have a moat object and an automatic intact label. Never infer audit approval.
+    if stage is None and moat_status is not None and thesis == "intact":
+        stage = "new"
+    review = {"stage": stage, "audit": audit, "moat_evidence": None,
+              "comparison_start": None, "comparison_basis": None}
+    result = {"grade_history": history, "price": None, "financials": None, "review": review}
     path = drive.find_card(ticker)
     if not path or path.is_symlink() or path.parent.is_symlink():
         return result
@@ -96,10 +104,22 @@ def _analysis(conn, sid: int, ticker: str) -> dict | None:
             and price["as_of"] <= day):
         result["price"] = {"value": price["price"], "as_of": price["as_of"]}
     moat = conn.execute(
-        "SELECT date, moat_customer, moat_kind, moat_status FROM card_entries "
+        "SELECT date, moat_customer, moat_kind, moat_status, moat_reason FROM card_entries "
         "WHERE stock_id=? AND record='fundamental' AND moat_status IS NOT NULL "
         "AND moat_customer IS NOT NULL AND moat_kind IS NOT NULL ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
-    result["financials"] = company.project(data, moat, result["price"] is not None, analysis_card.closed_warnings(body))
+    if moat:
+        review["moat_evidence"] = moat[4]
+    f = company.project(data, moat[:4] if moat else None, result["price"] is not None, analysis_card.closed_warnings(body))
+    ci = company.obj(company.obj(data.get("measures")).get("capital_intensity"))
+    if (f["capex_change_3y_points"] is not None and ci.get("comparison_end") == f["period_end"]
+            and company.matched_period(ci.get("comparison_start"), f["period_end"], ci.get("comparison_basis"))):
+        review.update(comparison_start=ci["comparison_start"], comparison_basis=ci["comparison_basis"])
+    else:
+        # Old cards may compare an annual base with a newer TTM. Keep the ratio only.
+        f["capex_change_3y_points"] = None
+        if f["warnings"]:
+            f["warnings"] = [w for w in f["warnings"] if w != "capex_rising"]
+    result["financials"] = f
     return result
 
 
@@ -138,7 +158,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1 if backfilled else 3, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 4, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc

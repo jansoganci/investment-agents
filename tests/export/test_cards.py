@@ -38,7 +38,7 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert doc["schema"] == 3 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 4 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
@@ -47,7 +47,9 @@ def test_cards_follow_the_contract(db, env):
         {"ticker": "KO", "company": "KO Inc", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
          "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-20", "missing": [],
          "analysis": {"grade_history": [{"date": day, "grade": None} for day in
-                       ("2026-10-01", "2026-11-12", "2026-11-20")], "price": None, "financials": None}},
+                       ("2026-10-01", "2026-11-12", "2026-11-20")], "price": None, "financials": None,
+                      "review": {"stage": None, "audit": None, "moat_evidence": None,
+                                 "comparison_start": None, "comparison_basis": None}}},
     ]
 
 
@@ -270,3 +272,58 @@ def test_safe_moat_and_rejection_of_extra_fields(db, env):
     f["warnings"] = ["private"]
     with pytest.raises(allowlist.ExportError):
         allowlist.check_cards(doc)
+
+
+def test_legacy_card_and_latest_review_are_distinct(db, env):
+    import sqlite3
+    analysis_doc(db, publish="no")
+    db.execute("UPDATE card_entries SET thesis_status='intact', moat_status='none', moat_kind='switching_cost', "
+               "moat_customer='businesses' WHERE id=(SELECT max(id) FROM card_entries WHERE record='fundamental')")
+    db.commit()
+    conn = run.connect()
+    try:
+        k = cards.build(conn, "2026-W49", False)["cards"][0]
+        assert k["thesis_status"] is None
+        assert k["analysis"]["review"]["stage"] == "new" and k["analysis"]["review"]["audit"] is None
+        for col in ("audit_reason", "run_id", "command_id", "unverified"):
+            with pytest.raises(sqlite3.DatabaseError):
+                conn.execute(f"SELECT {col} FROM card_entries").fetchall()
+        db.execute("UPDATE card_entries SET audit_reason='sell', company_audit='partial', moat_reason='no_quote' "
+                   "WHERE moat_status='none'")
+        db.commit()
+        doc = cards.build(conn, "2026-W49", False, now=SUNDAY_NOON)
+        review = doc["cards"][0]["analysis"]["review"]
+        assert review["audit"] == "partial" and review["moat_evidence"] == "no_quote"
+        assert review["comparison_start"] == "2022-12-31" and review["comparison_basis"] == "annual"
+        db.execute("UPDATE card_entries SET audit_reason='a private note', unverified=1")
+        db.commit()
+        assert cards.build(conn, "2026-W49", False, now=SUNDAY_NOON) == doc
+    finally:
+        conn.close()
+
+
+def test_undated_legacy_delta_is_not_exported(db, env):
+    from shared import drive
+    analysis_doc(db)
+    p = drive.find_card("KO")
+    p.write_text(p.read_text().replace("comparison_start", "old_start"))
+    doc = cards.build(db, "2026-W49", False)
+    a = doc["cards"][0]["analysis"]
+    assert a["financials"]["metrics"]["capital_intensity"]["value"] > 0
+    assert a["financials"]["capex_change_3y_points"] is None and a["review"]["comparison_start"] is None
+
+
+@pytest.mark.parametrize("patch", [{"audit": "sell"}, {"audit_reason": "private"}, {"stage": "buy"},
+                                   {"moat_evidence": {"holdings": 1}}, {"comparison_start": "2022-09-30"}])
+def test_public_review_fails_closed(db, env, patch):
+    doc = analysis_doc(db)
+    doc["cards"][0]["analysis"]["review"].update(patch)
+    with pytest.raises(allowlist.ExportError):
+        allowlist.check_cards(doc)
+
+
+def test_v3_still_validates(db, env):
+    doc = analysis_doc(db)
+    doc["schema"] = 3
+    del doc["cards"][0]["analysis"]["review"]
+    allowlist.check_cards(doc)

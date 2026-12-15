@@ -137,3 +137,15 @@ finished week), `backfilled: true`, `final: true`; an existing file is never tou
 1. **Backfill has no status and no missing list.** Shown as "veri yok" in Decision Desk.
 2. **A question's `since` is its first ask,** not the last analysis; a question that closed and reopened keeps a new row (new date).
 3. **`missing` mirrors `ask.pending`:** if the Wednesday rule changes, change both (one shared helper in leg 2).
+
+## Schema 4 · company checks (2026-12-15)
+
+Upgrade to database 17 before exporting. Keep finalized weeks intact. Read versions 1 through 4.
+Each non-null analysis includes a review object. Its stage and audit apply to the latest fundamental entry,
+with no inference from prior audit rows or timestamps. A legacy first thesis with a moat and an automatic
+intact label is displayed as newly written. Unknown audit results are null. Moat evidence is a fixed category
+for the dated moat assessment. A comparable three-year difference requires a matching basis and start date.
+The comparison ends at financials.period_end. Suppress legacy differences without these dates.
+
+Local audit triggers, sale checks, run and command identifiers, verdict details, quotes, personal notes
+and trading data are excluded. A company audit is an AI evidence check, not an independent certification.

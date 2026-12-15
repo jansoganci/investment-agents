@@ -16,7 +16,7 @@ READS = {
     "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "desk_status"},
     "tags": {"tag", "maps_to", "exchange", "status"},
     "card_entries": {"id", "stock_id", "record", "date", "grade", "lynch_type", "thesis_status",
-                     "moat_customer", "moat_kind", "moat_status"},
+                     "moat_customer", "moat_kind", "moat_status", "thesis_stage", "company_audit", "moat_reason"},
     "missing_data": {"id", "stock_id", "year", "figure", "status", "created_at"},
     "financials": {"stock_id", "figure", "period_end", "source", "void"},
 }
@@ -98,13 +98,17 @@ def _check_analysis(data, backfilled: bool, schema: int) -> None:
     if data is None:
         return
     keys = {"price", "grade_history"}
-    if schema == 3:
+    if schema >= 3:
         keys.add("financials")
+    if schema == 4:
+        keys.add("review")
     _need(not backfilled and isinstance(data, dict) and set(data) == keys, "analysis fields")
-    if schema == 3:
+    if schema >= 3:
         from shared.export import company
 
         company.validate(data["financials"], data["price"] is not None)
+    if schema == 4:
+        company.check_review(data["review"], data["financials"])
     history = data["grade_history"]
     _need(isinstance(history, list) and history, "fundamental history")
     for row in history:
@@ -122,7 +126,7 @@ def check_cards(doc: dict) -> None:
     from agents.analysis.ask import HELP
 
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
-    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3) and doc["sample"] is False
+    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3, 4) and doc["sample"] is False
           and isinstance(doc["generated_at"], str), "cards schema / sample")
     _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
     _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")
