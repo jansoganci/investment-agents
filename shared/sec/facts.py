@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import dataclass, field, replace
-from math import isfinite
 from datetime import date
+from math import isfinite
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
@@ -59,7 +59,6 @@ class Value:
     filed: str = ""
     parts: dict = field(default_factory=dict)  # for sums: tag → value
     ttm: dict = field(default_factory=dict)  # for the last 4 quarters: annual, ytd, ytd_previous_year
-
     start: str | None = None
 
     @property
