@@ -87,6 +87,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-15** First AI theses require figure and reading checks even after an earlier numbers-only entry. Creation carries no intact verdict. Local evidence gaps and audit triggers stay separate from company outcomes.
 
 - **2026-12-15** Database 17 links new command runs, fundamental entries and audit rows. Scheduled work needs no command. Historical links stay empty.
 

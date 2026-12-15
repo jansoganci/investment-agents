@@ -25,3 +25,10 @@ PASS CRITERION: the quote supports the claim and the kind is right. `fail` when 
 cannot judge.
 
 ON A FAIL: the card is marked unverified and I am told.
+
+For items with kind thesis_reason or thesis_break, find the supporting quote yourself in the filing.
+Check each reason for factual support, especially numbers, units, dates and attribution. For each break,
+check whether its underlying measure is disclosed, consistent with the business and observable in a later filing.
+Treat future thresholds as proposed decision rules, never as reported facts or forecasts by management.
+A pass requires evidence for the factual premise. If the source does not establish it, return not_found.
+Reject contradicted factual claims. Do not infer confirmation from the grade, the market price or other items.

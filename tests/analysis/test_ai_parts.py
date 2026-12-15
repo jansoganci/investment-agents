@@ -136,7 +136,7 @@ def test_the_drop_alert_check_with_news_only_says_watch(monkeypatch):
 def test_a_first_card_gets_the_thesis_and_both_audits(monkeypatch):
     FakeAI(handler()).install(monkeypatch)
     part = parts.run_ai(R, TEXT, ctx())
-    assert part.thesis == dict(THESIS, moat=SHOWN) and part.thesis_status == "intact" and part.check is None
+    assert part.thesis == dict(THESIS, moat=SHOWN) and part.thesis_status is None and part.check is None
     assert sorted(a.audit for a in part.audits) == ["figure", "reading"] and not part.unverified and part.sell is None
     reading = next(a for a in part.audits if a.audit == "reading")
     assert "moat" in [i["id"] for i in reading.items]  # the moat's reason is checked against its quote
@@ -527,3 +527,32 @@ def test_a_rejected_moat_quote_stays_on_the_card_with_the_auditors_reason(monkey
     data = card.data_block(R, {"filing": {"form": "10-Q"}}, part)
     assert data["moat"]["rejected_quote"] == BRAND and data["moat"]["rejected_reason"].startswith("it only says")
     assert data["moat"]["quote"] is None and data["moat"]["status"] == "none"
+
+
+@pytest.mark.parametrize("quote,reason", [("", "no_quote"), ("a fabricated passage about a monopoly", "quote_mismatch")])
+def test_missing_moat_never_passes_as_fully_checked(monkeypatch, quote, reason):
+    FakeAI(handler(thesis=dict(THESIS, moat=dict(MOAT, quote=quote)))).install(monkeypatch)
+    part = parts.run_ai(R, TEXT, ctx())
+    assert part.company_audit == "partial" and part.moat_reason == reason
+
+
+def test_thesis_verdict_distinguishes_contradiction_absence_and_outage(monkeypatch):
+    for verdict, expected in [("fail", "fail"), ("not_found", "partial")]:
+        FakeAI(handler(verdict={"thesis_reason:2": verdict})).install(monkeypatch)
+        part = parts.run_ai(R, TEXT, ctx())
+        assert part.company_audit == expected and part.unverified == (expected == "fail")
+    normal = handler()
+    FakeAI(lambda j, s, p: "bad reply" if j == "auditor" else normal(j, s, p)).install(monkeypatch)
+    assert parts.run_ai(R, TEXT, ctx()).company_audit == "error"
+
+
+def test_sell_only_does_not_change_company_verdict(monkeypatch):
+    from copy import copy
+    r = copy(R)
+    r.flags = []
+    FakeAI(handler(check=BROKEN)).install(monkeypatch)
+    for held in [False, True]:
+        part = parts.run_ai(r, TEXT, ctx(first=False, previous_thesis="old", grades=["solid"], in_portfolio=held))
+        assert bool(part.audits) == held
+        assert part.company_audit == "skipped"
+        assert ("sell" in part.audit_reason) == held
