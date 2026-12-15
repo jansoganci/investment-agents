@@ -112,13 +112,14 @@ def overall(items: list[dict]) -> str:
     return "not_found"
 
 
-def save(conn, stock_id: int | None, result: AuditResult, filing_accn: str | None = None) -> int:
+def save(conn, stock_id: int | None, result: AuditResult, filing_accn: str | None = None,
+         *, card_entry_id: int | None = None) -> int:
     """One row in `audits` (inside the caller's write lock)."""
     detail = {"items": result.items}
     if result.error:
         detail["error"] = result.error
-    cur = conn.execute("INSERT INTO audits (stock_id, audit, result, detail, model, cost_usd, created_at, filing) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    cur = conn.execute("INSERT INTO audits (stock_id, audit, result, detail, model, cost_usd, created_at, filing, card_entry_id) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (stock_id, result.audit, result.result, json.dumps(detail, ensure_ascii=False), result.model,
-                        result.cost_usd or 0, clock.utc_iso(), filing_accn))
+                        result.cost_usd or 0, clock.utc_iso(), filing_accn, card_entry_id))
     return cur.lastrowid

@@ -57,7 +57,7 @@ def _card_note(ticker: str, text: str, header: dict) -> None:
 
 # --- stock state -----------------------------------------------------------------------------------------------------
 
-def _research_then_analysis(ticker: str):
+def _research_then_analysis(ticker: str, number: int):
     """Runs after the `/watch` is saved: agent 2 opens the card for a stock I added (no posts needed), then agent 3 writes the first
     fundamental entry. A problem in one never hides the other."""
     def after() -> str:
@@ -68,7 +68,7 @@ def _research_then_analysis(ticker: str):
 
         parts = []
         try:
-            with runlog.run("research") as r:
+            with runlog.run("research", command_id=number) as r:
                 c = dbmod.connect()
                 try:
                     o = research.research_one(c, ticker, added_by="user", sources=_sources(), run=r)
@@ -80,7 +80,7 @@ def _research_then_analysis(ticker: str):
         except Exception as exc:  # noqa: BLE001 — the message must reach me
             parts.append(notify.error("research", f"{type(exc).__name__}: {exc}"))
         try:
-            with runlog.run("analysis") as r:
+            with runlog.run("analysis", command_id=number) as r:
                 c = dbmod.connect()
                 try:
                     parts.append(analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, ask_missing=True).text)
@@ -145,7 +145,7 @@ def _state_change(name: str, ticker: str, stock: dict | None, new: str, found: d
                 _card_note(ticker, f"Status: {old} → {new} (/{name}, change #{number})", {"status": new})
         text = (f"{ticker}: ticker {rename_from['ticker']} → {ticker}; " if rename_from else f"{ticker}: ") + \
             f"status {old or 'new'} → {new}."
-        after = _research_then_analysis(ticker) if (stock is None and name == "watch" and RESEARCH_ON_WATCH) else None
+        after = _research_then_analysis(ticker, number) if (stock is None and name == "watch" and RESEARCH_ON_WATCH) else None
         return Applied(text, "stocks", sid, before=before, after=after)
 
     return Plan(preview, [name, ticker], apply, recheck=recheck)
@@ -275,7 +275,7 @@ def _analyze(conn, args):
             from shared import notify, runlog
 
             try:
-                with runlog.run("analysis") as r:
+                with runlog.run("analysis", command_id=number) as r:
                     c = dbmod.connect()
                     try:
                         return analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, model=model, ask_missing=True).text
