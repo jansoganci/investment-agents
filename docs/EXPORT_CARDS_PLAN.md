@@ -9,6 +9,15 @@ The owner enabled structured company analysis for all existing and future compan
 - Company fields use a closed list of keys, numbers, dates, booleans and fixed categories. Never send user notes, thesis prose, quotes, sell information, portfolio state, cost, size, trades, valuations from the weekly tracking table or full Markdown. Last entry means the last research or fundamental record.
 - A direct schema 3 export requires no new analysis or historical rewrite. A legacy undated quote stays empty until a new analysis supplies the date.
 
+### Private tracking · database step 16
+
+Apply `uv run python -m shared.db upgrade` on the host before running a read-only export. Step 16 preserves all
+data and manual states. It adds a local watch origin and a generated research status. A confirmed purchase
+starts local tracking. Exports of both weekly rows and cards (including missing-figure retention) use only
+`desk_status`. SQLite rejects reads of the actual local status, watch origin, position state and trade ledger.
+A purchase and a sale alone cannot change either document. A later fundamental analysis may update company
+figures as usual. This is not a promise of anonymity from observing research activity.
+
 ## Original plan
 
 Status: **built (leg 2), 2026-12-06** — the owner approved building it right after the plan ("bitince başlat, implement et",

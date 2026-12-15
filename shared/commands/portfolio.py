@@ -1,6 +1,6 @@
 """Phase 3 commands (roadmap section 10.2): my money.
 
-    /bought 10 KO 85.65 [2026-10-08] [fee] [again]   a `buy` row; on the first buy in_portfolio = yes and a card note
+    /bought 10 KO 85.65 [2026-10-08] [fee] [again]   a `buy` row; confirmed buys start local tracking
     /sold 5 KO 92.10 [2026-10-08] [fee] [again]      a `sell` row; never more than I hold; at 0 in_portfolio = no and a card note
 
 A repeat is refused: the same trade (kind, ticker, date, quantity, price, fee) entered in the last 10 minutes is taken for a
@@ -118,7 +118,8 @@ def _negative(conn, rows) -> list[tuple[str, str, float]]:
     return ledger.replay(conn, None, rows).negative
 
 
-def _set_in_portfolio(conn, stock: dict, number: int, why: str, undone: int | None = None) -> str:
+def _set_in_portfolio(conn, stock: dict, number: int, why: str, undone: int | None = None,
+                      watch_change: tuple[str, str] | None = None) -> str:
     """in_portfolio from the ledger now; a card note when it changes. Returns a short line or ''.
     At 0 an open sell question closes as sold; the undo of that sale (`undone`) opens it again (roadmap 10.6, D3)."""
     from shared import sell_questions
@@ -128,11 +129,19 @@ def _set_in_portfolio(conn, stock: dict, number: int, why: str, undone: int | No
     sell_questions.after_position_change(conn, stock["id"], now == "yes", number, undone)
     closed = " The sell question is closed (sold)." if asked and now == "no" else ""
     old = conn.execute("SELECT in_portfolio FROM stocks WHERE id=?", (stock["id"],)).fetchone()[0]
-    if now == old:
-        return closed
-    conn.execute("UPDATE stocks SET in_portfolio=? WHERE id=?", (now, stock["id"]))
-    _card_note(stock["ticker"], f"In portfolio: {old} → {now} ({why}, change #{number})", {"in_portfolio": now})
-    return f" In portfolio: {now}.{closed}"
+    changes, header = [], {}
+    if now != old:
+        conn.execute("UPDATE stocks SET in_portfolio=? WHERE id=?", (now, stock["id"]))
+        header["in_portfolio"] = now
+        changes.append(f"In portfolio: {old} → {now} ({why}, change #{number})")
+    if watch_change:
+        previous, target = watch_change
+        header["status"] = target
+        changes.append(f"Status: {previous} → {target} ({why}, change #{number})")
+    if changes:
+        _card_note(stock["ticker"], ". ".join(changes), header)
+    return ((f" In portfolio: {now}." if now != old else "") + closed
+            + (f" Local status: {watch_change[1]}." if watch_change else ""))
 
 
 VERDICT_NAMES = {"peg": "PEG", "lynch_dividend_ratio": "Lynch ratio", "fcf_yield": "FCF yield"}
@@ -172,12 +181,20 @@ def _bought(conn, args):
                _price_check(conn, ticker, day, price)]
     if _held(conn, stock["id"]) <= 1e-9:
         preview.append(f"{ticker} goes into the portfolio (in_portfolio: yes) and a dated note on its card")
+    auto = stock["status"] != "watching"
+    if auto:
+        preview.append(f"{ticker}: {stock['status']} → watching locally, including future filing checks. "
+                       "Selling will not end tracking. No immediate analysis.")
     preview += second_look(stock)
 
     def apply(conn: sqlite3.Connection, number: int) -> Applied:
         cur = conn.execute("INSERT INTO holdings (kind, stock_id, date, quantity, price, fee, command_id, created_at) "
                            "VALUES ('buy', ?, ?, ?, ?, ?, ?, ?)", (stock["id"], day, qty, price, fee, number, clock.utc_iso()))
-        extra = _set_in_portfolio(conn, stock, number, "/bought")
+        if auto:
+            conn.execute("UPDATE stocks SET manual_status=status, auto_watch_from=?, status='watching' WHERE id=?",
+                         (number, stock["id"]))
+        extra = _set_in_portfolio(conn, stock, number, "/bought",
+                                  watch_change=(stock["status"], "watching") if auto else None)
         return Applied(f"Buy recorded: {qty:g} {ticker} at ${price:,.2f} on {day} (${total:,.2f}).{extra}", "holdings",
                        cur.lastrowid)
 
@@ -232,12 +249,24 @@ def _undo_trade(conn, log: dict):
         raise Refused(f"Without change #{log['id']} a later sale of {ticker} would be more than you hold; undo that sale first.")
     stock = {"id": sid, "ticker": ticker}
 
+    # Undo the automatic transition only when the last effective buy in this watch period is undone.
+    prior, first = conn.execute("SELECT manual_status, auto_watch_from FROM stocks WHERE id=?", (sid,)).fetchone()
+    restore = (log["command"] == "bought" and first is not None and log["id"] >= first and
+               not conn.execute("SELECT 1 FROM holdings WHERE stock_id=? AND kind='buy' AND void=0 "
+                                "AND command_id>=? AND id<>?", (sid, first, log["target_id"])).fetchone())
+
     def do(conn, undo_id):
         conn.execute("UPDATE holdings SET void=1, voided_by=? WHERE id=?", (undo_id, log["target_id"]))
-        return _set_in_portfolio(conn, stock, undo_id, f"/undo of change #{log['id']}", undone=log["id"]).strip()
+        if restore:
+            conn.execute("UPDATE stocks SET status=manual_status, manual_status=NULL, auto_watch_from=NULL WHERE id=?", (sid,))
+        return _set_in_portfolio(conn, stock, undo_id, f"/undo of change #{log['id']}", undone=log["id"],
+                                 watch_change=("watching", prior) if restore else None).strip()
 
-    return ["the ledger row is marked void and kept; nothing is deleted",
-            f"{ticker}: in_portfolio is set again from the ledger (a dated card note if it changes)"], do
+    preview = ["the ledger row is marked void and kept; nothing is deleted",
+               f"{ticker}: in_portfolio is set again from the ledger (a dated card note if it changes)"]
+    if restore:
+        preview.append(f"{ticker}: local tracking goes back to {prior}")
+    return preview, do
 
 
 UNDO["bought"] = _undo_trade

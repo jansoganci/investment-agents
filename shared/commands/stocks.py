@@ -139,7 +139,9 @@ def _state_change(name: str, ticker: str, stock: dict | None, new: str, found: d
         else:
             sid = stock["id"]
             if old != new:
-                conn.execute("UPDATE stocks SET status=? WHERE id=?", (new, sid))
+                if stock["auto_watch_from"] is not None:
+                    before.update(manual_status=stock["manual_status"], auto_watch_from=stock["auto_watch_from"])
+                conn.execute("UPDATE stocks SET status=?, manual_status=NULL, auto_watch_from=NULL WHERE id=?", (new, sid))
                 _card_note(ticker, f"Status: {old} → {new} (/{name}, change #{number})", {"status": new})
         text = (f"{ticker}: ticker {rename_from['ticker']} → {ticker}; " if rename_from else f"{ticker}: ") + \
             f"status {old or 'new'} → {new}."
@@ -199,12 +201,23 @@ def _undo_state(conn, log: dict):
     if before.get("ticker"):
         raise Refused(f"Change #{log['id']} also changed the ticker ({before['ticker']} → {ticker}); a ticker change is "
                       "not undone (the old ticker no longer trades). Use /archive or /watch instead.")
+    if conn.execute("SELECT auto_watch_from FROM stocks WHERE id=?", (sid,)).fetchone()[0] is not None:
+        raise Refused(f"{ticker} has a later automatic watch. Undo the later change first.")
     if now != before.get("after"):
         raise Refused(f"{ticker}'s status changed since change #{log['id']} (now {now}); undo the later change first.")
     back = before.get("status") or "candidate"  # a stock that /watch added goes back to candidate (rows are never deleted)
 
+    # Undoing a buy while archived must not resurrect its automatic watch later.
+    first = before.get("auto_watch_from")
+    manual = before.get("manual_status")
+    if first is not None and not conn.execute(
+            "SELECT 1 FROM holdings WHERE stock_id=? AND kind='buy' AND void=0 AND command_id>=? AND command_id<?",
+            (sid, first, log["id"])).fetchone():
+        back, manual, first = manual, None, None
+
     def do(conn, undo_id):
-        conn.execute("UPDATE stocks SET status=? WHERE id=?", (back, sid))
+        conn.execute("UPDATE stocks SET status=?, manual_status=?, auto_watch_from=? WHERE id=?",
+                     (back, manual, first, sid))
         _card_note(ticker, f"Change #{log['id']} withdrawn: status back to {back} (/undo, change #{undo_id})", {"status": back})
         return f"{ticker}: status {now} → {back}."
 

@@ -88,6 +88,9 @@ If a file is needed, read it by its full path, copy only the piece that is neede
 
 ## Current status
 
+- **2026-12-15** Confirmed buys start local monitoring. Sales keep it active. Upgrade to database 16 before exporting.
+  Export only the manual research status on both feeds. No retroactive changes to holdings or cards.
+
 - **2026-12-15** Owner approved the schema 3 company-only export for all cards. See `docs/EXPORT_CARDS_PLAN.md`. No portfolio fields, raw prose or private notes. Existing publication headers and finalized files stay untouched.
 
 - **2026-12-15 · Company card export, schema 2.** New analyses preserve the trading date of the close. The optional
