@@ -89,6 +89,10 @@ def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, m
     except (ai.AIError, ValueError, json.JSONDecodeError) as exc:
         return AuditResult(kind, "not_found", [], error=f"{type(exc).__name__}: {exc}")
     by_id = {str(p.get("id")): p for p in parsed}
+    if len(by_id) != len(parsed) or any(
+            not isinstance(p.get("quote", ""), str) or not isinstance(p.get("reason", ""), str) for p in parsed):
+        return AuditResult(kind, "not_found", [], model=reply.model, cost_usd=reply.cost_usd,
+                           error="Duplicate item or malformed audit evidence")
     out = []
     for i in items:
         p = by_id.get(str(i["id"]), {})

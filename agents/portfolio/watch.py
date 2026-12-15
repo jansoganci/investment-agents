@@ -153,7 +153,8 @@ def price_text(peg, fcf) -> str:
 
 
 def _thesis(conn, stock_id: int) -> str | None:
-    row = conn.execute("SELECT thesis_status FROM card_entries WHERE stock_id=? AND thesis_status IS NOT NULL "
+    row = conn.execute("SELECT CASE WHEN moat_status IS NULL THEN thesis_status END FROM card_entries "
+                       "WHERE stock_id=? AND (thesis_stage='new' OR thesis_status IS NOT NULL) "
                        "ORDER BY date DESC, id DESC LIMIT 1", (stock_id,)).fetchone()
     return row[0] if row else None
 

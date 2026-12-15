@@ -130,7 +130,8 @@ def backfill(conn, day: str | None = None) -> list[str]:
             out.append(f"{ticker}: no sell suggestion on its card")
             continue
         opened, trig = found
-        status = conn.execute("SELECT thesis_status FROM card_entries WHERE stock_id = ? AND thesis_status IS NOT NULL "
+        status = conn.execute("SELECT CASE WHEN moat_status IS NULL THEN thesis_status END FROM card_entries "
+                              "WHERE stock_id = ? AND (thesis_stage='new' OR thesis_status IS NOT NULL) "
                               "ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
         if not still_holds(trig, grade, status[0] if status else None):
             out.append(f"{ticker}: sell suggestion of {opened} ({trig}), but its trigger is gone now; not asked")

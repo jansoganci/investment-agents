@@ -73,7 +73,8 @@ share against rivals."""
 MOAT_CUSTOMERS = ("consumers", "businesses", "governments", "mixed")
 MOAT_KINDS = ("brand", "switching_cost", "network", "cost_advantage", "scale", "licence", "technology", "none")
 # The words that pick the annual report's paragraphs for the moat (its business and competition sections).
-MOAT_TERMS = ["competition", "competitive", "compete", "brand", "trademark", "patent", "customers", "switching", "market share"]
+MOAT_TERMS = ["competition", "competitive", "compete", "brand", "trademark", "patent", "customers", "switching", "market share",
+              "retention", "renewal", "migration", "installed base", "network effects", "integrated"]
 
 CHECK_SYSTEM = """You check whether a company's thesis is still true after its newest filing. You are given the thesis (why it
 is owned and 3 things that would break it), my later notes, the new numbers, and excerpts. Answer with JSON only:
@@ -133,8 +134,24 @@ class AIPart:
     sell: dict | None = None                # {"trigger", "text", "status": "sent"|"held"}
     notes: list = field(default_factory=list)
 
+    audit_reason: str = "no_ai"
+    company_audit: str = "skipped"
+    moat_reason: str | None = None
+    annual_audit: auditor.AuditResult | None = None
+    annual_filing: str | None = None
+    annual_excerpts: int | None = None
+
+    @property
+    def thesis_stage(self):
+        return "new" if self.thesis else "review" if self.check else None
+
     def lines(self) -> list[str]:
         out = list(self.notes)
+        if self.thesis:
+            out.append("New thesis. No later-period review yet.")
+        out.append(f"Company AI audit: {self.company_audit} ({self.audit_reason}).")
+        if self.moat_reason:
+            out.append(f"Moat evidence: {self.moat_reason}.")
         if self.unverified:  # only the items that count against the entry: a failed moat item never does
             out.append("UNVERIFIED: the auditor disagrees — " + "; ".join(
                 f"{a.audit}: " + ", ".join(f"{i['id']} ({i['reason']})" for i in _real_fails(a)) for a in self.audits
@@ -261,6 +278,11 @@ def ask_why(r, text: str, ctx: Context) -> list[Why]:
 
 # --- the thesis ------------------------------------------------------------------------------------------------------------
 
+def moat_excerpts(annual):
+    budget = (config.settings().get("ai") or {}).get("excerpt_chars", 12000) // 2
+    return filing.excerpts(annual["text"], MOAT_TERMS, budget)
+
+
 def first_thesis(r, why: list[Why], text: str, ctx: Context, annual: dict | None = None) -> dict:
     """`annual`: the last annual report ({"text", "label"}) when the newest filing is a quarter; the moat is read from it."""
     prompt = (f"Company: {ctx.company} ({ctx.ticker}). Lynch type {r.lynch_type}, grade {r.grade}.\nNUMBERS:\n{_facts_block(r)}\n"
@@ -268,14 +290,13 @@ def first_thesis(r, why: list[Why], text: str, ctx: Context, annual: dict | None
               + "\n\nFILING EXCERPTS:\n" + _excerpts(text, ["we sell", "our customers", "segment", "revenue", "competition", "products",
                                                        "competitive", "brand", "patent"]))
     if annual:
-        budget = (config.settings().get("ai") or {}).get("excerpt_chars", 12000) // 2
         prompt += (f"\n\nANNUAL REPORT EXCERPTS ({annual['label']}; the newest filing above is a quarterly report, so take the "
-                   "moat's quote from these):\n" + "\n---\n".join(filing.excerpts(annual["text"], MOAT_TERMS, budget)))
+                   "moat's quote from these):\n" + "\n---\n".join(moat_excerpts(annual)))
 
     def check(d):
-        if not (isinstance(d.get("reasons"), list) and 1 <= len(d["reasons"]) <= 3 and all(isinstance(x, str) and x for x in d["reasons"])):
+        if not (isinstance(d.get("reasons"), list) and 1 <= len(d["reasons"]) <= 3 and all(isinstance(x, str) and x.strip() for x in d["reasons"])):
             raise ValueError("`reasons` must be 1 to 3 sentences")
-        if not (isinstance(d.get("breaks"), list) and len(d["breaks"]) == 3 and all(isinstance(x, str) and x for x in d["breaks"])):
+        if not (isinstance(d.get("breaks"), list) and len(d["breaks"]) == 3 and all(isinstance(x, str) and x.strip() for x in d["breaks"])):
             raise ValueError("`breaks` must be exactly 3 sentences")
         m = d.get("moat")
         if not isinstance(m, dict):
@@ -290,7 +311,11 @@ def first_thesis(r, why: list[Why], text: str, ctx: Context, annual: dict | None
             raise ValueError("`moat.quote` must be text")
 
     data = ask_json("strong", THESIS_SYSTEM, prompt, check, ctx)
-    return {"moat": moat_of(r, data["moat"], text, annual),
+    moat = moat_of(r, data["moat"], text, annual)
+    if moat["status"] == "none":
+        moat["gap"] = ("no_claim" if moat["kind"] == "none" else
+                       "quote_mismatch" if data["moat"].get("quote", "").strip() else "no_quote")
+    return {"moat": moat,
             "reasons": [x.strip() for x in data["reasons"]], "breaks": [x.strip() for x in data["breaks"]]}
 
 
@@ -447,17 +472,58 @@ def reading_items(why: list[Why], thesis: dict | None = None) -> list[dict]:
     return items
 
 
-def should_audit(ctx: Context, r, previous_grade: str | None, data_check: bool) -> set[str]:
-    """Which cards run on this analysis (roadmap, "When agent 3's auditor runs")."""
-    kinds = set()
-    if ctx.first or (previous_grade in ("solid", "weak") and r.grade in ("solid", "weak") and previous_grade != r.grade):
-        kinds |= {"figure", "reading"}
+def audit_plan(ctx, r, previous_grade, data_check, new_thesis):
+    reasons = []
+    if ctx.first:
+        reasons.append("first_card")
+    if new_thesis:
+        reasons.append("first_thesis")
+    if {previous_grade, r.grade} == {"solid", "weak"}:
+        reasons.append("grade_change")
+    kinds = {"figure", "reading"} if reasons else set()
     if data_check:
         kinds.add("figure")
+        reasons.append("data_check")
     sample = (config.settings().get("ai") or {}).get("audit_sample", 5)
     if sample and ctx.rng.randrange(sample) == 0:
         kinds |= {"figure", "reading"}
-    return kinds
+        reasons.append("sampled")
+    return kinds, "+".join(reasons) or ("not_sampled" if sample else "sampling_off")
+
+
+def thesis_items(thesis):
+    """Check factual premises separately from the proposed future thresholds."""
+    if not thesis:
+        return []
+    return [{"id": f"{kind}:{n}", "claim": claim, "kind": kind,
+             "what": "Check against the original filing. A threshold is a proposed test."}
+            for key, kind in (("reasons", "thesis_reason"), ("breaks", "thesis_break"))
+            for n, claim in enumerate(thesis[key], 1)]
+
+
+def company_result(part, planned, r):
+    """Only audits independently scheduled for the company can affect the shared verdict."""
+    checks = [a for a in part.audits if a.audit in planned]
+    if not planned:
+        return "skipped"
+    if any(a.result == "fail" for a in checks):
+        return "fail"
+    if any(a.error for a in checks) or not part.thesis_stage:
+        return "error"
+    if planned != {"figure", "reading"} or {a.audit for a in checks} != planned:
+        return "partial"
+    if any(a.result != "pass" or not a.items for a in checks):
+        return "partial"
+    if len(part.why) != len(why_items(r)) or any(not w.verified for w in part.why):
+        return "partial"
+    if part.thesis and part.thesis["moat"]["status"] == "none":
+        return "partial"
+    return "pass"
+
+
+def should_audit(ctx: Context, r, previous_grade: str | None, data_check: bool) -> set[str]:
+    """Which cards run on this analysis (roadmap, "When agent 3's auditor runs")."""
+    return audit_plan(ctx, r, previous_grade, data_check, False)[0]
 
 
 def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
@@ -473,7 +539,10 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
     try:
         if ctx.previous_thesis is None:
             part.thesis = first_thesis(r, part.why, text, ctx, annual)
-            part.thesis_status = "intact"
+            part.moat_reason = part.thesis["moat"].get("gap")
+            if annual:
+                part.annual_excerpts = len(moat_excerpts(annual))
+                part.annual_filing = annual.get("filing")
         else:
             part.check = thesis_check(r, part.why, text, ctx)
             part.thesis_status = part.check["status"]
@@ -482,9 +551,11 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
 
     previous_grade = ctx.grades[-1] if ctx.grades else None
     data_check = any(f["flag"] == "data_check" for _, f in open_flags(r))
-    kinds = should_audit(ctx, r, previous_grade, data_check)
+    planned, part.audit_reason = audit_plan(ctx, r, previous_grade, data_check, bool(part.thesis))
+    kinds = planned.copy()
     trig = sell.trigger(ctx.in_portfolio, r.grade, ctx.grades, part.thesis_status)
     if trig:
+        part.audit_reason += "+sell"  # private, never exported
         kinds |= {"figure", "reading", "sell"}  # before a sell suggestion everything behind it is checked
 
     done = {}
@@ -501,12 +572,20 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         audit("figure", figure_items(r))
     if "reading" in kinds:
         from_annual = bool(part.thesis and part.thesis["moat"].get("source"))
-        res = audit("reading", reading_items(part.why, None if from_annual else part.thesis))
+        items = reading_items(part.why, None if from_annual else part.thesis)
+        items.extend(thesis_items(part.thesis))
+        res = audit("reading", items)
         if from_annual and part.thesis["moat"]["status"] != "none":
             # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
             res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id)
+            part.annual_audit = res
             part.audits.append(res)
         failed_moat = [i for i in (res.failed() if res is not None else []) if i["id"] == "moat"]
+        if part.thesis and part.thesis["moat"]["status"] != "none":
+            verdict = next((i["verdict"] for i in res.items if i["id"] == "moat"), None)
+            part.moat_reason = ("rejected" if failed_moat else "audit_error" if res.error else
+                                "unconfirmed" if verdict != "pass" else "supported" if
+                                part.thesis["moat"]["status"] == "shown" else "figures_missing_support")
         if failed_moat and part.thesis:
             # the auditor says the quote does not show it: no moat, said apart from a quote that was never found; the rejected
             # quote and the auditor's reason stay on the card so I can judge them (moat quote selection, first step)
@@ -520,6 +599,7 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
     if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":
         part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "
                           "do not show it yet.")
+    part.company_audit = company_result(part, planned, r)
     part.unverified = any(_real_fails(a) for a in part.audits)
 
     if trig:

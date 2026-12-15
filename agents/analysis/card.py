@@ -294,12 +294,20 @@ def data_block(r: Result, source: dict, part=None) -> dict:
     data["info"] = list(r.notes)
     data["gaps"] = [f"{m['figure']} not found ({m['year']})" for m in r.missing]
     if part:
+        data["company_audit"] = part.company_audit
+        data["audit_reason"] = part.audit_reason
+        if part.thesis_stage:
+            data["thesis_stage"] = part.thesis_stage
         if part.thesis_status:
             data["thesis_status"] = part.thesis_status
         if part.thesis and part.thesis.get("moat"):  # roadmap 10.6, B1
             m = part.thesis["moat"]
             data["moat"] = {"customer": m["customer"], "kind": m["kind"], "status": m["status"], "why": m["why"],
                             "quote": m["quote"] or None}
+            data["moat"]["evidence_check"] = part.moat_reason
+            if part.annual_excerpts is not None:
+                data["moat"]["annual_filing"] = part.annual_filing
+                data["moat"]["annual_excerpts"] = part.annual_excerpts
             if m.get("source"):  # the quote is from the annual report, not the newest filing
                 data["moat"]["source"] = m["source"]
             if m.get("rejected"):  # a quote was found, but the auditor says it does not show the moat

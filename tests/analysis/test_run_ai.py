@@ -30,7 +30,7 @@ def test_the_first_ai_run_writes_the_thesis_the_answers_and_the_audits(db, env, 
     assert "What would break it:\n1. Revenue growth turns negative." in body and "3. A major customer leaves." in body
     assert "moat:" in body and "kind: technology" in body  # the data block keeps the moat too
     entry = db.execute("SELECT thesis_status, unverified, moat_customer, moat_kind, moat_status FROM card_entries").fetchone()
-    assert entry == ("intact", 0, "businesses", "technology", "shown")
+    assert entry == (None, 0, "businesses", "technology", "shown")
     assert "Moat: technology · customers: businesses" in out.text
     assert sorted(x[0] for x in db.execute("SELECT audit FROM audits")) == ["figure", "reading"]  # a first card: cards 1 + 2
     assert db.execute("SELECT count(*) FROM ai_calls").fetchone()[0] == len(fake.calls) >= 4
@@ -235,3 +235,29 @@ def test_a_failed_thesis_check_says_the_old_thesis_stands(db, env, src, monkeypa
     last = entries_of("NVDA")[-1]["body"]
     assert "Unchanged — see the thesis of 2026-10-06. Not checked this time" in last
     assert card.last_thesis(drive.find_card("NVDA").read_text())[0] == "2026-10-06"
+
+
+def test_first_thesis_after_numbers_only_audits_all_reasons_and_breaks(db, src, monkeypatch):
+    import random
+    from agents.portfolio.watch import _thesis
+
+    run.analyze(db, "NVDA", src, today="2026-10-01")
+    FakeAI(handler()).install(monkeypatch)
+    result = run.analyze(db, "NVDA", src, today="2026-10-06", use_ai=True, rng=random.Random(1))
+    stage, status, reason, verdict = db.execute(
+        "SELECT thesis_stage, thesis_status, audit_reason, company_audit FROM card_entries ORDER BY id DESC").fetchone()
+    assert stage == "new" and status is None and "first_thesis" in reason and "sampled" not in reason
+    assert verdict == "pass" and _thesis(db, result.stock_id) is None
+    checks = db.execute("SELECT audit, detail FROM audits ORDER BY id").fetchall()
+    assert [kind for kind, _ in checks] == ["figure", "reading"]
+    ids = {item["id"] for item in json.loads(checks[1][1])["items"]}
+    assert {"thesis_reason:1", "thesis_reason:2", "thesis_break:1", "thesis_break:2", "thesis_break:3"} <= ids
+    run.analyze(db, "NVDA", src, today="2026-10-13", use_ai=True)
+    assert db.execute("SELECT thesis_stage, thesis_status FROM card_entries ORDER BY id DESC").fetchone() == ("review", "intact")
+
+
+def test_annual_audit_retains_real_source(db, monkeypatch):
+    FakeAI(annual_handler()).install(monkeypatch)
+    run.analyze(db, "NVDA", AnnualSources(), use_ai=True)
+    assert db.execute("SELECT filing FROM audits ORDER BY id DESC").fetchone()[0] == ANNUAL["filing"]
+    assert db.execute("SELECT moat_reason FROM card_entries").fetchone()[0] == "supported"
