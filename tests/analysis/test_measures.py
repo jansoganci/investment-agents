@@ -291,3 +291,43 @@ def test_the_10y_reaches_the_price_line_and_the_grade_does_not_move():
     tied = run("KO", market_value=3.0e11, ten_year=0.045, ten_year_as_of="2026-12-11")
     assert tied.price["ten_year"] == 0.045 and tied.price["ten_year_as_of"] == "2026-12-11"
     assert (tied.grade, tied.measures) == (plain.grade, plain.measures)
+
+
+def _quarterly_intensity(missing=False):
+    # Three years separate the two September TTM ends. June is a different period.
+    raw = {}
+    for tag, annual, ytd in [
+        ("Revenues", [190000, 211915, 240000, 260000, 331839], [50122, 56517, 77673, 92279]),
+        ("PaymentsToAcquirePropertyPlantAndEquipment", [21000, 28107, 44000, 64000, 115948], [6283, 9917, 19394, 39367]),
+    ]:
+        rows = [dict(form="10-K", start=f"{y-1}-07-01", end=f"{y}-06-30", filed=f"{y}-07-25", val=v)
+                for y, v in enumerate(annual, 2022)]
+        rows.extend(dict(form="10-Q", start=f"{y}-07-01", end=f"{y}-09-30", filed=f"{y}-10-25", val=v)
+                    for y, v in zip([2022, 2023, 2025, 2026], ytd) if not (missing and y == 2022))
+        raw[tag] = {"units": {"USD": rows}}
+    facts = Facts({"facts": {"us-gaap": raw}})
+    return analyse(facts, "TEST", Market(splits=[]))
+
+
+def test_three_year_change_uses_the_same_quarter_and_excludes_overlap():
+    r = _quarterly_intensity()
+    ci = r.measures["capital_intensity"]
+    assert (ci["comparison_start"], ci["comparison_end"], ci["comparison_basis"]) == ("2023-09-30", "2026-09-30", "ttm")
+    assert ci["value_3y_ago"] == pytest.approx(31741/218310)
+    assert ci["change_3y"] == pytest.approx((135921/346445 - 31741/218310)*100)
+    assert any(f["flag"] == "capex_rising" for f in r.flags)
+    assert "2023-09-30" not in r.ends
+
+
+def test_missing_comparable_ytd_never_falls_back_to_june_or_zero():
+    r = _quarterly_intensity(missing=True)
+    ci = r.measures["capital_intensity"]
+    assert ci["value"] == pytest.approx(135921/346445) and ci["change_3y"] is None
+    assert not any(f["flag"] == "capex_rising" for f in r.flags)
+
+
+def test_calendar_gaps_and_leap_days():
+    from shared.sec.facts import matched_year
+    assert matched_year("2024-02-29", 3, ["2021-02-28"]) == "2021-02-28"
+    assert matched_year("2026-09-26", 3, ["2023-09-30"]) == "2023-09-30"
+    assert matched_year("2026-09-30", 3, ["2023-06-30", "2022-09-30"]) is None

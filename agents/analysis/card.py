@@ -241,7 +241,9 @@ def data_block(r: Result, source: dict, part=None) -> dict:
         if m.get("info_only"):  # A4 capital intensity, A1 tangible return: no mark and never decisive (roadmap 10.6)
             item = {"value": _num(m["value"])}
             if m.get("change_3y") is not None:
-                item["change_3y_points"] = round(m["change_3y"], 1)
+                item["change_3y_points"] = round(m["change_3y"], 2)
+                for key in ("comparison_start", "comparison_end", "comparison_basis"):
+                    item[key] = m[key]
         else:
             item = {"value": _num(m["value"]), "mark": m["mark"] or NOT_COMPUTED,
                     "decisive": "yes" if m["decisive"] else "no"}

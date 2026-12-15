@@ -18,6 +18,7 @@ annual only.
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -34,6 +35,17 @@ def _d(s: str) -> date:
 
 def _days(a: str, b: str) -> int:
     return (_d(b) - _d(a)).days
+
+
+def matched_year(end: str, years: int, candidates: list[str]) -> str | None:
+    """Same fiscal period, allowing the usual drift for a 52/53-week calendar."""
+    d = _d(end)
+    try:
+        target = d.replace(year=d.year - years)
+    except ValueError:  # February 29
+        target = d.replace(year=d.year - years, day=28)
+    matches = [e for e in candidates if abs((_d(e) - target).days) < SAME_DAY]
+    return matches[0] if len(matches) == 1 else None
 
 
 @dataclass
@@ -186,6 +198,30 @@ class Facts:
             return None
         return Value(fy.value + ytd.value - prev.value, tag, ytd.form, ytd.accn, end, ytd.filed,
                      ttm={"annual": fy.value, "ytd": ytd.value, "ytd_previous_year": prev.value})
+
+    def prior_ttm_intensity(self) -> tuple[str, float] | None:
+        """Reconstruct just the comparable TTM, without adding it to the annual series or missing-data queue."""
+        if not self.ttm_end:
+            return None
+        base = matched_year(self.annual_ends[-1], 3, self.annual_ends)
+        if not base:
+            return None
+        prior = matched_year(base, 1, self.annual_ends)
+        if not prior:
+            return None
+        ends = sorted({row["end"] for tag in self.syn["revenue"] for row in self._rows(tag, self.currency)
+                       if row.get("form") in FORMS_QUARTER and "start" in row
+                       and abs(_days(base, row["start"]) - 1) < SAME_DAY})
+        end = matched_year(self.ttm_end, 3, ends)
+        if end is None:
+            return None
+        # _lookup reads the raw tags using the two preceding year ends. No mutation of the live view.
+        past = copy(self)
+        past.ttm_end, past.annual_ends = end, [prior, base]
+        rev, spend = past._lookup("revenue", end), past._lookup("capex", end)
+        if not rev or not spend or rev.value <= 0 or rev.end != end or spend.end != end:
+            return None
+        return end, spend.value / rev.value
 
     def _shares(self, tag: str, unit: str, end: str) -> Value | None:
         if end != self.ttm_end:
