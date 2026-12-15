@@ -120,6 +120,7 @@ class Context:
     model: str | None = None                # a one-off model for the strong job (/analyze KO opus-5.5)
     news: list | None = None
     models: list = field(default_factory=list)   # provider:model that really answered, in order
+    full_audit: bool = False               # explicit /analyze TICKER --audit
     no_fallback: bool = False               # the strong-model test: no other model may answer instead
 
 
@@ -481,6 +482,8 @@ def audit_plan(ctx, r, previous_grade, data_check, new_thesis):
         reasons.append("first_card")
     if new_thesis:
         reasons.append("first_thesis")
+    if ctx.full_audit:
+        reasons.append("requested")
     if {previous_grade, r.grade} == {"solid", "weak"}:
         reasons.append("grade_change")
     kinds = {"figure", "reading"} if reasons else set()
@@ -492,6 +495,22 @@ def audit_plan(ctx, r, previous_grade, data_check, new_thesis):
         kinds |= {"figure", "reading"}
         reasons.append("sampled")
     return kinds, "+".join(reasons) or ("not_sampled" if sample else "sampling_off")
+
+
+def saved_thesis_claims(text):
+    """Read only the numbered lists written by thesis_text. Never treat notes or the old moat as new evidence."""
+    def numbered(section):
+        pieces = re.split(r"^(\d+)\. ", section.strip(), flags=re.M)
+        if pieces[0] or pieces[1::2] != [str(n) for n in range(1, len(pieces[1::2]) + 1)]:
+            return []
+        return [piece.strip() for piece in pieces[2::2]]
+
+    _, start, lists = text.partition("Why it is owned:\n")
+    reasons, middle, breaks = lists.partition("\nWhat would break it:\n")
+    reasons, breaks = numbered(reasons), numbered(breaks)
+    if start and middle and 1 <= len(reasons) <= 3 and len(breaks) == 3 and all(reasons + breaks):
+        return {"reasons": reasons, "breaks": breaks}
+    return None
 
 
 def thesis_items(thesis):
@@ -514,6 +533,8 @@ def company_result(part, planned, r):
     if any(a.error for a in checks) or not part.thesis_stage:
         return "error"
     if planned != {"figure", "reading"} or {a.audit for a in checks} != planned:
+        return "partial"
+    if any(a.annual_source and not a.annual_source["excerpts"] for a in checks):
         return "partial"
     if any(a.result != "pass" or not a.items for a in checks):
         return "partial"
@@ -562,11 +583,19 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         kinds |= {"figure", "reading", "sell"}  # before a sell suggestion everything behind it is checked
 
     done = {}
+    claims = part.thesis
+    if ctx.full_audit and ctx.previous_thesis:
+        claims = saved_thesis_claims(ctx.previous_thesis)
+        if not claims:
+            part.notes.append("Saved thesis lists could not be parsed. Evidence review incomplete.")
 
     def audit(kind, items):
         if kind in done or not items:
             return done.get(kind)
-        res = auditor.audit(kind, items, text, run=ctx.run, stock_id=ctx.stock_id)  # any family (my decision, 2026-10-09)
+        extra = {}
+        if kind == "reading" and claims and annual:
+            extra["annual"] = annual
+        res = auditor.audit(kind, items, text, run=ctx.run, stock_id=ctx.stock_id, **extra)  # any family (my decision, 2026-10-09)
         part.audits.append(res)
         done[kind] = res
         return res
@@ -576,7 +605,7 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
     if "reading" in kinds:
         from_annual = bool(part.thesis and part.thesis["moat"].get("source"))
         items = reading_items(part.why, None if from_annual else part.thesis)
-        items.extend(thesis_items(part.thesis))
+        items.extend(thesis_items(claims))
         res = audit("reading", items)
         if from_annual and part.thesis["moat"]["status"] != "none":
             # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
@@ -603,6 +632,8 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "
                           "do not show it yet.")
     part.company_audit = company_result(part, planned, r)
+    if ctx.full_audit and ctx.previous_thesis and not claims and part.company_audit == "pass":
+        part.company_audit = "partial"
     part.unverified = any(_real_fails(a) for a in part.audits)
 
     if trig:

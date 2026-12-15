@@ -45,6 +45,8 @@ class AuditResult:
     cost_usd: float | None = None
     error: str | None = None          # the auditor could not answer (all providers failed, bad answer): no verdict
 
+    annual_source: dict | None = None  # local evidence coverage, never part of the public company summary
+
     def failed(self) -> list[dict]:
         return [i for i in self.items if i["verdict"] == "fail"]
 
@@ -64,8 +66,29 @@ def parse_items(text: str) -> list[dict]:
     return data
 
 
+def _annual_excerpts(text, items, budget):
+    """Take a relevant passage per claim first, then fill unused space. Keep the original text for quotes."""
+    words = [sorted(set(re.findall(r"[a-z][a-z-]{3,}", i["claim"].lower())))[:40] for i in items]
+    selected = []
+    for group in words:
+        hits = filing.excerpts(text, group, budget, per_paragraph=min(1500, budget))
+        if hits:
+            best = max(hits, key=lambda p: sum(w in p.lower() for w in group))
+            if best not in selected:
+                selected.append(best)
+    combined = sorted({word for group in words for word in group})[:80]
+    candidates = selected + filing.excerpts(text, combined, budget)
+    result = []
+    for paragraph in candidates:
+        size = len(paragraph) + (5 if result else 0)
+        if paragraph not in result and size <= budget:
+            result.append(paragraph)
+            budget -= size
+    return result
+
+
 def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, model: str | None = None,
-          exclude_families: set | None = None) -> AuditResult:
+          exclude_families: set | None = None, annual: dict | None = None) -> AuditResult:
     """`items`: [{"id", "claim", ...}]; `text`: the filing text the quotes must be found in."""
     if kind not in KINDS:
         raise ValueError(f"unknown audit '{kind}'")
@@ -76,12 +99,20 @@ def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, m
     # the rows that print our figures come first, found by value (roadmap rule 41: GE's statement rows never reached the
     # excerpts by their words); the paragraphs chosen by words fill what is left
     rows = filing.rows_with(text, [x for i in items for x in i.get("values", [])], cfg.get("row_chars", 4000))
-    excerpts = filing.excerpts(text, sorted(terms)[:60], limit - sum(len(r) + 5 for r in rows))
+    # Reserve distinct space for each filing. Only thesis premises may use the older annual report.
+    thesis = [i for i in items if i.get("kind") in ("thesis_reason", "thesis_break")]
+    use_annual = bool(kind == "reading" and thesis and annual and annual.get("filing") and annual.get("text"))
+    budget = limit - sum(len(r) + 5 for r in rows)
+    annual_budget = budget // 2 if use_annual else 0
+    excerpts = filing.excerpts(text, sorted(terms)[:60], budget - annual_budget)
     prompt = json.dumps({"items": [{k: v for k, v in i.items() if k not in ("terms", "values")} for i in items]},
                         ensure_ascii=False, indent=1)
     if rows:
         prompt += "\n\nFILING ROWS THAT PRINT OUR FIGURES:\n" + "\n---\n".join(rows)
     prompt += "\n\nFILING EXCERPTS:\n" + "\n---\n".join(excerpts)
+    if use_annual:
+        extra = _annual_excerpts(annual["text"], thesis, annual_budget)
+        prompt += f"\n\nANNUAL REPORT EXCERPTS ({annual['label']}, thesis items only):\n" + "\n---\n".join(extra)
     try:
         reply = ai.call("auditor", prompt, system=ENGINE + card_text(kind), run=run, stock_id=stock_id, model=model,
                         exclude_families=exclude_families)
@@ -100,12 +131,23 @@ def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, m
         quote = (p.get("quote") or "").strip()
         reason = p.get("reason") or ""
         needs_number = kind in ("figure", "sell") and not re.search(r"\d", quote)  # "in millions" proves nothing about a figure
-        if verdict in ("pass", "fail") and (needs_number or not filing.quote_ok(text, quote, cfg.get("min_quote_chars", 20))):
+        minimum = cfg.get("min_quote_chars", 20)
+        verified = filing.quote_ok(text, quote, minimum)
+        source = {}
+        if use_annual and i in thesis and verdict in ("pass", "fail"):
+            # Never allow a sentence manufactured across document boundaries. Keep the accession local.
+            if verified:
+                source = {"source": "current"}
+            elif filing.quote_ok(annual["text"], quote, minimum):
+                verified = True
+                source = {"source": "annual", "filing": annual["filing"]}
+        if verdict in ("pass", "fail") and (needs_number or not verified):
             # a verdict that does not carry a real quote is not believed (a fail without evidence would be as bad as a pass)
             verdict, reason = "not_found", f"no verified quote ({reason})".strip()
-        out.append({"id": str(i["id"]), "verdict": verdict, "quote": quote, "reason": reason})
+        out.append({"id": str(i["id"]), "verdict": verdict, "quote": quote, "reason": reason, **source})
     result = overall(out)
-    return AuditResult(kind, result, out, model=reply.model, cost_usd=reply.cost_usd)
+    coverage = {"filing": annual["filing"], "excerpts": len(extra)} if use_annual else None
+    return AuditResult(kind, result, out, model=reply.model, cost_usd=reply.cost_usd, annual_source=coverage)
 
 
 def overall(items: list[dict]) -> str:
@@ -120,6 +162,8 @@ def save(conn, stock_id: int | None, result: AuditResult, filing_accn: str | Non
          *, card_entry_id: int | None = None) -> int:
     """One row in `audits` (inside the caller's write lock)."""
     detail = {"items": result.items}
+    if result.annual_source:
+        detail["annual_source"] = result.annual_source
     if result.error:
         detail["error"] = result.error
     cur = conn.execute("INSERT INTO audits (stock_id, audit, result, detail, model, cost_usd, created_at, filing, card_entry_id) "
