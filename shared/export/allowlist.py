@@ -3,7 +3,9 @@ or column is refused by SQLite itself. Writing is checked field by field before 
 
 from __future__ import annotations
 
+import math
 import sqlite3
+from datetime import date
 
 from shared.export.weeks import WEEK_RE
 
@@ -13,7 +15,7 @@ READS = {
     "counts": {"id", "run_at", "kind", "key", "label", "posts_7d", "rank", "has_card"},
     "stocks": {"id", "ticker", "company", "exchange", "sector", "grade", "lynch_type", "status", "last_entry"},
     "tags": {"tag", "maps_to", "exchange", "status"},
-    "card_entries": {"id", "stock_id", "date", "grade", "lynch_type", "thesis_status"},
+    "card_entries": {"id", "stock_id", "record", "date", "grade", "lynch_type", "thesis_status"},
     "missing_data": {"id", "stock_id", "year", "figure", "status", "created_at"},
     "financials": {"stock_id", "figure", "period_end", "source", "void"},
 }
@@ -80,17 +82,48 @@ def check_index(doc: dict) -> None:
     _need(doc["schema"] == 1 and doc["sample"] is False and doc["latest"] == doc["weeks"][-1], "index content")
 
 
+def iso_day(value) -> bool:
+    try:
+        return isinstance(value, str) and date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+def valid_close(value) -> bool:
+    return type(value) in (int, float) and 0 < value < math.inf
+
+
+def _check_analysis(data, backfilled: bool) -> None:
+    if data is None:
+        return
+    _need(not backfilled and isinstance(data, dict) and set(data) == {"price", "grade_history"}, "analysis fields")
+    history = data["grade_history"]
+    _need(isinstance(history, list) and history, "fundamental history")
+    for row in history:
+        _need(isinstance(row, dict) and set(row) == {"date", "grade"}, "history fields")
+        _need(iso_day(row["date"]) and row["grade"] in tuple(GRADES), "history date or grade")
+    price = data["price"]
+    if price is not None:
+        _need(isinstance(price, dict) and set(price) == {"value", "as_of"}, "price fields")
+        _need(valid_close(price["value"]) and iso_day(price["as_of"])
+              and price["as_of"] <= history[-1]["date"], "close or trading day")
+
+
 def check_cards(doc: dict) -> None:
     """A card file, weekly or latest.json (decision-desk AJAN_PLANI.md; docs/EXPORT_CARDS_PLAN.md). Never a portfolio field."""
     from agents.analysis.ask import HELP
 
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
-    _need(doc["schema"] == 1 and doc["sample"] is False and isinstance(doc["generated_at"], str), "cards schema / sample")
+    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2) and doc["sample"] is False
+          and isinstance(doc["generated_at"], str), "cards schema / sample")
     _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
     _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")
     _need(isinstance(doc["cards"], list), "cards list")
+    fields = CARD_FIELDS + ("analysis",) if doc["schema"] == 2 else CARD_FIELDS
     for card in doc["cards"]:
-        _need(tuple(card) == CARD_FIELDS, f"card fields {list(card)}")
+        _need(isinstance(card, dict) and tuple(card) == fields, "card fields")
+        if doc["schema"] == 2:
+            _check_analysis(card["analysis"], doc["backfilled"])
         _need(isinstance(card["ticker"], str) and card["ticker"] != "", "card ticker")
         allowed = STOCK_STATUSES if doc["backfilled"] else STOCK_STATUSES - {None}
         _need(card["status"] in allowed, f"card status {card['status']!r}")

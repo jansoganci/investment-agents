@@ -1,5 +1,24 @@
 # EXPORT_CARDS_PLAN — weekly card files and missing figures for Decision Desk
 
+## Current contract · 2026-12-15
+
+The reader must support both schemas before enabling this writer. New live card files use schema 2.
+Schema 1 remains valid for old and backfilled weeks. Neither the weekly counter nor the database changes.
+This section supersedes the original schema 1 plan below.
+
+- Each schema 2 card adds `analysis`. It is null by default. Only a matching card with an explicit
+  `publish: yes` header and fundamental records is eligible. No export sets this permission.
+- `analysis.grade_history` is the complete ordered list of fundamental entries for that stock, each containing
+  only `date` and `grade`. The insertion order matches Agent 3. Separate entries on the same day are retained.
+  Each file is self-contained. Never concatenate weeks or infer a new analysis from a repeated weekly grade.
+- `analysis.price` is either null or the raw close `value` and its trading day `as_of` from the latest matching
+  fundamental block. The analysis day, filing date and the date of the Treasury yield are not fallback quote dates.
+  Legacy cards without a dated quote keep a null price until a new analysis supplies it.
+- The exporter never sends the full Markdown, the portfolio, valuations or sell questions. Disabling publication
+  affects future exports only. Existing finalized files and their history are preserved.
+
+## Original plan
+
 Status: **built (leg 2), 2026-12-06** — the owner approved building it right after the plan ("bitince başlat, implement et",
 2026-12-06). Stacked on the cards branch (PR #19, on the publish PR #17); merge those first. Written from `main` at `ef5c6ad`.
 
