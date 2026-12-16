@@ -1,8 +1,10 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability, cash flow, financial strength and capital efficiency selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
+**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability, cash flow, financial strength, capital efficiency and capital allocation selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
 
-**Next question** — Should management and capital allocation show the change in split-adjusted diluted shares? Discuss one metric at a time.
+**Next question** — Should we show the existing moat kind and evidence status together? Discuss one metric at a time.
+
+**Capital allocation** | No new qualitative AI assessment. Keep development and testing costs low. Existing dividend coverage across years is distinct from each period’s payout ratio. Verify zero dividends separately from missing data.
 
 **Capital efficiency** | Display both returns by fiscal year and TTM. Existing summary measures do not provide the full series. Keep scoring separate.
 
