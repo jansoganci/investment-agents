@@ -34,6 +34,9 @@ SPLIT_FACTORS = SPLIT_RATIOS + FRACTIONAL_SPLITS
 SPLIT_FACTORS += tuple(1 / x for x in SPLIT_FACTORS)
 COMMON_BASIC = "NetIncomeLossAvailableToCommonStockholdersBasic"
 COMMON_DILUTED = "NetIncomeLossAvailableToCommonStockholdersDiluted"
+# Provider adjustments for distributions of other companies' shares.
+# GE HealthCare (0001193125-23-001157) and Vernova (0000040545-24-000097).
+SPINOFFS = {("40545", "2023-01-04"): 1.281, ("40545", "2024-04-02"): 1.253}
 SAME_DAY = 10  # fiscal-year ends less than 10 days apart are the same year (52/53-week years)
 
 
@@ -142,6 +145,7 @@ class Facts:
         self.currency = self._currency()
         self.sic = int(submissions["sic"]) if submissions and str(submissions.get("sic") or "").isdigit() else None
         self.name = (submissions or {}).get("name") or companyfacts.get("entityName")
+        self.cik = str(companyfacts.get("cik") or (submissions or {}).get("cik") or "").lstrip("0")
         fys = [r["fy"] for body in self.raw.values() for rows in body["units"].values() for r in rows
                if r.get("form") in FORMS_ANNUAL and r.get("fy")]
         self.first_fy = min(fys) if fys else None
@@ -178,6 +182,12 @@ class Facts:
         if kind == "per_share":
             return f"{self.currency}/shares"
         return self.currency
+
+    def share_splits(self, events):
+        """Exclude only verified distributions from share math. Preserve the original price history."""
+        if not events:
+            return events
+        return [(day, ratio) for day, ratio in events if SPINOFFS.get((self.cik, day)) != ratio]
 
     def _rows(self, tag: str, unit: str) -> list[dict]:
         return self.raw.get(tag, {}).get("units", {}).get(unit, [])
@@ -372,6 +382,10 @@ class Facts:
         """Same filing only. Reject an unmatched or subsequently revised earnings fact."""
         values = self._period_values(v, tag, self.currency)
         for row in self._rows(tag, self.currency):
+            # Proxy compensation tables can repeat rounded profits. They do
+            # not amend the statements used to reconcile share units and EPS.
+            if row.get("form") in {"DEF 14A", "DEF 14A/A"}:
+                continue
             if row.get("start") != v.start or row["end"] != v.end or row.get("accn") == v.accn:
                 continue
             if not values or (row.get("filed", "") >= v.filed and row["val"] not in values):

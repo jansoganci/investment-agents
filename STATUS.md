@@ -6,9 +6,11 @@
 
 **Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
 
-**Financial accuracy** | [#54](https://github.com/jansoganci/investment-agents/pull/54) passed the original NVDA checks. The second audit and first isolated Air run identified fractional splits, rounding, common earnings and missing pretax inputs. Offline checks now include KO, GE, BA and MCD statement examples. See [the approved decisions](DECISIONS.md).
+**Financial accuracy** | [#55](https://github.com/jansoganci/investment-agents/pull/55) fixed the six target cases. The isolated Air replay recorded 13 passes, two failures and two partial results. MCD lost seven share rows and PEG. GE lost long-period share changes. Decision Desk accepted extra root keys. The original submissions responses could not be reconstructed exactly.
 
-**Next step** | Replay the same saved SEC and Yahoo inputs for NVDA, KO, GE, BA, MCD and MSFT in fresh local folders. Verify both commits, dated ratios and the schema 5 reader. The previous Air reader only supported schemas 1 to 4. The saved submissions were retrieved again after a filename collision. Record any replay limitation. No production deployment or publication. Presentation and frontend work still wait.
+**Changes under test** | Ignore proxy repeats when checking statement revisions and exclude two verified GE distributions from share calculations. [Financial tests](tests/analysis/test_financial_accuracy.py) exercise seven synthetic ledger rows and PEG, the saved GE sample and unverified events. No production refresh.
+
+**Next step** | Replay only MCD and GE on the Air against the same saved inputs. Compare MCD PEG with 1.884578, check GE share growth and explain the grade. Validate the saved six-card export with the updated Decision Desk reader. Do not start UI work before acceptance.
 
 **Valuation** | P/E uses positive common earnings. PEG retains the existing dates and cap. Both FCF yields keep their prior definitions and market value.
 

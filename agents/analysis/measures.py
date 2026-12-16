@@ -268,9 +268,10 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     hy = hy[-6:]
     adj = dict(shares)
     confirmed = []
-    if market.splits is not None and Y:
+    splits = facts.share_splits(market.splits)
+    if splits is not None and Y:
         window = date.fromordinal(date.fromisoformat(Y[0]).toordinal() - 400).isoformat()
-        confirmed = [ratio for d_, ratio in market.splits if d_ >= window]
+        confirmed = [ratio for d_, ratio in splits if d_ >= window]
     split_bad, split_notes = False, []
     for a_, b_ in zip(hy, hy[1:]):
         if not adj.get(a_):
@@ -280,8 +281,8 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         # both filing dates and the observed jump, as in the comparison.
         earlier, later = get("shares")[a_], get("shares")[b_]
         if any(min(earlier.filed, later.filed) < day <= max(earlier.filed, later.filed)
-               and .5 < k < 2 and abs(k - 1) >= .06 for day, k in market.splits or ()):
-            hit = share_factor(earlier, later, market.splits)
+               and .5 < k < 2 and abs(k - 1) >= .06 for day, k in splits or ()):
+            hit = share_factor(earlier, later, splits)
             if hit is None:
                 split_bad = True
                 split_notes.append("fractional split does not match share counts")
@@ -520,7 +521,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     # The grading series ends in a single quarter, not the weighted TTM denominator.
     bases = dict(r.figures["shares"])
     if facts.ttm_end:
-        basis, current = facts.trailing_per_share(market.splits)
+        basis, current = facts.trailing_per_share(splits)
         bases[last] = basis
         # Replace the market-independent estimate even if a supplied split
         # invalidates it. Never write market-specific results into the SEC cache.
@@ -533,7 +534,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     growth = None
     if (first and final and bases.get(i3) and bases.get(last)
             and first.accn == bases[i3].accn and final.accn == bases[last].accn):
-        factor = share_factor(bases[i3], bases[last], market.splits)
+        factor = share_factor(bases[i3], bases[last], splits)
         if factor:
             growth = _cagr(first.value / factor, final.value, n3)
     r.price = price_line(market, fcf3, fcf.get(last), facts.common_income(last), divs.get(last), growth)

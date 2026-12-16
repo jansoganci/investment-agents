@@ -276,3 +276,55 @@ def test_misaligned_annual_and_interim_periods_cannot_supply_price_or_returns():
     f = Facts(raw)
     assert f.common_income(f.ttm_end) is None
     assert f.comparison_pretax(f.ttm_end) is None
+
+
+def test_mixed_share_units_and_peg_survive_rounded_proxy_earnings(db):
+    from agents.analysis.run import _save_financials
+
+    # MCD pattern: full counts followed by counts in millions. A later
+    # proxy repeats the 2021 earnings figure at lower precision.
+    raw = filings()
+    for row in rows(raw, SHARES, "shares"):
+        if row["end"] <= "2020-12-31":
+            row["val"] *= 1e6
+    net = rows(raw, "NetIncomeLoss")
+    net[-1]["val"] = 12
+    rows(raw, "EarningsPerShareDiluted", "USD/shares")[-1]["val"] = 1.2
+    for row in net:
+        row["val"] *= 1e6
+    annual = next(row for row in net if row["end"] == "2021-12-31")
+    annual["val"] += 1234
+    net.append(dict(annual, accn="proxy", form="DEF 14A", filed="2024-04-01", val=20e6))
+    facts, market = Facts(raw), Market(market_value=360e6)
+    result = analyse(facts, "MCD", market)
+    assert result.series["shares"] == dict.fromkeys(result.ends, 10e6)
+    assert result.price["peg"] == pytest.approx((360 / 22) / (((22 / 20)**(365.25 / 1277) - 1) * 100))
+    result.comparison = comparison(facts, market)
+    stock = db.execute("INSERT INTO stocks (cik, ticker, company, status, in_portfolio, created_at) "
+                       "VALUES ('63908', 'MCD', 'Example', 'candidate', 'no', '2026-12-16')")
+    _save_financials(db, stock.lastrowid, facts, result, "2026-12-16")
+    saved = db.execute("SELECT period_type, period_end, value FROM financials WHERE figure='shares' "
+                       "ORDER BY period_end").fetchall()
+    assert saved == [("annual", f"{y}-12-31", 10e6) for y in range(2020, 2026)] + [("ttm", "2026-06-30", 10e6)]
+
+
+def test_ge_distributions_do_not_change_the_parent_share_basis():
+    events = [("2021-08-02", .125), ("2023-01-04", 1.281), ("2024-04-02", 1.253)]
+    f = Facts(sec_facts("GE"), sec_submissions("GE"))
+    market = Market(splits=events.copy())
+    result = analyse(f, "GE", market)
+    assert result.measures["share_count"]["value"] == pytest.approx(1047 / 1095 - 1)
+    assert result.grade == "solid"
+    expected = comparison(f, Market(splits=events[:1]))
+    assert all(row["shares"] is not None for row in expected["growth"])
+    assert comparison(f, market)["growth"] == expected["growth"]
+    assert market.splits == events
+
+
+@pytest.mark.parametrize("cik,date,ratio", [(1, "2024-04-02", 1.253), (40545, "2024-04-03", 1.253),
+                                           (40545, "2024-04-02", 1.27)])
+def test_unknown_distributions_still_block_ambiguous_shares(cik, date, ratio):
+    f = Facts(dict(sec_facts("GE"), cik=cik))
+    market = Market(splits=[(date, ratio)])
+    assert analyse(f, "GE", market).measures["share_count"]["value"] is None
+    assert comparison(f, market)["growth"][-1]["shares"] is None
