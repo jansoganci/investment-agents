@@ -12,7 +12,7 @@ Missing is not zero: a figure that is not found is simply absent (None), never 0
 
 The last 4 quarters (TTM, US filers with a 10-Q newer than the last annual report): a flow figure = the last annual figure +
 this year-to-date − last year's same period (= the 4 latest quarters summed; Q4 is the year minus 9 months). SEC reports cash
-flow cumulatively, so this works for every flow figure. Balance-sheet figures come from the latest quarter. 20-F filers are
+flow cumulatively. EPS instead needs the diluted average across the same days. Balance-sheet figures come from the latest quarter. 20-F filers are
 annual only.
 """
 
@@ -21,12 +21,14 @@ from __future__ import annotations
 from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date
-from math import isfinite
+from math import isfinite, prod
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
                                  UNIT_KIND, debt_balance_names)
 
+SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 20)
+SPLIT_FACTORS = SPLIT_RATIOS + tuple(1 / x for x in SPLIT_RATIOS)
 SAME_DAY = 10  # fiscal-year ends less than 10 days apart are the same year (52/53-week years)
 
 
@@ -64,6 +66,28 @@ class Value:
     @property
     def tags(self) -> list[str]:
         return list(self.parts) if self.parts else [self.tag]
+
+
+def share_factor(a: Value, b: Value, splits) -> float | None:
+    """Multiplier from a's share basis to b's. A restatement can postdate the period by years."""
+    if not all(isfinite(x.value) and x.value > 0 for x in (a, b)):
+        return None
+    if a.filed > b.filed:
+        factor = share_factor(b, a, splits)
+        return 1 / factor if factor else None
+    change = b.value / a.value
+    events = [k for day, k in splits or () if a.filed < day <= b.filed and k in SPLIT_FACTORS]
+    if events:
+        factor = prod(events)
+        if abs(change / factor - 1) < .06:
+            return factor
+        # Similar counts may already include the action. Never apply it twice.
+        if abs(change - 1) >= .06:
+            return None
+    # A possible 2:1 (or reverse) jump or larger needs confirmation.
+    if change <= .5 * 1.06 or change >= 2 * .94:
+        return None
+    return 1
 
 
 class Facts:
@@ -186,6 +210,17 @@ class Facts:
     def _flow(self, tag: str, unit: str, end: str) -> Value | None:
         if end != self.ttm_end:
             return self._best(tag, unit, end, FORMS_ANNUAL, duration=(350, 380))
+        if tag in self.syn["eps"]:
+            return self.trailing_per_share()[1]
+        parts = self._ttm_parts(tag, unit)
+        if not parts:
+            return None
+        fy, ytd, prev = parts
+        return Value(fy.value + ytd.value - prev.value, tag, ytd.form, ytd.accn, end, ytd.filed,
+                     ttm={"annual": fy.value, "ytd": ytd.value, "ytd_previous_year": prev.value})
+
+    def _ttm_parts(self, tag, unit):
+        end = self.ttm_end
         # TTM = last annual + year-to-date now − the same period a year before
         last = self.annual_ends[-1]
         fy = self._best(tag, unit, last, FORMS_ANNUAL, duration=(350, 380))
@@ -200,8 +235,59 @@ class Facts:
         prev = self._best(tag, unit, prev_end, FORMS_QUARTER, start=prev_start) if prev_end else None
         if prev is None:
             return None
-        return Value(fy.value + ytd.value - prev.value, tag, ytd.form, ytd.accn, end, ytd.filed,
-                     ttm={"annual": fy.value, "ytd": ytd.value, "ytd_previous_year": prev.value})
+        return fy, ytd, prev
+
+    def trailing_per_share(self, splits=()) -> tuple[Value | None, Value | None]:
+        """Return the diluted TTM average and derived EPS. Leave quarter shares for scoring alone."""
+        if not self.ttm_end or len(self.annual_ends) < 2:
+            return None, None
+        fy, prior = self.annual_ends[-1], self.annual_ends[-2]
+        if matched_year(fy, 1, self.annual_ends) != prior:
+            return None, None
+        legs = self._ttm_parts(self.syn["shares"][0], "shares")
+        if not legs:
+            return None, None
+        annual, now, old = legs
+        if (annual.start != old.start or annual.end != fy or _days(fy, now.start) != 1
+                or now.end != self.ttm_end or not annual.start <= old.end < fy):
+            return None, None
+        span = _days(old.end, now.end)
+        if not 350 <= span <= 380:
+            return None, None
+        if any(self._same_period(v, v.tag, "shares") != v.value for v in legs):
+            return None, None
+        counts = [replace(v, value=v.value * (self._share_scale(v) or 1)) for v in legs]
+        basis = max(counts, key=lambda v: v.filed)
+        normalized = []
+        for v in counts:
+            factor = share_factor(v, basis, splits)
+            if not factor:
+                return None, None
+            normalized.append(v.value * factor)
+        if max(normalized) >= 1.88 * min(normalized):
+            return None, None
+        weighted = [count * (_days(v.start, v.end) + 1) for count, v in zip(normalized, legs)]
+        average = (weighted[0] + weighted[1] - weighted[2]) / span
+        if not isfinite(average) or average <= 0:
+            return None, None
+        shares = replace(now, value=average, filed=basis.filed,
+                         start=date.fromordinal(_d(old.end).toordinal() + 1).isoformat())
+        # Total profit may differ from diluted earnings available to common shareholders.
+        # Require each original filing to reconcile before using the profit as numerator.
+        net = self._lookup("net", self.ttm_end)
+        if not net:
+            return shares, None
+        for leg, profit in zip(counts, (net.ttm["annual"], net.ttm["ytd"], net.ttm["ytd_previous_year"])):
+            reported = self._same_period(leg, self.syn["eps"][0], self._unit("eps"))
+            if reported is None or self._same_period(leg, net.tag, self.currency) != profit:
+                return shares, None
+            # Allow half a cent for rounding of the filed diluted EPS.
+            if not isfinite(profit) or not isfinite(reported) or abs(profit / leg.value - reported) > .005000001:
+                return shares, None
+        if not isfinite(net.value / average):
+            return shares, None
+        eps = replace(shares, tag="derived:net/weighted_diluted_shares", value=net.value / average)
+        return shares, eps
 
     def prior_ttm_intensity(self) -> tuple[str, float] | None:
         """Reconstruct just the comparable TTM, without adding it to the annual series or missing-data queue."""
@@ -236,18 +322,19 @@ class Facts:
             q = self._best(tag, unit, end, FORMS_QUARTER, start=start_now)
         return q
 
+    def _same_period(self, v, tag, unit):
+        if not v.accn or not v.start:
+            return None
+        values = {row["val"] for row in self._rows(tag, unit)
+                  if row.get("accn") == v.accn and row.get("start") == v.start and row["end"] == v.end}
+        return values.pop() if len(values) == 1 else None
+
     def _share_scale(self, v: Value) -> int | None:
         """Use the exact same SEC filing and duration, never TTM earnings for a quarter's average shares."""
-        if self.taxonomy != "us-gaap" or not v.accn or not v.start or v.form == "user":
+        if self.taxonomy != "us-gaap" or v.form == "user":
             return None
-
-        def unique(tag, unit):
-            values = {row["val"] for row in self._rows(tag, unit)
-                      if row.get("accn") == v.accn and row.get("start") == v.start and row["end"] == v.end}
-            return values.pop() if len(values) == 1 else None
-
-        eps = unique("EarningsPerShareDiluted", self._unit("eps"))
-        net = unique("NetIncomeLoss", self.currency)
+        eps = self._same_period(v, "EarningsPerShareDiluted", self._unit("eps"))
+        net = self._same_period(v, "NetIncomeLoss", self.currency)
         if not eps or not net:
             return None
         # This checks the unit only. Keep the original reported precision, not net / rounded EPS.

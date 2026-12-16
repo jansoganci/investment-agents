@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from shared import config, sectors
-from shared.sec.facts import Facts, matched_year
+from shared.sec.facts import Facts, SPLIT_RATIOS, matched_year, share_factor
 
 NAMES = {1: "revenue_growth_3y", 2: "margin_stability", 3: "operating_margin", 4: "capital_return",
          5: "cash_conversion", 6: "interest_cover", 7: "debt_years", 8: "share_count", 9: "gross_profit_growth",
@@ -36,7 +36,6 @@ SPECIAL_TEXT = {"cash_over_debt": "cash > debt", "produces_cash": "the business 
 ORDER = [WEAK, MID, GOOD]
 # A4 capital intensity (roadmap 10.6, rule 56): capex ÷ revenue rose this many points or more in 3 years → `capex_rising`
 CAPEX_RISE_POINTS = 5
-SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 20)
 
 
 @dataclass
@@ -142,7 +141,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     net_int, int_inc = _vals(get("net_interest_income")), _vals(get("interest_income"))
     op_cash, capex, sbc = _vals(get("op_cash")), _vals(get("capex")), _vals(get("stock_comp"))
     assets, cur_liab, liab = _vals(get("assets")), _vals(get("current_liabilities")), _vals(get("liabilities"))
-    shares, divs, eps = _vals(get("shares")), _vals(get("dividends")), _vals(get("eps"))
+    shares, divs = _vals(get("shares")), _vals(get("dividends"))
     gain, acq, leases = _vals(get("gain_on_sale")), _vals(get("acquisitions")), _vals(get("leases"))
     liquid_s, debt_s = facts.liquid(), facts.debt()
     liquid = _vals(liquid_s)
@@ -272,7 +271,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     if market.splits is not None and Y:
         window = date.fromordinal(date.fromisoformat(Y[0]).toordinal() - 400).isoformat()
         confirmed = [ratio for d_, ratio in market.splits if d_ >= window]
-    split_bad, split_notes, applied = False, [], []
+    split_bad, split_notes = False, []
     for a_, b_ in zip(hy, hy[1:]):
         if not adj.get(a_):
             continue
@@ -284,7 +283,6 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
             if any(abs(x - hit) / hit < 0.06 for x in confirmed):
                 for e in hy[:hy.index(b_)]:
                     adj[e] *= hit
-                applied.append((b_, hit))
                 split_notes.append(f"split ×{hit:g} adjusted (Yahoo confirmed)")
             else:
                 split_bad = True
@@ -504,7 +502,22 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         notes.append(f"acquisitive: {acq[last]/1e9:.1f} bn spent on acquisitions in the latest year")
 
     # --- price line (never part of the grade) ------------------------------------------------------------------------------
-    r.price = price_line(market, fcf3, fcf.get(last), net.get(last), divs.get(last), eps, i3, last, n3, applied)
+    # PEG uses its original dates and cap, but must compare EPS on the same basis.
+    # The grading series ends in a single quarter, not the weighted TTM denominator.
+    bases = dict(r.figures["shares"])
+    if facts.ttm_end:
+        basis, current = facts.trailing_per_share(market.splits)
+        bases[last] = basis
+        if current:
+            r.figures["eps"] = {**r.figures["eps"], last: current}
+    first, final = r.figures["eps"].get(i3), r.figures["eps"].get(last)
+    growth = None
+    if (first and final and bases.get(i3) and bases.get(last)
+            and first.accn == bases[i3].accn and final.accn == bases[last].accn):
+        factor = share_factor(bases[i3], bases[last], market.splits)
+        if factor:
+            growth = _cagr(first.value / factor, final.value, n3)
+    r.price = price_line(market, fcf3, fcf.get(last), net.get(last), divs.get(last), growth)
 
     # --- the ledger: figures the measures needed and did not find ----------------------------------------------------------
     window = set(Y[-5:])
@@ -621,7 +634,7 @@ def capital_intensity(Y, rev, capex, op_cash, capex_series, *, ttm=False, prior_
     return out
 
 
-def price_line(market: Market, fcf3, fcf_last, net_last, div_last, eps, i3, last, n3, applied) -> dict:
+def price_line(market: Market, fcf3, fcf_last, net_last, div_last, growth) -> dict:
     """PEG (EPS growth capped at 25%), Lynch's dividend ratio, FCF yield on the 3-year average. Market value = Yahoo's
     (decision 2026-10-05); without it everything here stays `not_computed`."""
     out = {"price": market.price, "market_value": market.market_value, "fx": market.fx, "as_of": market.as_of,
@@ -634,11 +647,6 @@ def price_line(market: Market, fcf3, fcf_last, net_last, div_last, eps, i3, last
         out["fcf_yield"] = fcf3 * fx / mv
     if fcf_last is not None:
         out["fcf_yield_latest"] = fcf_last * fx / mv
-    eps_old = eps.get(i3)
-    for b_, k in applied:  # the same split adjustment as the share count (shares ×k → EPS ÷k)
-        if eps_old is not None and i3 < b_ <= last:
-            eps_old /= k
-    growth = _cagr(eps_old, eps.get(last), n3)
     pe = mv / (net_last * fx) if net_last and net_last > 0 else None
     out["pe"] = pe
     out["eps_growth_3y"] = growth

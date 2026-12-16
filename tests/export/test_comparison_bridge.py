@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 
+import pytest
+
 from agents.analysis import run as analyst
 from shared import drive
 from shared.export import cards, run
@@ -43,6 +45,10 @@ def test_company_periods_round_trip(db, env):
     assert series["RIVN"]["growth"][-1]["eps"] is None
     assert series["KO"]["ttm"]["end"] == "2026-04-03"
     assert series["NVDA"]["annual"][-1]["end"] == "2026-01-25"
+    nvda = series["NVDA"]["growth"][0]
+    assert nvda["shares"] == pytest.approx(24397.5 / 24655 - 1)
+    assert nvda["fcf_per_share"] == pytest.approx((119765 / 24397.5) / (66351 / 24655) - 1)
+    assert nvda["eps"] == pytest.approx((192880 / 24397.5) / (86597 / 24655) - 1)
     assert series["PLTR"]["annual"][-1]["end"] == "2025-12-31"
     assert [r["end"] for r in series["KO"]["annual"]] == [f"{y}-12-31" for y in range(2021, 2026)]
     if root := os.environ.get("DECISION_DESK_DIR"):

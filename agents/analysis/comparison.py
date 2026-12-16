@@ -1,11 +1,9 @@
 """Display-only company ratios. No price fetch, model call, scoring or missing-data writes."""
 from copy import copy
-from datetime import date, timedelta
 from math import isfinite
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
-from shared.sec.facts import Facts, matched_year
-from agents.analysis.measures import SPLIT_RATIOS
+from shared.sec.facts import Facts, matched_year, share_factor
 
 HORIZONS = (1, 3, 5)
 SERIES = ("gross_margin", "operating_margin", "net_margin", "fcf_margin",
@@ -31,7 +29,7 @@ def _view(facts, years, ttm=None):
     return v
 
 
-def _inputs(v, end):
+def _inputs(v, end, splits=()):
     def get(name):
         item = v.annual(name).get(end)
         return item.value if item else None
@@ -41,8 +39,14 @@ def _inputs(v, end):
         gross = rev - cost
     ocf, capex, sbc = get("op_cash"), get("capex"), get("stock_comp")
     fcf = None if None in (ocf, capex, sbc) else ocf - capex - sbc
-    return dict(revenue=rev, gross=gross, eps=get("eps"), net=get("net"),
-                ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, shares=get("shares"))
+    if end == v.ttm_end:
+        basis, eps = v.trailing_per_share(splits)
+    else:
+        basis, eps = v.annual("shares").get(end), v.annual("eps").get(end)
+        if eps and (not basis or basis.accn != eps.accn):
+            eps = None
+    return dict(revenue=rev, gross=gross, eps=eps.value if eps else None, net=get("net"), basis=basis,
+                ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, shares=basis.value if basis else None)
 
 
 def _returns(op, get, liquid):
@@ -83,37 +87,6 @@ def _period(v, end, data):
                 stock_comp_revenue=ratio(data["sbc"], rev))
 
 
-def _weighted_shares(v, splits):
-    """Rebuild a 12-month average from share-days. Never substitute a single quarter."""
-    end = v.ttm_end
-    fy = v.annual_ends[-1]
-    prior = matched_year(fy, 1, v.annual_ends)
-    if not prior:
-        return None
-    start = (date.fromisoformat(fy) + timedelta(days=1)).isoformat()
-    prev_start = (date.fromisoformat(prior) + timedelta(days=1)).isoformat()
-    prev_end = (date.fromisoformat(end) - (date.fromisoformat(fy) - date.fromisoformat(prior))).isoformat()
-    annual = v.annual("shares").get(fy)
-    if not annual or not annual.start:
-        return None
-    for tag in v.syn["shares"]:
-        now = v._best(tag, "shares", end, FORMS_QUARTER, start=start)
-        old = v._best(tag, "shares", prev_end, FORMS_QUARTER, start=prev_start)
-        if not now or not old:
-            continue
-        if any(prev_start <= day <= end for day, _ in splits):
-            return None  # avoid mixing restated and pre-split YTD values
-        values = [annual.value, now.value * (v._share_scale(now) or 1), old.value * (v._share_scale(old) or 1)]
-        if min(values) <= 0 or max(values) >= 2 * min(values):
-            return None
-        days = [(date.fromisoformat(x.end) - date.fromisoformat(x.start)).days + 1
-                for x in (annual, now, old)]
-        span = days[0] + days[1] - days[2]
-        if 350 <= span <= 380:
-            return (values[0]*days[0] + values[1]*days[1] - values[2]*days[2]) / span
-    return None
-
-
 def _history(facts, years, splits):
     """Same-quarter historical TTM endpoints, including the extra FY needed for year five."""
     rows = {}
@@ -127,15 +100,11 @@ def _history(facts, years, splits):
         if not end:
             continue
         v = _view(facts, [y for y in years if y <= base], end)
-        row = _inputs(v, end)
-        row["shares"] = _weighted_shares(v, splits)
-        if any(base < day <= end for day, _ in splits):
-            row["eps"] = None
-        rows[end] = row
+        rows[end] = _inputs(v, end, splits)
     return rows
 
 
-def _growth(rows, end, n, splits):
+def _growth(rows, end, n):
     start = matched_year(end, n, list(rows))
     out = dict.fromkeys(CHANGES)
     out.update(years=n, start=start)
@@ -143,8 +112,6 @@ def _growth(rows, end, n, splits):
         return out
     a, b = rows[start], rows[end]
     for key in ("revenue", "gross", "eps", "fcf_per_share"):
-        if key == "eps" and not (a["shares"] and b["shares"]) and any(start < d <= end for d, _ in splits):
-            continue
         old, new = a.get(key), b.get(key)
         if old is not None and old > 0 and new is not None and new >= 0:
             out[key] = (new / old)**(1/n) - 1
@@ -154,28 +121,19 @@ def _growth(rows, end, n, splits):
 
 
 def _align(rows, splits):
-    # Only correct visible discontinuities corroborated by an actual split.
-    ends = sorted(e for e, r in rows.items() if r["shares"] and r["shares"] > 0)
+    ends = sorted(e for e, row in rows.items() if row["basis"])
     for i, (a, b) in enumerate(zip(ends, ends[1:])):
-        change = rows[b]["shares"] / rows[a]["shares"]
-        if change >= 100 or change <= .01:
-            for r in rows.values():
-                r["shares"] = r["eps"] = None
-            return
-        candidates = [k for factor in SPLIT_RATIOS for k in (factor, 1/factor) if abs(change/k - 1) < .06]
-        if not candidates:
+        factor = share_factor(rows[a]["basis"], rows[b]["basis"], splits)
+        if factor == 1:
             continue
-        k = candidates[0]
-        confirmed = any(abs(f/k - 1) < .06 and a < d <= (date.fromisoformat(b) + timedelta(days=370)).isoformat()
-                        for d, f in splits)
         for e in ends[:i+1]:
             r = rows[e]
-            if not confirmed:
+            if factor is None:
                 r["shares"] = r["eps"] = None
             elif r["shares"]:
-                r["shares"] *= k
+                r["shares"] *= factor
                 if r["eps"] is not None:
-                    r["eps"] /= k
+                    r["eps"] /= factor
     for r in rows.values():
         r["fcf_per_share"] = ratio(r["fcf"], r["shares"])
 
@@ -186,14 +144,14 @@ def comparison(facts: Facts, market):
         return None
     end = facts.ttm_end or years[-1]
     v = _view(facts, years, facts.ttm_end)
-    data = {e: _inputs(v, e) for e in v.ends}
+    splits = market.splits or []
+    data = {e: _inputs(v, e, splits) for e in v.ends}
     recent = [matched_year(years[-1], n, years) for n in reversed(range(5))]
     annual = [_period(v, y, data[y]) for y in recent if y]
     ttm = _period(v, end, data[end]) if v.ttm_end else None
-    splits = market.splits or []
     rows = _history(facts, years, splits) if ttm else data
     _align(rows, splits)
-    growth = [_growth(rows, end, n, splits) for n in HORIZONS]
+    growth = [_growth(rows, end, n) for n in HORIZONS]
     three = [matched_year(years[-1], n, years) for n in range(3)]
 
     def total(key):

@@ -6,7 +6,9 @@
 
 **Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
 
-**Next step** | Use the comparison series for UI design. Verify a newly generated company card on the Air separately before assuming live coverage. No changes to scoring, valuations or scheduled jobs.
+**Financial accuracy first** | The split regression covers NVDA's 2023 TTM and the restated 2025 comparison. Reconcile net income with each filing's diluted EPS before deriving TTM EPS. Missing historical capex still prevents some FCF per share comparisons. PEG keeps its dates and cap. Grades and the export schema stay unchanged.
+
+**Next step** | Independently audit the corrected calculations and verify a fresh isolated card on the Air. Then check how missing values and periods are represented, including the difference between grade inputs and comparison metrics. Begin frontend work only after both checks pass. No live refresh or deployment in this batch.
 
 **Valuation** | Reuse dated pe, peg, fcf_yield_latest and fcf_yield without changing formulas. The average uses available adjusted cash flows from the last three periods (minimum two) and the same market value as the latest yield.
 
