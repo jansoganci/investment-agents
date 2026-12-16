@@ -93,7 +93,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
-- **2026-12-16** Common earnings, fractional splits and comparison returns updated. Replay the isolated six-company baseline on the Air before UI work. See [STATUS.md](STATUS.md).
+- **2026-12-16** After [#55](https://github.com/jansoganci/investment-agents/pull/55), check MCD proxy rounding and GE distributions with the saved Air inputs. See [STATUS.md](STATUS.md).
 - **2026-12-16** Verify diluted TTM calculations across splits before presentation and frontend work. See [STATUS.md](STATUS.md) for offline checks and remaining audit work.
 - **2026-12-16** See [STATUS.md](STATUS.md) for the company comparison work. Schema 5 carries the company comparison. Keep scoring independent and preserve finalized files. See STATUS.md for the offline cross-repo test.
 - **2026-12-15** An empty or whitespace-only annual filing triggers a quarterly-only warning. A passing audit becomes partial, and failures stay visible.

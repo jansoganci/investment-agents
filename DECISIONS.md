@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-16 | Share records after the Air replay
+
+Proxy compensation summaries can round prior profits. A DEF 14A or its amendment cannot override the financial statements used for share units. Preserve the checks on conflicting and amended financial statements.
+
+The distributions of [GE HealthCare](https://www.sec.gov/Archives/edgar/data/40545/000119312523001157/d431727d8k.htm) and [GE Vernova](https://www.sec.gov/Archives/edgar/data/40545/000004054524000097/gevoluntaryfinancials-exve.htm) delivered shares of separate companies. Exclude only matching issuer, market date and factor from parent share calculations. Retain raw market events and the 2021 reverse split. No change to grading thresholds.
+
 ## 2026-12-16 | Common earnings and comparable shares
 
 The owner approved six financial corrections following the second audit and the isolated Air run. This supersedes the earlier total-net-income denominator for P/E and the whole-number-only split restriction for financial analysis.

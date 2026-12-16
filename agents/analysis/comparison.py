@@ -144,7 +144,7 @@ def comparison(facts: Facts, market):
         return None
     end = facts.ttm_end or years[-1]
     v = _view(facts, years, facts.ttm_end)
-    splits = market.splits or []
+    splits = facts.share_splits(market.splits) or []
     data = {e: _inputs(v, e, splits) for e in v.ends}
     recent = [matched_year(years[-1], n, years) for n in reversed(range(5))]
     annual = [_period(v, y, data[y]) for y in recent if y]
