@@ -1,7 +1,7 @@
 """Offline tests. All company data is either synthetic or a saved SEC fixture."""
 import pytest
 
-from agents.analysis.comparison import comparison
+from agents.analysis.comparison import _history, comparison
 from agents.analysis.measures import Market, analyse
 from shared.sec.facts import Facts
 from shared.sec.synonyms import SYNONYMS
@@ -121,3 +121,129 @@ def test_unmatched_quarter_is_not_a_yearly_share_average():
     for row in p["growth"]:
         assert row["shares"] is None and row["fcf_per_share"] is None
         assert row["revenue"] is not None
+
+
+NVDA_SPLITS = [("2021-07-20", 4), ("2024-06-10", 10)]
+
+
+def test_nvda_mixed_filings_and_restatements():
+    facts = Facts(sec_facts("NVDA"), sec_submissions("NVDA"))
+    rows = _history(facts, facts._annual_ends(limit=7), NVDA_SPLITS)
+    # USD and shares in millions. Only H1 2022 is still on the old basis.
+    old = rows["2023-07-30"]
+    assert old["shares"] == pytest.approx(24914e6)
+    assert old["eps"] == pytest.approx((4368 + 8232 - 2274) / 24914)
+    assert rows["2025-07-27"]["shares"] == pytest.approx(24655e6)
+    assert rows["2026-07-26"]["shares"] == pytest.approx(24397.5e6)
+    one, three, five = comparison(facts, Market(splits=NVDA_SPLITS))["growth"]
+    assert one["shares"] == pytest.approx(24397.5 / 24655 - 1)
+    assert one["fcf_per_share"] == pytest.approx((119765 / 24397.5) / (66351 / 24655) - 1)
+    latest = 192880 / 24397.5
+    assert one["eps"] == pytest.approx(latest / (86597 / 24655) - 1)
+    assert three["shares"] == pytest.approx(24397.5 / 24914 - 1)
+    assert three["eps"] == pytest.approx((latest / (10326 / 24914))**(1/3) - 1)
+    # FY 2021 had 53 weeks. Its shares already reflect the 4:1 split.
+    early = (2510 * 371 + 2529 * 182 - 2496 * 182) / 371 * 10
+    assert five["shares"] == pytest.approx(24397.5 / early - 1)
+    assert five["eps"] == pytest.approx((latest / (7078 / early))**.2 - 1)
+    assert three["fcf_per_share"] is five["fcf_per_share"] is None  # incomplete capex
+
+
+@pytest.mark.parametrize("splits", [None, [], [("2022-01-01", 10)], [("2024-06-10", 2)]])
+def test_nvda_unverified_mixed_scale_is_local_to_affected_periods(splits):
+    one, three, five = comparison(Facts(sec_facts("NVDA")), Market(splits=splits))["growth"]
+    assert one["shares"] == pytest.approx(24397.5 / 24655 - 1)
+    assert three["eps"] is three["shares"] is five["eps"] is five["shares"] is None
+    assert three["revenue"] is not None
+
+
+def test_ttm_eps_and_peg_use_share_days_not_sum_of_eps():
+    raw = filings()
+    tags = raw["facts"]["us-gaap"]
+    # Fewer shares in the current half. Adding the three EPS values would give 2.67.
+    tags[SYNONYMS["us-gaap"]["shares"][0]]["units"]["shares"][-1]["val"] = 6
+    tags["EarningsPerShareDiluted"]["units"]["USD/shares"][-1]["val"] = 10/6
+    f = Facts(raw)
+    expected = 20 / ((10 * 365 + 6 * 181 - 10 * 181) / 365)
+    assert f.annual("eps")[f.ttm_end].value == pytest.approx(expected)
+    r = analyse(f, "TEST", Market(market_value=400))
+    growth = (expected / 2)**(365.25 / 1277) - 1
+    assert r.price["eps_growth_3y"] == pytest.approx(growth)
+    assert r.price["peg"] == pytest.approx(20 / (100 * growth))
+    assert comparison(f, Market())["growth"][0]["eps"] == pytest.approx(expected / 2 - 1)
+
+
+@pytest.mark.parametrize("factor", [2, .125])
+def test_current_split_and_reverse_split_need_confirmation_even_for_positive_eps(factor):
+    raw = filings()
+    tags = raw["facts"]["us-gaap"]
+    tags[SYNONYMS["us-gaap"]["shares"][0]]["units"]["shares"][-1]["val"] *= factor
+    tags["EarningsPerShareDiluted"]["units"]["USD/shares"][-1]["val"] /= factor
+    f = Facts(raw)
+    # Without confirmation even a positive FY + YTD - prior YTD must not leak.
+    assert f.ttm_end not in f.annual("eps")
+    unknown = analyse(f, "TEST", Market(market_value=400))
+    assert unknown.price["eps_growth_3y"] is unknown.price["peg"] is None
+    market = Market(splits=[("2026-04-01", factor)], market_value=400)
+    r = analyse(f, "TEST", market)
+    assert r.figures["eps"][f.ttm_end].value == pytest.approx(2 / factor)
+    assert r.price["eps_growth_3y"] == pytest.approx(0)
+    assert r.price["peg"] is None
+    for row in comparison(f, market)["growth"]:
+        assert row["eps"] == row["shares"] == row["fcf_per_share"] == 0
+    assert f.ttm_end not in f.annual("eps")  # no market-dependent cache
+
+
+@pytest.mark.parametrize("problem", ["different_profit", "conflict", "missing", "wrong_filing"])
+def test_unsupported_eps_does_not_erase_a_valid_share_count(problem):
+    raw = filings()
+    eps = raw["facts"]["us-gaap"]["EarningsPerShareDiluted"]["units"]["USD/shares"]
+    if problem == "different_profit":
+        eps[-1]["val"] = .75
+    elif problem == "conflict":
+        eps.append(dict(eps[-1], val=.99))
+    elif problem == "missing":
+        eps.pop()
+    else:
+        eps[-1]["accn"] = "different"
+    f = Facts(raw)
+    market = Market(market_value=400)
+    row = comparison(f, market)["growth"][0]
+    assert row["shares"] == row["fcf_per_share"] == 0
+    assert row["eps"] is None
+    assert analyse(f, "TEST", market).price["peg"] is None
+
+
+def test_units_and_leap_year_are_independent_of_splits():
+    raw = filings()
+    tags = raw["facts"]["us-gaap"]
+    rows = tags[SYNONYMS["us-gaap"]["shares"][0]]["units"]["shares"]
+    for x in rows:
+        if x["end"] == "2024-06-30":
+            x["val"] = .01  # thousands
+    f = Facts(raw)
+    rows = _history(f, f._annual_ends(limit=7), [])
+    for end in ("2024-06-30", "2025-06-30"):
+        assert rows[end]["shares"] == 10
+        assert rows[end]["eps"] == 2
+
+
+def test_ge_profit_does_not_reconcile_to_diluted_eps():
+    # FY 2025 net / shares = 8704 / 1068 = 8.15 rounded, but the filing reports 8.14.
+    f = Facts(sec_facts("GE"), sec_submissions("GE"))
+    market = Market(market_value=1e11)
+    r = analyse(f, "GE", market)
+    assert r.price["peg"] is r.price["eps_growth_3y"] is None
+    assert r.price["pe"] is not None
+    one = comparison(f, market)["growth"][0]
+    assert one["eps"] is None and one["shares"] is not None
+
+
+def test_conflicting_share_facts_or_unmatched_period_do_not_yield_per_share_growth():
+    for change in ({"val": 11}, {"start": "2026-01-02", "filed": "2026-08-01"}):
+        raw = filings()
+        rows = raw["facts"]["us-gaap"][SYNONYMS["us-gaap"]["shares"][0]]["units"]["shares"]
+        rows.append(dict(rows[-1], **change))
+        one = comparison(Facts(raw), Market())["growth"][0]
+        assert one["eps"] is one["shares"] is one["fcf_per_share"] is None
+        assert one["revenue"] is not None
