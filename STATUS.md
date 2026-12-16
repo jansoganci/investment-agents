@@ -1,8 +1,8 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). The first display choice is recorded there. Backend work has not started.
+**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Revenue and gross profit growth are selected. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
 
-**Next question** — Should gross profit growth use the same horizons as revenue? Discuss one metric at a time.
+**Next question** — Should earnings per share growth use the same horizons as revenue? Discuss one metric at a time.
 
 **Implementation note** — `agents/analysis/measures.py` computes `revenue_growth_3y` using elapsed years and can fall back to shorter history. Check actual dates before labelling a period. Compare computed fields with `shared/export/` and the consumer before planning changes.
 
