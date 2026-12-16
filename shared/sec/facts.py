@@ -21,14 +21,19 @@ from __future__ import annotations
 from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date
-from math import isfinite, prod
+from math import isclose, isfinite, prod
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
                                  UNIT_KIND, debt_balance_names)
 
 SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 20)
-SPLIT_FACTORS = SPLIT_RATIOS + tuple(1 / x for x in SPLIT_RATIOS)
+# Only corroborate familiar ratios. Provider events also include spin-offs.
+FRACTIONAL_SPLITS = (3 / 2, 4 / 3, 5 / 4, 6 / 5)
+SPLIT_FACTORS = SPLIT_RATIOS + FRACTIONAL_SPLITS
+SPLIT_FACTORS += tuple(1 / x for x in SPLIT_FACTORS)
+COMMON_BASIC = "NetIncomeLossAvailableToCommonStockholdersBasic"
+COMMON_DILUTED = "NetIncomeLossAvailableToCommonStockholdersDiluted"
 SAME_DAY = 10  # fiscal-year ends less than 10 days apart are the same year (52/53-week years)
 
 
@@ -76,7 +81,20 @@ def share_factor(a: Value, b: Value, splits) -> float | None:
         factor = share_factor(b, a, splits)
         return 1 / factor if factor else None
     change = b.value / a.value
-    events = [k for day, k in splits or () if a.filed < day <= b.filed and k in SPLIT_FACTORS]
+    if not isfinite(change) or change <= 0:
+        return None
+    events = []
+    for day, raw in splits or ():
+        if not a.filed < day <= b.filed:
+            continue
+        if not isfinite(raw) or raw <= 0:
+            return None
+        if abs(raw - 1) < .06:  # e.g. a 1.054 distribution
+            continue
+        k = next((x for x in SPLIT_FACTORS if isclose(raw, x, rel_tol=1e-6)), None)
+        if k is None:
+            return None
+        events.append(k)
     if events:
         factor = prod(events)
         if abs(change / factor - 1) < .06:
@@ -84,10 +102,31 @@ def share_factor(a: Value, b: Value, splits) -> float | None:
         # Similar counts may already include the action. Never apply it twice.
         if abs(change - 1) >= .06:
             return None
+    # Do not silently combine an apparent fractional split when confirmation is absent.
+    if any(isclose(max(change, 1 / change), k, rel_tol=1e-6) for k in FRACTIONAL_SPLITS):
+        return None
     # A possible 2:1 (or reverse) jump or larger needs confirmation.
     if change <= .5 * 1.06 or change >= 2 * .94:
         return None
     return 1
+
+
+def _eps_matches(profit, count, reported):
+    """Allow rounding of the reported EPS and of inputs published in whole millions."""
+    if reported is None or profit is None or not all(map(isfinite, (profit, count, reported))) or count <= 0:
+        return False
+    gap = abs(profit / count - reported)
+    if gap <= .005000001:
+        return True
+    # CompanyFacts lacks the original decimals attribute. Limit extra latitude
+    # to half a cent and require overlap with the rounded EPS interval.
+    if gap > .010000001 or abs(profit) < 1e6 or count < 1e6:
+        return False
+    dp = 500_000 if profit % 1e6 == 0 else 0
+    ds = 500_000 if count % 1e6 == 0 else 0
+    low = max(0, abs(profit) - dp) / (count + ds)
+    high = (abs(profit) + dp) / (count - ds)
+    return profit * reported >= 0 and low <= abs(reported) + .005 and high >= abs(reported) - .005
 
 
 class Facts:
@@ -272,21 +311,18 @@ class Facts:
             return None, None
         shares = replace(now, value=average, filed=basis.filed,
                          start=date.fromordinal(_d(old.end).toordinal() + 1).isoformat())
-        # Total profit may differ from diluted earnings available to common shareholders.
-        # Require each original filing to reconcile before using the profit as numerator.
-        net = self._lookup("net", self.ttm_end)
-        if not net:
-            return shares, None
-        for leg, profit in zip(counts, (net.ttm["annual"], net.ttm["ytd"], net.ttm["ytd_previous_year"])):
+        # Each numerator must reconcile to the EPS on its *original* share basis.
+        profits = []
+        for leg in counts:
             reported = self._same_period(leg, self.syn["eps"][0], self._unit("eps"))
-            if reported is None or self._same_period(leg, net.tag, self.currency) != profit:
+            profit = self._eps_profit(leg)
+            if not _eps_matches(profit, leg.value, reported):
                 return shares, None
-            # Allow half a cent for rounding of the filed diluted EPS.
-            if not isfinite(profit) or not isfinite(reported) or abs(profit / leg.value - reported) > .005000001:
-                return shares, None
-        if not isfinite(net.value / average):
+            profits.append(profit)
+        value = (profits[0] + profits[1] - profits[2]) / average
+        if not isfinite(value):
             return shares, None
-        eps = replace(shares, tag="derived:net/weighted_diluted_shares", value=net.value / average)
+        eps = replace(shares, tag="derived:common_earnings/weighted_diluted_shares", value=value)
         return shares, eps
 
     def prior_ttm_intensity(self) -> tuple[str, float] | None:
@@ -322,19 +358,112 @@ class Facts:
             q = self._best(tag, unit, end, FORMS_QUARTER, start=start_now)
         return q
 
-    def _same_period(self, v, tag, unit):
+    def _period_values(self, v, tag, unit):
         if not v.accn or not v.start:
-            return None
-        values = {row["val"] for row in self._rows(tag, unit)
-                  if row.get("accn") == v.accn and row.get("start") == v.start and row["end"] == v.end}
+            return set()
+        return {row["val"] for row in self._rows(tag, unit)
+                if row.get("accn") == v.accn and row.get("start") == v.start and row["end"] == v.end}
+
+    def _same_period(self, v, tag, unit):
+        values = self._period_values(v, tag, unit)
         return values.pop() if len(values) == 1 else None
+
+    def _earnings_values(self, v, tag):
+        """Same filing only. Reject an unmatched or subsequently revised earnings fact."""
+        values = self._period_values(v, tag, self.currency)
+        for row in self._rows(tag, self.currency):
+            if row.get("start") != v.start or row["end"] != v.end or row.get("accn") == v.accn:
+                continue
+            if not values or (row.get("filed", "") >= v.filed and row["val"] not in values):
+                return {None}
+        return values
+
+    def _eps_profit(self, v):
+        # An explicit diluted numerator takes precedence even when another
+        # figure looks closer to the rounded EPS. Never hide conflicting facts.
+        tags = (COMMON_DILUTED, COMMON_BASIC, "NetIncomeLoss") if self.taxonomy == "us-gaap" else self.syn["net"]
+        for tag in tags:
+            values = self._earnings_values(v, tag)
+            if values:
+                return values.pop() if len(values) == 1 else None
+        return None
+
+    def _income_legs(self, item, end):
+        if end != self.ttm_end:
+            return (item,)
+        parts = self._ttm_parts(item.tag, self.currency)
+        if not parts:
+            return None
+        annual, current, previous = parts
+        if (annual.start != previous.start or _days(annual.end, current.start) != 1
+                or current.end != end or not 350 <= _days(previous.end, end) <= 380):
+            return None
+        return parts
+
+    def common_income(self, end):
+        """P/E uses profit available to current common shares, without changing the net income series."""
+        net = self.annual("net").get(end)
+        if net is None:
+            return None
+        if self.taxonomy != "us-gaap" or net.form == "user":
+            return net.value
+        legs = self._income_legs(net, end)
+        if not legs:
+            return None
+        common = [self._earnings_values(v, COMMON_BASIC) for v in legs]
+        if any(common):
+            if any(len(values) != 1 or None in values for values in common):
+                return None
+            amounts = [values.pop() for values in common]
+            if not all(map(isfinite, amounts)):
+                return None
+            return amounts[0] if len(legs) == 1 else amounts[0] + amounts[1] - amounts[2]
+        # Do not substitute consolidated profit for common earnings.
+        if net.tag != "NetIncomeLoss" or any(
+                self._same_period(v, net.tag, self.currency) != v.value for v in legs):
+            return None
+        for leg in legs:
+            diluted = self._earnings_values(leg, COMMON_DILUTED)
+            if diluted and diluted != {leg.value}:
+                return None  # different diluted profit, no verified basic common numerator
+        return net.value
+
+    def comparison_pretax(self, end):
+        """Recover a missing pretax amount only for the comparison's two returns."""
+        reported = self._lookup("pretax", end)
+        if reported:
+            return reported.value
+        tax = self._lookup("tax", end)
+        if self.taxonomy != "us-gaap" or not tax:
+            return None
+        legs = self._income_legs(tax, end)
+        if not legs:
+            return None
+        amounts = []
+        for leg in legs:
+            if self._same_period(leg, tax.tag, self.currency) != leg.value:
+                return None
+            # Consolidated tax needs consolidated income. Do not add it to
+            # common income or to income that includes discontinued operations.
+            if any(self._period_values(leg, tag, self.currency) - {0} for tag in (
+                    "IncomeLossFromDiscontinuedOperationsNetOfTax", "DiscontinuedOperationIncomeLossNetOfTax")):
+                return None
+            tag = "ProfitLoss" if self._period_values(leg, "ProfitLoss", self.currency) else "NetIncomeLoss"
+            if tag == "NetIncomeLoss" and self._period_values(
+                    leg, "NetIncomeLossAttributableToNoncontrollingInterest", self.currency) - {0}:
+                return None
+            profit = self._same_period(leg, tag, self.currency)
+            if profit is None or not isfinite(profit + leg.value):
+                return None
+            amounts.append(profit + leg.value)
+        return amounts[0] if len(legs) == 1 else amounts[0] + amounts[1] - amounts[2]
 
     def _share_scale(self, v: Value) -> int | None:
         """Use the exact same SEC filing and duration, never TTM earnings for a quarter's average shares."""
         if self.taxonomy != "us-gaap" or v.form == "user":
             return None
         eps = self._same_period(v, "EarningsPerShareDiluted", self._unit("eps"))
-        net = self._same_period(v, "NetIncomeLoss", self.currency)
+        net = self._eps_profit(v)
         if not eps or not net:
             return None
         # This checks the unit only. Keep the original reported precision, not net / rounded EPS.

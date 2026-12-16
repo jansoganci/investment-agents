@@ -276,6 +276,20 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         if not adj.get(a_):
             continue
         ratio = adj[b_] / adj[a_]
+        # Keep the legacy whole-split grading rule. Fractional events need
+        # both filing dates and the observed jump, as in the comparison.
+        earlier, later = get("shares")[a_], get("shares")[b_]
+        if any(min(earlier.filed, later.filed) < day <= max(earlier.filed, later.filed)
+               and .5 < k < 2 and abs(k - 1) >= .06 for day, k in market.splits or ()):
+            hit = share_factor(earlier, later, market.splits)
+            if hit is None:
+                split_bad = True
+                split_notes.append("fractional split does not match share counts")
+            elif hit != 1:
+                for e in hy[:hy.index(b_)]:
+                    adj[e] *= hit
+                split_notes.append(f"split ×{hit:g} adjusted (Yahoo confirmed)")
+            continue
         for k in SPLIT_RATIOS:
             hit = next((kk for kk in (k, 1 / k) if abs(ratio - kk) / kk < 0.06), None)
             if hit is None:
@@ -508,8 +522,13 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     if facts.ttm_end:
         basis, current = facts.trailing_per_share(market.splits)
         bases[last] = basis
+        # Replace the market-independent estimate even if a supplied split
+        # invalidates it. Never write market-specific results into the SEC cache.
+        r.figures["eps"] = dict(r.figures["eps"])
         if current:
-            r.figures["eps"] = {**r.figures["eps"], last: current}
+            r.figures["eps"][last] = current
+        elif last in r.figures["eps"] and r.figures["eps"][last].form != "user":
+            del r.figures["eps"][last]
     first, final = r.figures["eps"].get(i3), r.figures["eps"].get(last)
     growth = None
     if (first and final and bases.get(i3) and bases.get(last)
@@ -517,7 +536,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         factor = share_factor(bases[i3], bases[last], market.splits)
         if factor:
             growth = _cagr(first.value / factor, final.value, n3)
-    r.price = price_line(market, fcf3, fcf.get(last), net.get(last), divs.get(last), growth)
+    r.price = price_line(market, fcf3, fcf.get(last), facts.common_income(last), divs.get(last), growth)
 
     # --- the ledger: figures the measures needed and did not find ----------------------------------------------------------
     window = set(Y[-5:])
@@ -634,7 +653,7 @@ def capital_intensity(Y, rev, capex, op_cash, capex_series, *, ttm=False, prior_
     return out
 
 
-def price_line(market: Market, fcf3, fcf_last, net_last, div_last, growth) -> dict:
+def price_line(market: Market, fcf3, fcf_last, common_income, div_last, growth) -> dict:
     """PEG (EPS growth capped at 25%), Lynch's dividend ratio, FCF yield on the 3-year average. Market value = Yahoo's
     (decision 2026-10-05); without it everything here stays `not_computed`."""
     out = {"price": market.price, "market_value": market.market_value, "fx": market.fx, "as_of": market.as_of,
@@ -647,7 +666,7 @@ def price_line(market: Market, fcf3, fcf_last, net_last, div_last, growth) -> di
         out["fcf_yield"] = fcf3 * fx / mv
     if fcf_last is not None:
         out["fcf_yield_latest"] = fcf_last * fx / mv
-    pe = mv / (net_last * fx) if net_last and net_last > 0 else None
+    pe = mv / (common_income * fx) if common_income and common_income > 0 else None
     out["pe"] = pe
     out["eps_growth_3y"] = growth
     if pe and growth and growth > 0:
