@@ -1,8 +1,10 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth and profitability selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
+**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability and cash flow selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
 
-**Next question** — Should the cash flow section show adjusted free cash flow as a percentage of net income? The existing cash_conversion may use only two observations. Discuss one metric at a time.
+**Next question** — Should financial strength include net debt divided by average adjusted free cash flow? Discuss one metric at a time.
+
+**Cash flow** — The three-year conversion ratio requires three complete fiscal years and a separate TTM ratio. The existing cash_conversion can use two observations. Check period coverage before reuse.
 
 **Implementation note** — `agents/analysis/measures.py` computes `revenue_growth_3y` using elapsed years and can fall back to shorter history. Check actual dates before labelling a period. Compare computed fields with `shared/export/` and the consumer before planning changes.
 
