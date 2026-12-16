@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from agents.analysis import ai as ai_parts
 from agents.analysis import ask, card
+from agents.analysis.comparison import comparison, displaced_year
 from agents.analysis.measures import Market, Result, analyse
 from shared import ai, auditor, clock, drive, notify, prices, sec, sell_questions
 from shared.prices import yahoo
@@ -122,8 +123,11 @@ def _source(facts: Facts, r: Result, cik: str) -> dict:
 
 
 def _save_financials(conn, stock_id: int, facts: Facts, r: Result, now: str) -> int:
-    series = dict(r.figures)
-    series["liquid"], series["debt"] = r.liquid, r.debt
+    series = {name: dict(values) for name, values in r.figures.items()}
+    series["liquid"], series["debt"] = dict(r.liquid), dict(r.debt)
+    if r.comparison is not None:
+        for name, value in displaced_year(facts, r.figures).items():
+            series[name][facts.annual_ends[-1]] = value
     new = 0
     for figure, values in series.items():
         for end, v in values.items():
@@ -292,6 +296,8 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
     facts = Facts(raw_facts or src.facts(cik), subs, user_values=user_values)
     market, market_notes = _market(conn, ticker, facts.currency, src)
     r = analyse(facts, ticker, market)
+    if not r.out_of_scope:
+        r.comparison = comparison(facts, market)
     r.notes.extend(market_notes)
     company = (subs.get("name") or facts.name or ticker).title()
     source = _source(facts, r, cik)

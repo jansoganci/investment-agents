@@ -75,6 +75,7 @@ class Result:
     missing: list[dict] = field(default_factory=list)
     liquid: dict = field(default_factory=dict)
     debt: dict = field(default_factory=dict)
+    comparison: dict | None = None
     series: dict = field(default_factory=dict)     # plain numbers by period end, for agent 2's quick health (phase 5)
 
 

@@ -116,3 +116,51 @@ def check_review(review, financials):
         check(start is None and basis is None, "unexpected comparison period")
     else:
         check(matched_period(start, f["period_end"], basis), "comparison period")
+
+
+def check_comparison(data, financials):
+    """Schema 5. Reject unexpected keys and types at every level, including edited local YAML."""
+    if data is None:
+        return
+    from agents.analysis.comparison import SERIES, CHANGES, HORIZONS
+    from shared.sec.facts import matched_year
+
+    check = allowlist._need
+
+    def fields(row, keys, numeric):
+        check(isinstance(row, dict) and set(row) == set(keys) | set(numeric), "comparison fields")
+        check(all(row[k] is None or number(row[k]) is not None for k in numeric), "comparison value")
+
+    def period(row):
+        fields(row, ("end", "no_dividend"), SERIES)
+        check(allowlist.iso_day(row["end"]), "period end")
+        check(row["no_dividend"] is None or type(row["no_dividend"]) is bool, "dividend status")
+        return row["end"]
+
+    fields(data, ("annual", "ttm", "growth", "debt_state"), ("conversion_3y", "conversion_ttm", "debt_years"))
+    annual = data["annual"]
+    check(isinstance(annual, list) and 1 <= len(annual) <= 5, "annual count")
+    ends = [period(row) for row in annual]
+    check(ends == sorted(set(ends)), "annual order")
+    end = (financials or {}).get("period_end")
+    check(allowlist.iso_day(end), "analysis period")
+    if data["ttm"] is None:
+        check(end == ends[-1] and data["conversion_ttm"] is None, "annual basis")
+    else:
+        check(period(data["ttm"]) == end and end > ends[-1], "TTM basis")
+    state, years = data["debt_state"], data["debt_years"]
+    check(state in (None, "net_cash", "negative_fcf") and
+          (years is None or (years >= 0 and state is None)), "debt state")
+    if years is not None or data["conversion_3y"] is not None or state == "negative_fcf":
+        check(all(matched_year(ends[-1], n, ends) for n in (1, 2)), "three fiscal years")
+    rows = data["growth"]
+    check(isinstance(rows, list) and len(rows) == len(HORIZONS), "growth count")
+    for row, n in zip(rows, HORIZONS):
+        fields(row, ("start", "years"), CHANGES)
+        check(type(row["years"]) is int and row["years"] == n, "growth horizon")
+        start = row["start"]
+        if start is None:
+            check(all(row[k] is None for k in CHANGES), "growth without base")
+        else:
+            check(allowlist.iso_day(start) and date.fromisoformat(end).year > n
+                  and matched_year(end, n, [start]), "growth period")

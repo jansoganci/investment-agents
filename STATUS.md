@@ -1,8 +1,8 @@
 # 2026-12-16 | Company comparison
 
-**Stage** | [All eight categories selected](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Package 1 adds the isolated SEC comparison calculator. No change to scores or live cards.
+**Stage** | [All eight categories selected](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). [Calculator #51](https://github.com/jansoganci/investment-agents/pull/51) and [reader #73](https://github.com/jansoganci/decision-desk/pull/73) merged. Schema 5 adds analysis.comparison to the company export. Existing entries are unchanged. Only new in-scope analyses generate the series.
 
-**Next step** | Validate schema 5 in Decision Desk before enabling card output. Verify both repos with offline samples. No bulk analysis.
+**Next step** | Verify the saved card, annual ledger and TTM, restricted export and both readers in isolation. No bulk analysis, production data changes or UI changes.
 
 **Valuation** | Reuse dated pe, peg, fcf_yield_latest and fcf_yield without changing formulas. The average uses available adjusted cash flows from the last three periods (minimum two) and the same market value as the latest yield.
 

@@ -83,7 +83,7 @@ def _analysis(conn, sid: int, ticker: str) -> dict | None:
         stage = "new"
     review = {"stage": stage, "audit": audit, "moat_evidence": None,
               "comparison_start": None, "comparison_basis": None}
-    result = {"grade_history": history, "price": None, "financials": None, "review": review}
+    result = {"grade_history": history, "price": None, "financials": None, "review": review, "comparison": None}
     path = drive.find_card(ticker)
     if not path or path.is_symlink() or path.parent.is_symlink():
         return result
@@ -120,6 +120,7 @@ def _analysis(conn, sid: int, ticker: str) -> dict | None:
         if f["warnings"]:
             f["warnings"] = [w for w in f["warnings"] if w != "capex_rising"]
     result["financials"] = f
+    result["comparison"] = data.get("comparison")
     return result
 
 
@@ -158,7 +159,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1 if backfilled else 4, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 5, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc

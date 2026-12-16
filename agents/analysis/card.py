@@ -236,6 +236,8 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                  "shrink_rule": "yes" if "shrink_rule" in r.rules else "no"})
     if "fast_grower_safety" in r.rules:
         data["fast_grower_safety"] = "yes"
+    if r.comparison is not None:
+        data["comparison"] = r.comparison
     data["measures"] = {}
     for name, m in r.measures.items():
         if m.get("info_only"):  # A4 capital intensity, A1 tangible return: no mark and never decisive (roadmap 10.6)
