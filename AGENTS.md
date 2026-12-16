@@ -5,6 +5,12 @@ A personal investment-advisor system: 4 agents read, research, analyze, and sugg
 
 Names of fields, tables, grades, and folders follow `docs/GLOSSARY.md`.
 
+## Project memory
+
+Start with [STATUS.md](STATUS.md) for the current task, [PRODUCT.md](PRODUCT.md) for scope and [DECISIONS.md](DECISIONS.md) for approved decisions. Keep the existing roadmap and Current status reading rules. Check relevant commits and PRs before resuming. Give the owner a short Turkish recap of the repo, what is done and the next question.
+
+When progress changes, refresh STATUS.md in the same batch. Keep it short. Distinguish proposed, merged, tested and live, linking evidence where available. Record approved decisions with date, reason and scope in DECISIONS.md. Mark superseded decisions explicitly. Change PRODUCT.md only when scope changes. Link shared KPI choices to decision-desk instead of maintaining a second selection list. Keep Current status entries brief. Never copy private data, raw reports or secrets into these files.
+
 ## At the start of every session
 
 1. Read `docs/YOL_HARITASI_v2.md` — purpose, rules, decisions, steps, and open topics are there.
@@ -87,6 +93,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-16** See [STATUS.md](STATUS.md) for the company comparison work. KPI selection is open.
 - **2026-12-15** An empty or whitespace-only annual filing triggers a quarterly-only warning. A passing audit becomes partial, and failures stay visible.
 
 - **2026-12-15** First thesis evidence checks can use a separate annual source alongside the quarter. Use `/analyze TICKER --audit` for an explicit, billable review of existing reasons and breaks. The thesis and prior moat history are preserved. Normal review sampling is unchanged.
