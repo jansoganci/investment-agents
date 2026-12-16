@@ -1,8 +1,10 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability, cash flow and financial strength selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
+**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability, cash flow, financial strength and capital efficiency selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
 
-**Next question** — Should capital efficiency show annual after-tax capital returns? Discuss one metric at a time.
+**Next question** — Should management and capital allocation show the change in split-adjusted diluted shares? Discuss one metric at a time.
+
+**Capital efficiency** | Display both returns by fiscal year and TTM. Existing summary measures do not provide the full series. Keep scoring separate.
 
 **Financial strength** | Check current asset coverage for the current ratio. The existing interest cover skips net cash companies. Verify period coverage and display logic separately from scoring.
 
