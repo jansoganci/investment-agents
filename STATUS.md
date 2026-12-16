@@ -1,8 +1,8 @@
 # 2026-12-16 | Company comparison
 
-**Stage** | [All eight categories selected](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Backend and UI changes have not started.
+**Stage** | [All eight categories selected](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Package 1 adds the isolated SEC comparison calculator. No change to scores or live cards.
 
-**Next step** | Map each approved field and period from calculation to export and Decision Desk consumption. Identify gaps and tests before implementation. Reuse existing sources and avoid new AI calls.
+**Next step** | Validate schema 5 in Decision Desk before enabling card output. Verify both repos with offline samples. No bulk analysis.
 
 **Valuation** | Reuse dated pe, peg, fcf_yield_latest and fcf_yield without changing formulas. The average uses available adjusted cash flows from the last three periods (minimum two) and the same market value as the latest yield.
 
