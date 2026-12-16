@@ -49,9 +49,9 @@ def _inputs(v, end, splits=()):
                 ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, shares=basis.value if basis else None)
 
 
-def _returns(op, get, liquid):
+def _returns(op, get, liquid, profit):
     assets, due = get("assets"), get("current_liabilities")
-    profit, tax = get("pretax"), get("tax")
+    tax = get("tax")
     if None in (op, assets, due, liquid, profit) or (profit > 0 and tax is None):
         return None, None
     # Same tax bounds and intangible hierarchy as measures.tangible_return.
@@ -74,7 +74,7 @@ def _period(v, end, data):
     op, interest = get("operating"), get("interest")
     div = get("dividends")
     liquid = v.liquid().get(end)
-    returns = _returns(op, get, liquid.value if liquid else None)
+    returns = _returns(op, get, liquid.value if liquid else None, v.comparison_pretax(end))
     tag = "AssetsCurrent" if v.taxonomy == "us-gaap" else "CurrentAssets"
     current = v._best(tag, v.currency, end, FORMS_QUARTER if end == v.ttm_end else FORMS_ANNUAL)
     return dict(end=end, gross_margin=ratio(data["gross"], rev),

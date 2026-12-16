@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-12-16 | Common earnings and comparable shares
+
+The owner approved six financial corrections following the second audit and the isolated Air run. This supersedes the earlier total-net-income denominator for P/E and the whole-number-only split restriction for financial analysis.
+
+- Recognize confirmed 3 for 2, 4 for 3, 5 for 4 and 6 for 5 splits and their reverses when filing dates and counts agree. Avoid double adjustments and withhold ambiguous results.
+- Reconcile diluted EPS with the same filing's diluted common income first. A common or parent profit proxy must agree with reported EPS. Allow limited rounding of million-unit inputs. Conflicting data stay unavailable.
+- Use positive earnings available to current common shares for P/E. Preserve the net profit series for other measures, the PEG dates and 25% cap, and grading thresholds.
+- For comparison returns only, recover missing pretax profit from matched net income and tax when the periods and accounting scope agree. Keep the original filing series and scoring independent.
+
 ## 2026-12-16 | Verify financial data before UI work
 
 A split can make plausible per-share growth wrong. Verify source periods, diluted share units and calculations first. Validate the presentation of those numbers next. Frontend design waits for both steps. Preserve scoring and the existing valuation rules.

@@ -6,11 +6,11 @@
 
 **Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
 
-**Financial accuracy first** | The split regression covers NVDA's 2023 TTM and the restated 2025 comparison. Reconcile net income with each filing's diluted EPS before deriving TTM EPS. Missing historical capex still prevents some FCF per share comparisons. PEG keeps its dates and cap. Grades and the export schema stay unchanged.
+**Financial accuracy** | [#54](https://github.com/jansoganci/investment-agents/pull/54) passed the original NVDA checks. The second audit and first isolated Air run identified fractional splits, rounding, common earnings and missing pretax inputs. Offline checks now include KO, GE, BA and MCD statement examples. See [the approved decisions](DECISIONS.md).
 
-**Next step** | Independently audit the corrected calculations and verify a fresh isolated card on the Air. Then check how missing values and periods are represented, including the difference between grade inputs and comparison metrics. Begin frontend work only after both checks pass. No live refresh or deployment in this batch.
+**Next step** | Replay the same saved SEC and Yahoo inputs for NVDA, KO, GE, BA, MCD and MSFT in fresh local folders. Verify both commits, dated ratios and the schema 5 reader. The previous Air reader only supported schemas 1 to 4. The saved submissions were retrieved again after a filename collision. Record any replay limitation. No production deployment or publication. Presentation and frontend work still wait.
 
-**Valuation** | Reuse dated pe, peg, fcf_yield_latest and fcf_yield without changing formulas. The average uses available adjusted cash flows from the last three periods (minimum two) and the same market value as the latest yield.
+**Valuation** | P/E uses positive common earnings. PEG retains the existing dates and cap. Both FCF yields keep their prior definitions and market value.
 
 **Competitive advantage** | Show the existing moat kind, evidence status and date from the same assessment. No new AI call or score.
 
