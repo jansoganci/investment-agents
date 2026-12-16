@@ -38,7 +38,7 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert doc["schema"] == 4 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 5 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
@@ -47,7 +47,7 @@ def test_cards_follow_the_contract(db, env):
         {"ticker": "KO", "company": "KO Inc", "exchange": "NYSE", "sector": "Consumer Staples", "status": "watching",
          "grade": "mid", "lynch_type": "stalwart", "thesis_status": "intact", "last_entry": "2026-11-20", "missing": [],
          "analysis": {"grade_history": [{"date": day, "grade": None} for day in
-                       ("2026-10-01", "2026-11-12", "2026-11-20")], "price": None, "financials": None,
+                       ("2026-10-01", "2026-11-12", "2026-11-20")], "price": None, "financials": None, "comparison": None,
                       "review": {"stage": None, "audit": None, "moat_evidence": None,
                                  "comparison_start": None, "comparison_basis": None}}},
     ]
@@ -324,6 +324,34 @@ def test_public_review_fails_closed(db, env, patch):
 
 def test_v3_still_validates(db, env):
     doc = analysis_doc(db)
+    doc["schema"] = 4
+    del doc["cards"][0]["analysis"]["comparison"]
+    allowlist.check_cards(doc)
     doc["schema"] = 3
     del doc["cards"][0]["analysis"]["review"]
     allowlist.check_cards(doc)
+
+
+def test_comparison_export_is_closed(db, env):
+    from agents.analysis.comparison import comparison
+    from agents.analysis.measures import Market
+    from shared.sec.facts import Facts
+    from tests.analysis.test_comparison import filings
+
+    doc = analysis_doc(db)
+    a = doc["cards"][0]["analysis"]
+    assert a["comparison"] is None
+    a["comparison"] = comparison(Facts(filings(), quarters=False), Market())
+    assert a["comparison"]["annual"][-1]["end"] == a["financials"]["period_end"]
+    allowlist.check_cards(doc)
+    for patch in ({"note": "private"}, {"gross_margin": True}, {"current_ratio": float("inf")},
+                  {"end": "2025-02-30"}, {"no_dividend": 1}):
+        row = a["comparison"]["annual"][0]
+        old = row.copy()
+        row.update(patch)
+        with pytest.raises(allowlist.ExportError):
+            allowlist.check_cards(doc)
+        a["comparison"]["annual"][0] = old
+    a["comparison"]["growth"][2]["start"] = "2022-12-31"
+    with pytest.raises(allowlist.ExportError):
+        allowlist.check_cards(doc)

@@ -214,3 +214,14 @@ def comparison(facts: Facts, market):
     return dict(annual=annual, ttm=ttm, growth=growth, conversion_3y=ratio(fcf, total("net")),
                 conversion_ttm=ratio(data[end]["fcf"], data[end]["net"]) if ttm else None,
                 debt_years=duration, debt_state=state)
+
+
+def displaced_year(facts, figures):
+    """Retain the final annual ledger observations even when the scorer substitutes TTM."""
+    if not facts.ttm_end or not facts.annual_ends:
+        return {}
+    v = _view(facts, facts.annual_ends)
+    end = v.annual_ends[-1]
+    series = {key: v.annual(key) for key in figures if key in v.syn}
+    series.update(liquid=v.liquid(), debt=v.debt())
+    return {key: values[end] for key, values in series.items() if end in values}
