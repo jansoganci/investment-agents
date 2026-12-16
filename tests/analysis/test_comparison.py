@@ -83,3 +83,41 @@ def test_display_is_independent_of_scoring(ticker):
     assert p["annual"][-1]["end"] == f.annual_ends[-1]
     assert bool(p["ttm"]) == bool(f.ttm_end)
     assert analyse(f, ticker, market).measures == before.measures
+
+
+@pytest.mark.parametrize("debt,ocf,years,state", [(70, 40, 2, None), (5, 40, None, "net_cash"),
+                                                  (70, 5, None, "negative_fcf"), (70, 10, None, None)])
+def test_debt_and_dividend_boundaries(debt, ocf, years, state):
+    raw = filings()
+    tags = raw["facts"]["us-gaap"]
+    tags["LongTermDebt"] = {"units": {"USD": [
+        dict(form="10-Q", end="2026-06-30", filed="2026-08-01", val=debt, accn="latest")]}}
+    for key, value in [("op_cash", ocf), ("dividends", 0), ("interest", 0)]:
+        for row in tags[SYNONYMS["us-gaap"][key][0]]["units"]["USD"]:
+            row["val"] = value if row["form"] == "10-K" else value / 2
+    p = comparison(Facts(raw), Market())
+    assert (p["debt_years"], p["debt_state"]) == (years, state)
+    assert p["ttm"]["no_dividend"] is True
+    assert p["ttm"]["interest_cover"] is None
+    assert p["ttm"]["dividend_payout"] == (0 if ocf > 10 else None)
+
+
+def test_no_shortened_horizon_or_substitution_for_missing_year():
+    raw = filings()
+    for item in raw["facts"]["us-gaap"].values():
+        for rows in item["units"].values():
+            rows[:] = [r for r in rows if not r["end"].startswith(("2020", "2023"))]
+    p = comparison(Facts(raw, quarters=False), Market())
+    assert [row["end"][:4] for row in p["annual"]] == ["2021", "2022", "2024", "2025"]
+    assert p["growth"][-1]["start"] is None and p["growth"][-1]["eps"] is None
+    assert p["conversion_3y"] is None
+
+
+def test_unmatched_quarter_is_not_a_yearly_share_average():
+    raw = filings()
+    rows = raw["facts"]["us-gaap"][SYNONYMS["us-gaap"]["shares"][0]]["units"]["shares"]
+    rows[-1]["start"] = "2026-04-01"
+    p = comparison(Facts(raw), Market())
+    for row in p["growth"]:
+        assert row["shares"] is None and row["fcf_per_share"] is None
+        assert row["revenue"] is not None
