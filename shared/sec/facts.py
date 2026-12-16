@@ -132,7 +132,7 @@ class Facts:
                 return None
         return None
 
-    def _annual_ends(self) -> list[str]:
+    def _annual_ends(self, limit: int = 6) -> list[str]:
         raw = set()
         for fig in ("revenue", "operating", "net", "op_cash"):
             for tag in self.syn[fig]:
@@ -145,7 +145,7 @@ class Facts:
                 merged[-1] = e
             else:
                 merged.append(e)
-        return merged[-6:]
+        return merged[-limit:]
 
     def _ttm_end(self) -> str | None:
         if not self.annual_ends:
