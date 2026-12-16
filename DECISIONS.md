@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-16 | Exchange calendar dates
+
+Resolve each price, dividend and split timestamp using the exchange time zone on that date. A single offset for a multi-season series shifted historical observations by a day. Keep the offset fallback for old responses without a time zone. Reject an invalid named zone. Preserve the original amounts and existing ledger. Avoid issuer-specific date exceptions and leave unavailable consolidated metrics blank.
+
 ## 2026-12-16 | Share records after the Air replay
 
 Proxy compensation summaries can round prior profits. A DEF 14A or its amendment cannot override the financial statements used for share units. Preserve the checks on conflicting and amended financial statements.

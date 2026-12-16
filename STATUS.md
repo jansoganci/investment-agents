@@ -6,11 +6,11 @@
 
 **Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
 
-**Financial accuracy** | [#55](https://github.com/jansoganci/investment-agents/pull/55) fixed the six target cases. The isolated Air replay recorded 13 passes, two failures and two partial results. MCD lost seven share rows and PEG. GE lost long-period share changes. Decision Desk accepted extra root keys. The original submissions responses could not be reconstructed exactly.
+**Air checks** | [#56](https://github.com/jansoganci/investment-agents/pull/56) restored MCD shares and PEG. [Reader #75](https://github.com/jansoganci/decision-desk/pull/75) accepted six saved cards and rejected eight extra fields. A temporary exchange-time conversion on the Air restored GE's share comparisons. Its consolidated operating income remains unavailable. Keep the return blank.
 
-**Changes under test** | Ignore proxy repeats when checking statement revisions and exclude two verified GE distributions from share calculations. [Financial tests](tests/analysis/test_financial_accuracy.py) exercise seven synthetic ledger rows and PEG, the saved GE sample and unverified events. No production refresh.
+**Exchange dates** | [Price tests](tests/test_prices.py) cover exchange-local closes, dividends and splits across seasons. The last offset can move historical events to the previous day. The fix applies on parsing. No changes to market data providers, valuation or scoring.
 
-**Next step** | Replay only MCD and GE on the Air against the same saved inputs. Compare MCD PEG with 1.884578, check GE share growth and explain the grade. Validate the saved six-card export with the updated Decision Desk reader. Do not start UI work before acceptance.
+**Next step** | Prepare the comparison display. Before relying on existing price history, compare it read-only against saved inputs. An isolated SQLite replay retained a misdated split alongside the corrected one. Avoid bulk reimports. No deployment to the Air or production data change.
 
 **Valuation** | P/E uses positive common earnings. PEG retains the existing dates and cap. Both FCF yields keep their prior definitions and market value.
 
