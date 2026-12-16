@@ -1,8 +1,10 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Growth, profitability, cash flow, financial strength, capital efficiency, capital allocation and competitive advantage selections are complete. Record decisions in batches by category. Propose a metric only if it helps an investment decision and can use existing data or free sources such as SEC or FRED. Backend work has not started.
+**Stage** | [All eight categories selected](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Backend and UI changes have not started.
 
-**Next question** — Should valuation show trailing P/E with the market date and earnings period? Discuss one metric at a time.
+**Next step** | Map each approved field and period from calculation to export and Decision Desk consumption. Identify gaps and tests before implementation. Reuse existing sources and avoid new AI calls.
+
+**Valuation** | Reuse dated pe, peg, fcf_yield_latest and fcf_yield without changing formulas. The average uses available adjusted cash flows from the last three periods (minimum two) and the same market value as the latest yield.
 
 **Competitive advantage** | Show the existing moat kind, evidence status and date from the same assessment. No new AI call or score.
 
