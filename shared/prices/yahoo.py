@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SPACING = 1.0  # seconds between requests
 RETRIES = 3
@@ -96,21 +97,27 @@ def chart(symbol: str, range_: str = "10y", interval: str = "1d") -> dict:
             "events": {"dividends": dividends, "splits": splits}}
 
 
-def _day(ts: int, offset: int) -> str:
-    return (datetime.fromtimestamp(ts, timezone.utc) + timedelta(seconds=offset)).date().isoformat()
+def _day(ts: int, zone: tzinfo) -> str:
+    return datetime.fromtimestamp(ts, zone).date().isoformat()
 
 
 def parse_chart(raw: dict) -> dict:
     meta = raw.get("meta", {})
-    offset = int(meta.get("gmtoffset") or 0)
+    # gmtoffset describes the last bar only. Resolve each timestamp in
+    # exchange time and keep the fixed offset only for older unnamed charts.
+    name = meta.get("exchangeTimezoneName")
+    try:
+        zone = ZoneInfo(name) if name else timezone(timedelta(seconds=int(meta.get("gmtoffset") or 0)))
+    except (ZoneInfoNotFoundError, ValueError, TypeError) as exc:
+        raise YahooError("Invalid exchange time zone in price history") from exc
     stamps = raw.get("timestamp") or []
     quote = ((raw.get("indicators") or {}).get("quote") or [{}])[0]
     adj = ((raw.get("indicators") or {}).get("adjclose") or [{}])[0].get("adjclose") or [None] * len(stamps)
     closes = quote.get("close") or [None] * len(stamps)
-    rows = [(_day(ts, offset), c, a) for ts, c, a in zip(stamps, closes, adj) if c is not None]
+    rows = [(_day(ts, zone), c, a) for ts, c, a in zip(stamps, closes, adj) if c is not None]
     events = raw.get("events") or {}
-    dividends = sorted((_day(int(v["date"]), offset), float(v["amount"])) for v in (events.get("dividends") or {}).values())
-    splits = sorted((_day(int(v["date"]), offset), float(v["numerator"]) / float(v["denominator"]))
+    dividends = sorted((_day(int(v["date"]), zone), float(v["amount"])) for v in (events.get("dividends") or {}).values())
+    splits = sorted((_day(int(v["date"]), zone), float(v["numerator"]) / float(v["denominator"]))
                     for v in (events.get("splits") or {}).values() if float(v.get("denominator") or 0))
     return {"symbol": meta.get("symbol"), "currency": meta.get("currency"), "price": meta.get("regularMarketPrice"),
             "rows": rows, "dividends": dividends, "splits": splits}

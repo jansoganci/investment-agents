@@ -34,6 +34,42 @@ def test_parse_chart():
     assert p["splits"] == [("2026-09-30", 10.0)] and p["dividends"] == [("2026-10-01", 0.51)]
 
 
+@pytest.mark.parametrize("zone", ["America/New_York", "Europe/London", "Australia/Sydney"])
+def test_each_exchange_midnight_keeps_its_date_across_seasons(db, monkeypatch, zone):
+    import types
+    import pandas as pd
+
+    days = ["2023-01-04", "2024-04-02", "2024-07-01", "2024-12-02"]
+    frame = pd.DataFrame({"Close": [10, 11, 12, 13], "Adj Close": [9, 10, 11, 12],
+                          "Dividends": [0, .4, .5, 0], "Stock Splits": [1.281, 1.253, 0, 0]},
+                         index=pd.DatetimeIndex(days, tz=zone))
+    ticker = _Ticker("TEST", frame)
+    ticker.fast_info["timezone"] = zone
+    monkeypatch.setattr(yahoo, "_yf", lambda: types.SimpleNamespace(Ticker=lambda s: ticker))
+    monkeypatch.setattr(yahoo, "SPACING", 0)
+    raw = yahoo.chart("TEST")
+    assert prices.store(db, "TEST", raw, now=AFTER_CLOSE) == 4
+    assert prices.store(db, "TEST", raw, now=AFTER_CLOSE) == 0
+    saved = db.execute("SELECT date, close, adj_close, dividend, split_ratio FROM prices ORDER BY date").fetchall()
+    assert saved == [(days[0], 10, 9, None, 1.281), (days[1], 11, 10, .4, 1.253),
+                     (days[2], 12, 11, .5, None), (days[3], 13, 12, None, None)]
+
+
+def test_chart_without_named_zone_keeps_legacy_offset():
+    raw = chart(["2024-04-02"], [10])
+    raw["meta"].pop("exchangeTimezoneName")
+    raw["timestamp"] = [ts("2024-04-02", 1, 0)]
+    assert yahoo.parse_chart(raw)["rows"][0][0] == "2024-04-01"
+
+
+def test_invalid_named_zone_cannot_silently_store_shifted_dates(db):
+    raw = chart(["2024-04-02"], [10])
+    raw["meta"]["exchangeTimezoneName"] = "Invalid/Exchange"
+    with pytest.raises(yahoo.YahooError):
+        prices.store(db, "TEST", raw, now=AFTER_CLOSE)
+    assert prices.latest_close(db, "TEST") is None
+
+
 def test_closed_days_are_stored_with_their_events(db):
     raw = chart(["2026-09-30", "2026-10-01", "2026-10-02"], [60.0, 61.0, 62.0], dividends=[("2026-10-01", 0.51)],
                 splits=[("2021-08-02", 1, 8)])
