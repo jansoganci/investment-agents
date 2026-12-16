@@ -1,8 +1,8 @@
 # 2026-12-16 | Company comparison
 
-**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). No new computation, export or scoring change approved in this round.
+**Stage** — Choosing metrics in [Decision Desk](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). The first display choice is recorded there. Backend work has not started.
 
-**Next question** — Revenue growth over 3 years only, 1/3/5 or 1/3/5/10? The middle option is a proposal. Discuss one metric at a time.
+**Next question** — Should gross profit growth use the same horizons as revenue? Discuss one metric at a time.
 
 **Implementation note** — `agents/analysis/measures.py` computes `revenue_growth_3y` using elapsed years and can fall back to shorter history. Check actual dates before labelling a period. Compare computed fields with `shared/export/` and the consumer before planning changes.
 
