@@ -387,6 +387,9 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
     R["B"] = R[6] if R[6] is not None else R[7]
     if R["B"] is not None and R[6] is not None and R[7] == WEAK:
         R["B"] = ORDER[max(ORDER.index(R["B"]) - 1, 0)]
+    if last in getattr(facts, "debt_issues", {}):
+        R["B"] = None  # independent interest cover cannot resolve a disputed balance
+        N["B"] = facts.debt_issues[last]
     # T dividend covered by cash (5-year total)
     y5 = [e for e in Y[-5:] if e in fcf and e in divs]
     R["T"] = None
@@ -412,7 +415,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         if k in (7, 10):
             return "debt, liquid assets or free cash not found"
         if k == "B":
-            return "interest expense and the paydown time not found"
+            return N.get(k) or "interest expense and the paydown time not found"
         if k == "T":
             return "dividends or free cash not found for 2 years"
         return "inputs not found"
@@ -479,6 +482,8 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
                 flags.append({"flag": "data_check", "detail": f"debt {debt[a_]/1e9:.1f} → {debt[b_]/1e9:.1f} bn ({b_[:4]})"})
     if last in debt_s and getattr(debt_s[last], "checked", ""):  # the auditor's disputes of 2026-12-13 (IBM, KO)
         notes.append(f"debt: {debt_s[last].checked}")
+    if issue := getattr(facts, "debt_issues", {}).get(last):
+        flags.append({"flag": "data_check", "detail": f"debt unavailable ({last}): {issue}"})
     if last in debt_s and debt_s[last].disagree:
         flags.append({"flag": "data_check", "detail": "debt candidates disagree: "
                       + " / ".join(f"{c/1e9:.1f}" for c in debt_s[last].candidates) + " bn"})
@@ -499,8 +504,7 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         if d5 and abs(f5 - d5) <= 0.1 * d5:
             flags.append({"flag": "borderline", "detail": "dividend_cover"})
     if leases.get(last) and leases[last] >= 0.05e9:
-        notes.append(f"lease_heavy: leases {leases[last]/1e9:.1f} bn (debt including leases "
-                     f"{((debt_last or 0) + leases[last])/1e9:.1f} bn)")
+        notes.append(f"lease_heavy: separately disclosed leases {leases[last]/1e9:.1f} bn (information only)")
     assumed = [e for e in getattr(facts, "debt_assumed", []) if e in Y[-5:]]
     if assumed:
         notes.append("debt_free: no borrowings reported, debt counted as 0 (assumed) for " + ", ".join(facts.year_label(e) for e in assumed)

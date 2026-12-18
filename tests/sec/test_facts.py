@@ -162,8 +162,8 @@ def test_no_debt_is_not_assumed_without_cash_or_revenue():
 def test_boeing_debt_group_needs_all_parts():
     # a group counts only if all its parts are found: the current part alone (8.46 bn) must not be taken
     d = facts("BA", quarters=False).debt()["2025-12-31"]
-    assert d.value == pytest.approx(53.848 * BN, rel=1e-4)
-    assert d.tags == ["LongTermDebt"]
+    assert d.value == (45_637 + 8_461) * 1e6  # 2025 balance sheet, including finance leases
+    assert d.tags == ["LongTermDebtAndCapitalLeaseObligations", "DebtCurrent"]
 
 
 def test_pfizer_2020_debt_is_the_noncurrent_group_not_the_single_item():
@@ -188,11 +188,11 @@ def test_ge_debt_long_term_under_the_lease_name_plus_debt_current():
     assert d24.tags[0] == "LongTermDebt" and not d24.disagree and d24.candidates[1] == pytest.approx(d24.candidates[0], rel=0.01)
 
 
-def test_the_new_debt_group_changes_no_other_company():
-    # Boeing has both names too: its `LongTermDebt` stays the total, the new group is only a check within 1%
-    for e, d in facts("BA").debt().items():
-        assert d.tags == ["LongTermDebt"] and not d.disagree
-        assert all(c == pytest.approx(d.candidates[0], rel=0.01) for c in d.candidates)
+def test_inclusive_balances_cover_current_maturities_once():
+    for d in facts("BA").debt().values():
+        assert d.tags == ["LongTermDebtAndCapitalLeaseObligations", "DebtCurrent"] and not d.disagree
+    assert facts("DOW").debt()["2022-12-31"].value == 15_060e6  # 362m already current
+    assert facts("GE").debt()["2023-12-31"].value == 20_525e6  # newer comparative balance
 
 
 def test_missing_is_none_and_the_names_tried_are_kept():

@@ -5,7 +5,7 @@
     f.annual("revenue")        {end: Value} — each year tries the synonym list in order (a renamed tag is caught)
     f.instant("cash", end)     a balance-sheet figure at a year end (TTM point: the latest quarter)
     f.liquid()                 cash + short-term investments + current marketable securities (parts added)
-    f.debt()                   the first complete debt group + short-term borrowings; the other candidates are a check
+    f.debt()                   reconciled borrowings including finance leases, with the contributing balance-sheet facts
     f.misses                   figures not found: year, figure, names tried (→ `missing_data`)
 
 Missing is not zero: a figure that is not found is simply absent (None), never 0.
@@ -25,7 +25,7 @@ from math import isclose, isfinite, prod
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
-                                 UNIT_KIND, debt_balance_names)
+                                 UNIT_KIND, FINANCE_LEASES, INCLUSIVE_DEBT, INCLUSIVE_LT, INCLUSIVE_TOTAL, debt_balance_names)
 
 SPLIT_RATIOS = (2, 3, 4, 5, 8, 10, 20)
 # Only corroborate familiar ratios. Provider events also include spin-offs.
@@ -234,11 +234,11 @@ class Facts:
         return max(ends) if ends else None
 
     def _best(self, tag: str, unit: str, end: str, forms: set, start: str | None = None,
-              duration: tuple[int, int] | None = None) -> Value | None:
+              duration: tuple[int, int] | None = None, *, exact: bool = False) -> Value | None:
         """The latest-filed fact for this end (± a few days), and this start or duration if given."""
         best = None
         for r in self._rows(tag, unit):
-            if r.get("form") not in forms or abs(_days(end, r["end"])) >= SAME_DAY:
+            if r.get("form") not in forms or (exact and end != r["end"]) or abs(_days(end, r["end"])) >= SAME_DAY:
                 continue
             if duration is not None:
                 if "start" not in r or not duration[0] <= _days(r["start"], r["end"]) <= duration[1]:
@@ -588,66 +588,77 @@ class Facts:
         return out
 
     def debt(self) -> dict[str, "Debt"]:
-        """Per end: the first complete group's total (+ short-term borrowings if the group lacks them) and whether the
-        other candidate totals disagree (> 25%)."""
+        """Resolve all candidates on the same balance date. Unresolved scope is a gap, never a zero."""
         if "debt" in self._cache:
             return self._cache["debt"]
         out = {}
-        self.debt_assumed: list[str] = []  # ends counted as 0 without a figure (roadmap: "A company with no debt")
+        self.debt_assumed: list[str] = []
+        self.debt_issues: dict[str, str] = {}
         for e in self.ends:
             forms = FORMS_QUARTER if e == self.ttm_end else FORMS_ANNUAL
+            rows = {n: v for n in debt_balance_names(self.taxonomy)
+                    if (v := self._best(n, self.currency, e, forms, exact=True)) is not None}
             cands = []
             for groups in (DEBT_GROUPS[self.taxonomy], DEBT_LAST_RESORT[self.taxonomy]):
                 if cands:
-                    break  # the last resort only when no group is complete
+                    break
                 for names, short_in, need_all in groups:
-                    found = {}
-                    for n in names:
-                        v = self._best(n, self.currency, e, forms)
-                        if v is not None:
-                            found[n] = v
+                    found = {n: rows[n] for n in names if n in rows}
                     if found and (len(found) == len(names) or not need_all):
                         cands.append((found, short_in))
-            if not cands:
-                if ("debt", self.year_label(e)) in self.user_values:
-                    v = float(self.user_values[("debt", self.year_label(e))])
-                    out[e] = Debt(v, "user", "user", None, e, parts={"user": v})
+            if not cands and ("debt", self.year_label(e)) in self.user_values:
+                v = float(self.user_values[("debt", self.year_label(e))])
+                out[e] = Debt(v, "user", "user", None, e, parts={"user": v})
+                continue
+            if cands:
+                try:
+                    out[e] = self._resolve_debt(cands, rows, e)
                     continue
+                except DebtConflict as exc:
+                    self.debt_issues[e] = str(exc)
+            elif any(rows[n].value for n in FINANCE_LEASES if n in rows):
+                self.debt_issues[e] = "finance leases reported without complete borrowing coverage"
+            else:
                 zero = self._debt_zero(e, forms)
                 if zero is not None:
                     out[e] = zero
                     if zero.assumed:
                         self.debt_assumed.append(e)
                     continue
-                self._miss("debt", e, [n for g, _, _ in DEBT_GROUPS[self.taxonomy] for n in g])
-                continue
-            found, short_in = cands[0]
-            parts = {n: v.value for n, v in found.items()}
-            if not short_in:
-                for n in SHORT_TERM_DEBT[self.taxonomy]:
-                    v = self._best(n, self.currency, e, forms)
-                    if v is not None:
-                        parts[n] = v.value
-                        break
-            parts, checked = self._current_check(parts, e, forms)
-            if not checked:
-                parts, checked = self._short_includes_current(parts)
-            totals = [sum(v.value for v in c.values()) for c, _ in cands[:3]]
-            disagree = len(totals) > 1 and min(totals) > 0 and max(totals) > 1.25 * min(totals)
-            first = next(iter(found.values()))
-            out[e] = Debt(sum(parts.values()), "+".join(parts), first.form, first.accn, e, first.filed, parts,
-                          candidates=totals, disagree=disagree, checked=checked)
+            self._miss("debt", e, sorted(debt_balance_names(self.taxonomy)))
         self._cache["debt"] = out
         return out
 
-    def _current_check(self, parts: dict, end: str, forms) -> tuple[dict, str]:
+    def _resolve_debt(self, cands, rows, end: str) -> "Debt":
+        choices = []
+        for found, short_in in cands:
+            parts = {n: v.value for n, v in found.items()}
+            if not short_in:
+                for n in SHORT_TERM_DEBT[self.taxonomy]:
+                    if n in rows:
+                        parts[n] = rows[n].value
+                        break
+            parts, checked = self._current_check(parts, rows)
+            if not checked and DEBT_CURRENT_TOTAL[self.taxonomy] not in rows:
+                parts, checked = self._short_includes_current(parts)
+            choices.append((parts, checked))
+        if self.taxonomy == "us-gaap":
+            choices = _finance_coverage(choices, rows)
+        parts, checked = choices[0]
+        totals = [sum(p.values()) for p, _ in choices]
+        disagree = len(totals) > 1 and max(totals) > 1.25 * min(totals)
+        first = rows[next(iter(parts))]
+        return Debt(totals[0], "+".join(parts), first.form, first.accn, end, first.filed, parts,
+                    candidates=totals, disagree=disagree, checked=checked)
+
+    def _current_check(self, parts: dict, rows: dict) -> tuple[dict, str]:
         """Checks the current side of a long-term + current pair against the balance sheet's current-debt total (synonyms
         `DEBT_CURRENT_TOTAL`). Off by more than 1%: the long-term part + that total. Returns (parts, a note or '')."""
         total_name = DEBT_CURRENT_TOTAL[self.taxonomy]
         pair = next(((lt, cur) for lt, cur in DEBT_PAIRS[self.taxonomy] if lt in parts and cur in parts), None)
         if total_name is None or pair is None:
             return parts, ""
-        total = self._best(total_name, self.currency, end, forms)
+        total = rows.get(total_name)
         if total is None or total.value <= 0:
             return parts, ""
         current = sum(v for n, v in parts.items() if n != pair[0])
@@ -678,7 +689,7 @@ class Facts:
         than zero in the 12 months up to `end`, interest expense (if any) is at most 1% of revenue, and cash and revenue exist."""
         unit = self.currency
         for names, _, _ in DEBT_GROUPS[self.taxonomy]:
-            found = [self._best(n, unit, end, forms) for n in names]
+            found = [self._best(n, unit, end, forms, exact=True) for n in names]
             found = [v for v in found if v is not None]
             if found and all(v.value == 0 for v in found):
                 return Debt(0.0, "+".join(v.tag for v in found), found[0].form, found[0].accn, end, found[0].filed,
@@ -709,3 +720,83 @@ def _names(taxonomy: str) -> set[str]:
     from shared.sec.synonyms import all_names
 
     return all_names(taxonomy)
+
+
+class DebtConflict(ValueError):
+    """The same balance date has incompatible or incomplete debt coverage."""
+
+
+def _finance_coverage(choices, rows):
+    """Prefer explicit inclusive balances. Reconcile separate financing only against exclusive balances."""
+    total, current, noncurrent = FINANCE_LEASES
+    lease = {n: rows[n].value for n in FINANCE_LEASES if n in rows}
+    if any(not isfinite(v) or v < 0 for v in lease.values()) or any(
+            not isfinite(v) or v < 0 for p, _ in choices for v in p.values()):
+        raise DebtConflict("invalid borrowing or finance lease liability")
+    if total in lease:
+        if current in lease and noncurrent in lease and not isclose(
+                lease[total], lease[current] + lease[noncurrent], rel_tol=.01):
+            raise DebtConflict("finance lease total and components disagree")
+        if any(v > lease[total] for v in lease.values()):
+            raise DebtConflict("finance lease component exceeds total")
+        lease_parts = {total: lease[total]}
+    elif current in lease and noncurrent in lease:
+        lease_parts = lease
+    else:
+        lease_parts = {}
+
+    wide, narrow = [], []
+    for p, note in choices:
+        inclusive = any(n in p for n in (INCLUSIVE_LT, INCLUSIVE_TOTAL, INCLUSIVE_DEBT))
+        (wide if inclusive else narrow).append((p, note))
+    if wide:
+        amount = sum(wide[0][0].values())
+        if any(not isclose(sum(p.values()), amount, rel_tol=.01) for p, _ in wide):
+            raise DebtConflict("lease-inclusive debt candidates disagree")
+        if amount < sum(lease_parts.values()) or amount < max(lease.values(), default=0):
+            raise DebtConflict("lease-inclusive debt below reported finance leases")
+        # A later comparative balance can supersede the original filing (GE). Never add a
+        # lease to a balance which already includes it, even if both disclosures exist.
+        for p, _ in narrow:
+            if rows[next(iter(p))].filed < rows[next(iter(wide[0][0]))].filed:
+                continue
+            if "DebtCurrent" in p:
+                if sum(p.values()) > amount * 1.01:
+                    raise DebtConflict("debt candidates disagree: current and noncurrent exceed inclusive balance")
+                continue
+            if not ("LongTermDebt" in p or "LongTermDebtNoncurrent" in p):
+                continue
+            expected = sum(p.values()) + sum(lease_parts.values())
+            if (expected > amount or lease_parts) and not isclose(expected, amount, rel_tol=.01):
+                raise DebtConflict(f"debt candidates disagree: inclusive {amount:g}, components {expected:g}")
+        if narrow and not lease and sum(narrow[0][0].values()) == amount:
+            return narrow + wide  # preserve the current-maturity check when equivalent
+        return wide  # narrower disclosures have a different scope, not comparable totals
+
+    if lease and not lease_parts:
+        raise DebtConflict("incomplete finance lease split")
+    if lease_parts and sum(lease_parts.values()):
+        normalized = []
+        for p, note in narrow:
+            if "DebtCurrent" in p:
+                # The balance-sheet current total can already contain the current lease.
+                # Require the exclusive current bucket to prove which scope applies.
+                if "LongTermDebtCurrent" not in rows or current not in lease:
+                    continue
+                base = rows["LongTermDebtCurrent"].value + next(
+                    (rows[n].value for n in SHORT_TERM_DEBT["us-gaap"] if n in rows), 0)
+                if isclose(p["DebtCurrent"], base + lease[current], rel_tol=1e-9) and noncurrent in lease:
+                    normalized.append(({**p, noncurrent: lease[noncurrent]}, note))
+                elif isclose(p["DebtCurrent"], base, rel_tol=1e-9):
+                    normalized.append(({**p, **lease_parts}, note))
+            else:
+                normalized.append(({**p, **lease_parts}, note))
+        if not normalized:
+            raise DebtConflict("cannot isolate finance leases within current debt")
+        narrow = normalized
+    # A single LongTermDebt item can describe a subset (Pfizer). A larger unexplained
+    # amount than the complete balance-sheet pair is an unresolved conflict.
+    amount = sum(narrow[0][0].values())
+    if any(sum(p.values()) > amount * 1.01 and "LongTermDebt" in p for p, _ in narrow[1:]):
+        raise DebtConflict("debt candidates disagree: aggregate exceeds balance-sheet components")
+    return narrow

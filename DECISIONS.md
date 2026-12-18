@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-18 | Finance leases in total debt
+
+The owner approved including finance lease liabilities once. This supersedes the first-complete-group rule and the blanket lease exclusion in the roadmap. Use same-date, same-currency inclusive US GAAP balances before standalone debt, reconcile the current portion and add separate finance leases only to exclusive amounts. Exclude operating leases, payables and undiscounted future payments. An unresolved finance lease conflict leaves a gap with a data check. IFRS general lease liabilities do not identify a separate financing amount. No issuer overrides. Keep the stored card history unchanged.
+
 ## 2026-12-18 | Eight indicators and saved research in company replies
 
 Supersedes the longer command format below. The owner approved a mobile summary for read-only `card` and confirmed `analyze`. Keep all 23 indicators in the existing comparison and export. Show three-year revenue and EPS growth, operating margin, after-tax capital return, three-year cash conversion, net debt over average adjusted FCF, P/E and latest adjusted FCF yield. Label the selected trailing or fiscal period and the price date. Do not fill gaps from grading measures.

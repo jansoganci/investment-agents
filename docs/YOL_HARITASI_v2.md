@@ -506,7 +506,7 @@ one-off (operating cash fell more than 30% over 2 years while net profit rose �
 fairlife payment; or a gain on a sale explains most of operating profit — e.g. Boeing's 9.6 billion $ in 2025) · free cash negative
 in the latest year and falling for 3 years (Dow) · data check over the last 3 years: liquid assets **fell** more than 50% in a year
 (a rise is normal in growing companies; Nvidia's 43.2 → 10.6 caught its company-only tag) or debt changed more than 30% ·
-**borderline** (within 10% of a threshold, including dividend cover; shown, no grade change) · lease-heavy (info line: debt including leases; not in the grade —
+**borderline** (within 10% of a threshold, including dividend cover; shown, no grade change) · lease-heavy (operating leases shown separately, not in the grade —
 both reviews: a rough lease adjustment counts rent twice) · acquisitive (info line: money spent on acquisitions; free cash does not
 include it).
 
@@ -530,7 +530,10 @@ Lynch dividend ratio (for dividend payers) ≥ 2 attractive · 1–2 fair · < 1
   already include them, and only one of `ShortTermBorrowings` / `CommercialPaper` (the first often includes the second). Code builds
   every candidate total; if they disagree, a flag. Flags: debt suddenly drops to zero from one year to the
   next · debt is larger than total liabilities · debt changed more than 30% in a year. Debt of a business held for sale and
-  leases: info lines only.
+  operating leases remain informational. **2026-12-18 update, superseding the order above and rule 30 below.**
+  For US GAAP prefer lease-inclusive debt balances for the exact date. Reconcile short-term borrowings and maturities
+  before adding separately reported finance leases once to debt that excludes them. Never add operating rent or trade
+  payables. Conflicting inclusive balances or ambiguous finance lease coverage produce a data check and no debt grade.
 - **A company with no debt (decision: 2026-10-06; Palantir):** a year with no debt figure at all is not always a gap — a company
   without borrowings has no debt line. Code counts the debt of an end as **0 (assumed)** only when **all** of these hold:
   (1) no debt group is complete for that end; (2) no debt-balance name (the group names, `ShortTermBorrowings`,

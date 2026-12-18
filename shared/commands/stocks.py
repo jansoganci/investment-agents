@@ -425,13 +425,22 @@ def _data(conn, args):
                         "AND void=0 ORDER BY id DESC LIMIT 1", (stock["id"], figure, year)).fetchone()
     if last and last[0] == value:  # a second "yes" to the same message (security audit 2026-11-07, T4); a new value is a correction
         raise Refused(f"Already entered: {ticker} · {figure} · {year} = {value:,.0f} (change #{last[1]}). Nothing was written.")
-    others = [v for (v,) in conn.execute(
-        "SELECT value FROM financials WHERE stock_id=? AND figure=? AND source='sec' AND void=0 AND value IS NOT NULL",
-        (stock["id"], figure))]
+    if figure == "debt":
+        # One latest annual balance per other year. A TTM snapshot or a repeated
+        # analysis of the target itself must not shift the reference median.
+        balances = conn.execute(
+            "SELECT period_end, value FROM financials WHERE stock_id=? AND figure='debt' AND source='sec' "
+            "AND period_type='annual' AND void=0 AND value IS NOT NULL ORDER BY id", (stock["id"],))
+        others = list({end[:4]: v for end, v in balances if end[:4] != year and end != year.removeprefix("TTM ")}.values())
+    else:
+        others = [v for (v,) in conn.execute(
+            "SELECT value FROM financials WHERE stock_id=? AND figure=? AND source='sec' AND void=0 AND value IS NOT NULL",
+            (stock["id"], figure))]
     preview = [f"{ticker} · {figure} · {year} = {value:,.0f} (source: user; the next analysis uses it where SEC has nothing)"]
     if others:
         mid = median(others)
-        if mid and (value == 0 or not 0.1 <= abs(value / mid) <= 10):
+        ratio = abs(value / mid) if mid else None
+        if ratio is not None and (not 0.1 <= ratio <= 10 or (figure == "debt" and ratio in (0.1, 10))):
             preview.append(f"⚠ far from the other years (median {mid:,.0f}) — are you sure?")
 
     def apply(conn, number):

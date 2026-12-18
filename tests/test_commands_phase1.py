@@ -177,3 +177,16 @@ def test_same_day_analyses_link_to_their_own_command_run_and_audits(db, monkeypa
         assert db.execute("SELECT COUNT(*) FROM ai_calls WHERE run_id=?", (run_id,)).fetchone()[0]
     assert db.execute("SELECT COUNT(*) FROM audits WHERE card_entry_id=?", (rows[0][2],)).fetchone()[0] >= 2
     assert not db.execute("SELECT id FROM audits WHERE card_entry_id IS NULL").fetchall()
+
+
+def test_manual_debt_warns_at_ten_times_distinct_other_annual_balances(db, env):
+    do("watch", "RIVN")
+    stock = db.execute("SELECT id FROM stocks WHERE ticker='RIVN'").fetchone()[0]
+    for year, typ, amount in [("2022", "annual", 100), ("2023", "annual", 100),
+                              ("2024", "annual", 1000), ("2025", "annual", 1000),
+                              ("2026", "ttm", 1000)]:
+        db.execute("INSERT INTO financials (stock_id, period_end, period_type, figure, value, source, created_at) "
+                   "VALUES (?,?,?,'debt',?,'sec','2026-10-05')", (stock, year + "-12-31", typ, amount))
+    db.commit()
+    _, text = commands.run(["data", "RIVN", "2024", "debt", "1000"])
+    assert "are you sure" in text.lower()
