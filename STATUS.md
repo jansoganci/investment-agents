@@ -1,3 +1,7 @@
+# 2026-12-18 | Finance lease coverage
+
+Local checks on extracted SEC facts matched Micron's reported FY2026 and FY2027 Q1 debt. The drop from the preceding fiscal year still warrants a check. Unresolved scope leaves the debt grade and comparison duration empty. The manual debt warning now compares other annual periods and includes the tenfold boundary. No database migration or card rewrite. After deployment verify a fresh analysis on the Air before relying on an older card. Yahoo review is separate.
+
 # 2026-12-18 | Compact company replies
 
 **Local implementation, pending merge and Air verification** | The eight-indicator summary and saved research replace the long indicator list in `card` and confirmed `analyze`. No change to calculations, model prompts, storage or the Decision Desk export.

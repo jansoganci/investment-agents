@@ -102,10 +102,13 @@ INSTANT = {"cash", "short_term_investments", "marketable_securities", "short_ter
 # figures whose unit is not the reporting currency
 UNIT_KIND = {"shares": "shares", "eps": "per_share"}
 
-# Debt candidates, tried in order: (names, short-term already included?, all parts required?).
-# The first complete group gives the total; the others are a check (roadmap: "a group counts only if all of its parts are
-# found"; the convertible group: any part). `LongTermDebtNoncurrent` + current portion is tried before `LongTermDebt`
-# (Pfizer 2020: `LongTermDebt` held a single 4 bn item).
+# A finance lease is debt. An operating lease, future rent or undiscounted payments are not.
+FINANCE_LEASES = ("FinanceLeaseLiability", "FinanceLeaseLiabilityCurrent", "FinanceLeaseLiabilityNoncurrent")
+INCLUSIVE_LT = "LongTermDebtAndCapitalLeaseObligations"
+INCLUSIVE_DEBT = "DebtAndCapitalLeaseObligations"
+INCLUSIVE_TOTAL = "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"
+
+# (names, short-term already included?, all parts required?). Compare like scopes in Facts.debt.
 DEBT_GROUPS: dict[str, list[tuple[list[str], bool, bool]]] = {
     "us-gaap": [
         (["LongTermDebtNoncurrent", "LongTermDebtCurrent"], False, True),
@@ -114,10 +117,9 @@ DEBT_GROUPS: dict[str, list[tuple[list[str], bool, bool]]] = {
         (["LongTermDebtAndCapitalLeaseObligations", "LongTermDebtAndCapitalLeaseObligationsCurrent"], False, True),
         (["ConvertibleDebtNoncurrent", "ConvertibleDebtCurrent", "ConvertibleNotesPayable", "LongTermNotesPayable"], False,
          False),
-        # GE's 10-Qs (2026): the long-term part under the lease-inclusive name, the short-term part as `DebtCurrent`
-        # (17.157 + 2.000 = 19.157 bn, the filing's total borrowings). Last, so it never replaces a group above; where one
-        # of them is also complete it agrees within 1% (Boeing every year, GE 2023–2024).
-        (["LongTermDebtAndCapitalLeaseObligations", "DebtCurrent"], True, True),
+        ([INCLUSIVE_LT, "DebtCurrent"], True, True),
+        ([INCLUSIVE_TOTAL], False, True),
+        ([INCLUSIVE_DEBT], True, True),
     ],
     "ifrs-full": [
         (["Borrowings"], True, True),
@@ -155,7 +157,7 @@ DEBT_PAIRS: dict[str, list[tuple[str, str]]] = {
 # with no debt"). The group names and `SHORT_TERM_DEBT` count too.
 DEBT_BALANCE_EXTRA: dict[str, list[str]] = {
     "us-gaap": ["DebtInstrumentCarryingAmount", "NotesPayable", "SeniorNotes", "SecuredDebt", "UnsecuredDebt", "LineOfCredit",
-                "LongTermLineOfCredit"],
+                "LongTermLineOfCredit", *FINANCE_LEASES],
     "ifrs-full": [],
 }
 
