@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-18 | Eight indicators and saved research in company replies
+
+Supersedes the longer command format below. The owner approved a mobile summary for read-only `card` and confirmed `analyze`. Keep all 23 indicators in the existing comparison and export. Show three-year revenue and EPS growth, operating margin, after-tax capital return, three-year cash conversion, net debt over average adjusted FCF, P/E and latest adjusted FCF yield. Label the selected trailing or fiscal period and the price date. Do not fill gaps from grading measures.
+
+Show the dated customer and moat assessment, evidence status, investment reasons, three break conditions, review, open warnings, saved explanations and audit results. Use Turkish headings and preserve the original answers. Reading a card requires no new model call. Keep the dated research on cards without a comparison series. Preserve long replies in numbered parts and keep operational questions on the confirmed analysis only.
+
 ## 2026-12-18 | End-to-end audit runs on the Air
 
 The owner moved the 11-stage audit to the MacBook Air, where the production database, company cards, Hermes and the running system live. The 18 December scope stays: 11 stages, 59 control groups, 23 indicators and the Buffett checks. Eight Air checks were added for an isolated database copy, card consistency, saved answers, stored indicators, real exports, Hermes and scheduled jobs, the running code versus GitHub main, and blocked checks that can now be reopened. Documents: `docs/audit/`. The audit itself has not started. Production code, the production database and real cards stay unchanged. The finished report stays on the Air and is not committed.

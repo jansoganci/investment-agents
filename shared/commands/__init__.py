@@ -99,6 +99,30 @@ def _fit(text: str, room: int = notify.MAX_LEN) -> str:
     return text if len(text) <= room else text[: room - len(CUT)].rstrip() + CUT
 
 
+def _company_reply(text: str) -> str:
+    """Keep every line for the forwarding agent. Reserve room for a part number and astral characters."""
+    def units(value):
+        return len(value.encode("utf-16-le")) // 2
+
+    if units(text) <= notify.MAX_LEN:
+        return text
+    parts = []
+    limit = notify.MAX_LEN - 32
+    while text:
+        end = min(limit, len(text))
+        while units(text[:end]) > limit:
+            end -= (units(text[:end]) - limit + 1) // 2
+        if end < len(text):
+            for sep in ("\n\n", "\n", " "):
+                pos = text.rfind(sep, end // 2, end)
+                if pos >= 0:
+                    end = pos + len(sep)
+                    break
+        parts.append(text[:end])
+        text = text[end:]
+    return "\n\n".join(f"({n}/{len(parts)})\n{part}" for n, part in enumerate(parts, 1))
+
+
 def _run_change(cmd: Command, args: list[str], yes: bool) -> tuple[int, str]:
     conn = dbmod.connect()
     try:
@@ -130,6 +154,8 @@ def _run_change(cmd: Command, args: list[str], yes: bool) -> tuple[int, str]:
         if done.undoable:
             text += f"\nTo cancel it: /undo {number}"
         if done.after is not None:
+            if cmd.name == "analyze":
+                return 0, _company_reply(text + "\n\n" + done.after())
             text += "\n\n" + _fit(done.after(), max(200, notify.MAX_LEN - len(text) - 2))     # the number and the /undo line are never cut
         return 0, text
     finally:
@@ -153,7 +179,8 @@ def run(argv: list[str]) -> tuple[int, str]:
             return _run_change(cmd, args, yes)
         conn = dbmod.connect_readonly()
         try:
-            return 0, _fit(cmd.info(conn, args))
+            reply = cmd.info(conn, args)
+            return 0, _company_reply(reply) if cmd.name == "card" else _fit(reply)
         finally:
             conn.close()
     except Refused as exc:

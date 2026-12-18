@@ -291,9 +291,13 @@ def _analyze(conn, args):
                                                   ask_missing=True, full_audit=full_audit)
                         # Analysis already committed. A failed read must not trigger another paid run.
                         try:
-                            _, data = _last_entry(Path(result.card_path).read_text(encoding="utf-8"))
-                            return kpis.with_summary(result.text, c, result.stock_id, data, ticker)
-                        except (OSError, ValueError, yaml.YAMLError, sqlite3.Error, KeyError, TypeError, AttributeError):
+                            text = Path(result.card_path).read_text(encoding="utf-8")
+                            _, data = _last_entry(text)
+                            if not data:
+                                raise ValueError("No saved analysis")
+                            report = kpis.report(text, _stock(c, ticker), data, ticker)
+                            return f"ANALYSIS · {ticker}\n{report}" + ("\n\n" + result.notices.strip() if result.notices else "")
+                        except (OSError, ValueError, yaml.YAMLError, sqlite3.Error, KeyError, TypeError, AttributeError, OverflowError):
                             return result.text + f"\nSaved, but KPI summary unavailable. Check card {ticker}."
                     finally:
                         c.close()
@@ -341,12 +345,16 @@ def _card(conn, args):
     if path is None:
         lines.append("No card yet (it opens with the first analysis).")
     else:
-        summary, data = _last_entry(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        try:
+            summary, data = _last_entry(text)
+            if data:
+                return kpis.report(text, stock, data, ticker) + f"\nDrive: {path}"
+        except (ValueError, yaml.YAMLError, KeyError, TypeError, AttributeError, OverflowError):
+            summary = "Kartın kayıtlı analizi okunamadı."
         if summary:
             lines.append(summary)
         lines.append(f"Drive: {path}")
-        if data:
-            return kpis.with_summary("\n".join(lines), conn, stock["id"], data, ticker)
     return "\n".join(lines)
 
 

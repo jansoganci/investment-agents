@@ -94,8 +94,8 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
-- **2026-12-18** The end-to-end audit is documented for the Air in `docs/audit/`. It has not started. The report stays on the Air. See [STATUS.md](STATUS.md).
-- **2026-12-18** The analyze and card command replies now include saved Decision Desk indicators in local tests. Air and Telegram verification pending. See [STATUS.md](STATUS.md).
+- **2026-12-18** Compact company replies use eight indicators and saved thesis, moat, warning and audit data. Local checks only. After merge, check Hermes and Telegram on the Air with `card MU`. See [STATUS.md](STATUS.md).
+- **2026-12-18** Air audit ran per owner report. Local acceptance conditional, live evidence incomplete. Reports stay on the Air.
 - **2026-12-18** Finished notes moved to `docs/archive/`: implementation plan, phase 4–6 test plan, three one-time prompts, external reviews, security audit v1. Living rules stay in `docs/`.
 - **2026-12-17** Comparison calculations and the Decision Desk interface have merged. Check saved GE dates on #57 and verify one real schema 5 card in the interface. See [STATUS.md](STATUS.md) for evidence and outstanding Air checks.
 - **2026-12-16** Price history now uses exchange-local dates. Check stored history separately before any live refresh. See [STATUS.md](STATUS.md).
