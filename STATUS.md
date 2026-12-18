@@ -1,3 +1,7 @@
+# 2026-12-18 | Air audit documents
+
+**Proposed, not started** | The end-to-end audit will run on the Air after this documentation change is merged. Scope and Air instructions are in `docs/audit/`. No production run and no application change.
+
 # 2026-12-18 | Indicator messages
 
 **Resume here** | After merge and Air update, ask Hermes for `card MU` without a new analysis. Verify that it passes on the comparison period, available values and gaps. The external Hermes profile and Telegram delivery have not been tested or changed.

@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-18 | End-to-end audit runs on the Air
+
+The owner moved the 11-stage audit to the MacBook Air, where the production database, company cards, Hermes and the running system live. The 18 December scope stays: 11 stages, 59 control groups, 23 indicators and the Buffett checks. Eight Air checks were added for an isolated database copy, card consistency, saved answers, stored indicators, real exports, Hermes and scheduled jobs, the running code versus GitHub main, and blocked checks that can now be reopened. Documents: `docs/audit/`. The audit itself has not started. Production code, the production database and real cards stay unchanged. The finished report stays on the Air and is not committed.
+
 ## 2026-12-18 | Explain KPIs in command replies
 
 The owner wants the agent to know which [23 Decision Desk indicators](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md) it reports. Include their names, periods, units and available values in a confirmed `analyze` reply and a read-only `card` reply. Use saved comparison figures, the dated moat assessment and dated valuation ratios. Keep missing values distinct from zero, grading measures and audit verdicts. Preserve existing warnings and direct the reader to `card TICKER` when the analysis reply is too long.

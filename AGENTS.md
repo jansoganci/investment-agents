@@ -55,8 +55,8 @@ archive. Do not move or rename the archive unless that is the task.
 Exists today:
 ajanlar/analiz/prototip/   agent 3 rule trial (archive, not production)
 ajanlar/teknik/backtest/   backtest scripts (archive)
-docs/                      YOL_HARITASI_v2.md, BULLETIN_PLAN.md (the morning bulletin, 2026-10-28), PDF_READER_PLAN.md (broker-PDF email; rules locked 2026-11-08 in its section 10, not built), SCHEDULE.md, BAGLAM.md, GLOSSARY.md, TASINANLAR.md, AIR_SETUP.md,
-                           telegram_setcommands.txt
+docs/                      YOL_HARITASI_v2.md, BULLETIN_PLAN.md (the morning bulletin, 2026-10-28), PDF_READER_PLAN.md (broker-PDF email; rules locked 2026-11-08 in its section 10, not built), SCHEDULE.md, BAGLAM.md, GLOSSARY.md, TASINANLAR.md, AIR_SETUP.md, telegram_setcommands.txt
+docs/audit/                AUDIT_PLAN.md, AUDIT_RUNBOOK.md, AUDIT_REPORT_TEMPLATE.md (the Air end-to-end audit; not started)
 docs/archive/              finished notes: IMPLEMENTATION_PLAN.md, TEST_PLAN.md (phases 4–6), DIS_INCELEME_PROMPT.md, reviews/ (external reviews), SECURITY_AUDIT_V1.md, AUDIT_PROMPT_PHASES_4_6.md, DATA_REVIEW_PROMPT.md, CODEX_TEST_PROMPT.md
 shared/                    phase 0: config, clock, db (tables + upgrade steps), backup, runlog, notify, drive, commands, ask
                            phase 1: sec (client, facts, synonyms), sectors, prices (job + yahoo), commands/stocks.py
@@ -94,6 +94,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-18** The end-to-end audit is documented for the Air in `docs/audit/`. It has not started. The report stays on the Air. See [STATUS.md](STATUS.md).
 - **2026-12-18** The analyze and card command replies now include saved Decision Desk indicators in local tests. Air and Telegram verification pending. See [STATUS.md](STATUS.md).
 - **2026-12-18** Finished notes moved to `docs/archive/`: implementation plan, phase 4–6 test plan, three one-time prompts, external reviews, security audit v1. Living rules stay in `docs/`.
 - **2026-12-17** Comparison calculations and the Decision Desk interface have merged. Check saved GE dates on #57 and verify one real schema 5 card in the interface. See [STATUS.md](STATUS.md) for evidence and outstanding Air checks.
