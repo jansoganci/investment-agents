@@ -55,6 +55,7 @@ class Outcome:
     grade: str
     text: str
     card_path: str
+    notices: str = ""  # Changes, operational notes and questions that a saved card cannot reproduce.
 
 
 def find_stock(conn, ticker: str) -> dict | None:
@@ -380,8 +381,14 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
 
     lines = [f"Grade {r.grade} · " + (f"out of scope: {r.out_of_scope}" if r.out_of_scope else (r.lynch_type or "type unclear"))
              + f" · {source['label']}"]
+    notices = []
+
+    def notice(line):
+        notices.append(line)
+        lines.append(line)
+
     if found and found.get("rename_from"):
-        lines.append(f"Ticker changed: {found['rename_from']['ticker']} → {ticker} (same company; card kept)")
+        notice(f"Ticker changed: {found['rename_from']['ticker']} → {ticker} (same company; card kept)")
     dec = [f"{n} {m['mark'] or 'not_computed'}" for n, m in r.measures.items() if m["decisive"]]
     if dec:
         lines.append("Decisive: " + ", ".join(dec))
@@ -391,25 +398,28 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
     if len(still_open) < len(r.flags):
         lines.append(f"{len(r.flags) - len(still_open)} warning(s) closed by me stay closed.")
     if previous and previous["grade"] != r.grade:
-        lines.append(f"Grade changed: {previous['grade']} → {r.grade}")
+        notice(f"Grade changed: {previous['grade']} → {r.grade}")
     if n_missing:
-        lines.append(f"New missing figures: {n_missing} (see /missing)")
-    lines.extend(market_notes)
+        notice(f"New missing figures: {n_missing} (see /missing)")
+    for note in market_notes:
+        notice(note)
     if part is not None and part.thesis and part.thesis.get("moat"):
         lines.append("Moat: " + ai_parts.moat_line(part.thesis["moat"]))
     if part is not None:
         lines.extend(part.lines())
+        notices.extend(part.notes)
     lines.append(f"Card: {path}")
     text = notify.message(f"ANALYSIS · {ticker}", lines)
+    questions = ""
     if part is not None and part.sell:
-        text += "\n\n" + part.sell["text"]
+        questions += "\n\n" + part.sell["text"]
     if sell_note:
-        text += ("\n" if part is not None and part.sell else "\n\n") + sell_note
+        questions += ("\n" if part is not None and part.sell else "\n\n") + sell_note
     if ask_missing:
         request = ask.request(conn, ticker, run, plain=use_ai)
         if request:
-            text += "\n\n" + request
-    return Outcome(sid, ticker, r.grade, text, str(path))
+            questions += "\n\n" + request
+    return Outcome(sid, ticker, r.grade, text + questions, str(path), "\n".join(notices) + questions)
 
 
 def latest_filing(subs: dict) -> str | None:

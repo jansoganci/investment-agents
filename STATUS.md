@@ -1,14 +1,14 @@
-# 2026-12-18 | Air audit documents
+# 2026-12-18 | Compact company replies
 
-**Proposed, not started** | The end-to-end audit will run on the Air after this documentation change is merged. Scope and Air instructions are in `docs/audit/`. No production run and no application change.
+**Local implementation, pending merge and Air verification** | The eight-indicator summary and saved research replace the long indicator list in `card` and confirmed `analyze`. No change to calculations, model prompts, storage or the Decision Desk export.
 
-# 2026-12-18 | Indicator messages
+- Run `card MU` after updating the Air. Check the fiscal period, missing EPS growth, both debt warnings, original reasons and break conditions, and partial audit. In the Decision Desk picker choose the agent record, then Financials. Check a pre-series card such as MSFT for dated research too.
+- Local coverage uses temporary data and a fake model. The recorded MU comparison and dated ratios were also checked separately. Live Hermes forwarding, multipart delivery and the private card contents remain unverified.
+- The owner reported a conditional local Air audit and insufficient live evidence. The earlier RIVN manual debt warning test still fails on the base revision. The private audit reports stay on the Air.
 
-**Resume here** | After merge and Air update, ask Hermes for `card MU` without a new analysis. Verify that it passes on the comparison period, available values and gaps. The external Hermes profile and Telegram delivery have not been tested or changed.
+## Earlier indicator work
 
-## Tested locally, pending merge
-
-- Confirmed `analyze` and read-only `card` use the [23 Decision Desk indicators](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Four new tests passed with temporary data and a fake model. The broader selection had 76 passes and one pre-existing RIVN manual debt warning failure, reproduced at `8bc0127`.
+- [#59](https://github.com/jansoganci/investment-agents/pull/59) introduced the 23-indicator reply. The compact format above supersedes that presentation.
 - The [December 17 export](https://github.com/jansoganci/decision-desk/commit/d2a889b16529f5e8fd1f606e7d550ac0e0b44ecd) has schema 5. MU alone has a comparison series among 81 cards. The local UI shows the annual series on the agent record. Decision Desk separates its shorter name into another row. Name matching and the debt discrepancy remain open.
 
 ## Merged and tested
