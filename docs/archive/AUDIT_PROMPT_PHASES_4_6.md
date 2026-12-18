@@ -1,15 +1,15 @@
 # Audit prompt — phases 4, 5 and 6 together (Eye · Counter + Research · the Sunday chain)
 
-Written 2026-10-14 for a **separate** Claude session (the one that wrote the code must not audit it). Template: `docs/IMPLEMENTATION_PLAN.md` section 4.
+Written 2026-10-14 for a **separate** Claude session (the one that wrote the code must not audit it). Template: `docs/archive/IMPLEMENTATION_PLAN.md` section 4.
 Run it in a fresh session on `jansoganci/investment-agents`, branch `main` (state of 2026-10-14: commit `f287d61` or later).
 Bring the findings table back to the building session; fixes go in small branches and the usual merge rule.
 
 ```text
 You are auditing phases 4, 5 and 6 together of the repo jansoganci/investment-agents, branch main (Eye; Counter + Research; the Sunday chain,
 alerts, summary, schedule). They were built early under an explicit exception to fixed rule 5 and have now run for two days in production.
-Read AGENTS.md first (fixed rules, "Current status"), then docs/IMPLEMENTATION_PLAN.md (phases 4, 5, 6), docs/YOL_HARITASI_v2.md
+Read AGENTS.md first (fixed rules, "Current status"), then docs/archive/IMPLEMENTATION_PLAN.md (phases 4, 5, 6), docs/YOL_HARITASI_v2.md
 ("Agent 1 rules" 1-19, "Agent 1B rules", "Agent 2 rules" 1-9, "Score rules", "AI auditor", "Telegram and Hermes", "Rules that prevent
-spending"), docs/SCHEDULE.md, docs/TEST_PLAN.md (section 6 = the real results) and docs/GLOSSARY.md.
+spending"), docs/SCHEDULE.md, docs/archive/TEST_PLAN.md (section 6 = the real results) and docs/GLOSSARY.md.
 Do not change anything in the repo; only report. Do not look for or use any secret. You have no access to the Air or the sites: judge from the code,
 the tests and the documents. Run `uv run pytest -q` (expect about 671 passed) and report any failure.
 

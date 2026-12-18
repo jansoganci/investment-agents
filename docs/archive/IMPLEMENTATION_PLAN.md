@@ -73,7 +73,7 @@ At the end of each phase Claude fills this in and gives it to me:
 
 ```text
 You are auditing phase <N> ("<name>") of the repo jansoganci/investment-agents, branch <branch>.
-Read AGENTS.md, docs/IMPLEMENTATION_PLAN.md (phase <N>) and the roadmap sections listed under "Relies on".
+Read AGENTS.md, docs/archive/IMPLEMENTATION_PLAN.md (phase <N>) and the roadmap sections listed under "Relies on".
 Do not change anything; only report.
 
 Check, item by item:

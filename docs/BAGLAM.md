@@ -351,7 +351,7 @@ fails to produce cash from the business, and the cash on hand is falling → wea
 
 ### After the two external reviews (2026-10-03)
 
-Both reviews (`docs/reviews/`) found the same main error: **liquid assets were read incompletely** (short-term investments and
+Both reviews (`docs/archive/reviews/`) found the same main error: **liquid assets were read incompletely** (short-term investments and
 marketable securities missed at Coca-Cola, Nvidia, Nike, Pfizer — wrong tag names, parts treated as alternatives instead of added;
 Nvidia uses a company-only tag). Rules and grade code were found correct; the problems were in data extraction. Decisions taken
 (roadmap section 3): missing ≠ 0 · liquid parts added · operating-profit fallback with net interest · no cash-interest in accrual

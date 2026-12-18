@@ -242,7 +242,7 @@ On-demand searches: about 0.01 $ each. The monthly AI limit (`budget.ai_monthly_
 ## 7. Done when
 
 - All tests pass (830 on 2026-10-29); T1–T6 passed (done); **three bulletins in a row arrived on time and I read them (open)**.
-- The audit: one separate session after the first week, with the usual prompt (`IMPLEMENTATION_PLAN.md` section 4).
+- The audit: one separate session after the first week, with the usual prompt (`docs/archive/IMPLEMENTATION_PLAN.md` section 4).
 - `AGENTS.md` status and the project map updated.
 
 ## 8. Answered (my decisions, 2026-10-28)
@@ -272,7 +272,7 @@ On-demand searches: about 0.01 $ each. The monthly AI limit (`budget.ai_monthly_
 4. **My stocks section is empty** ("İzleme listesi boş"): choose stocks to `watch` through Hermes (NVDA, PLTR or the abi's picks) so the section and the thesis tags work.
 5. **Tuning after a few real bulletins:** run `--draft` once, alone (it takes over 3 minutes: in the background, Hermes' tool limit is 300 s), read the "NOT USED" list (in the first run only 5 of 40 posts were cited and 9 of 15 items came from web hits: prefer the newsletters' own reporting); the two-week look (which section helps, which does not); translating the thesis-break sentences; searches in parallel if a run goes over 5 minutes.
 6. **Dragonomi (T7), after my card statement on 2026-11-05:** buy Emtia Defteri and Dragonomi on annual plans (about 135 $ in one payment, about 11.25 $ a month). Change the Emtia plan without logging out. If Dragonomi has a free member account, test the sign-in earlier. Then the steps in slice 7: link from the phone without tapping it → to Hermes → `magic_link dragonomi '<link>'` → `session_check dragonomi` → Claude removes `dragonomi` from `eye.skip_sites` → Air `git pull` → `python -m agents.eye --accept-many` once. Unknown until tried: link or code in the e-mail.
-7. **Audit:** one separate session after the first week (usual prompt, `IMPLEMENTATION_PLAN.md` section 4).
+7. **Audit:** one separate session after the first week (usual prompt, `docs/archive/IMPLEMENTATION_PLAN.md` section 4).
 8. **Decisions kept for later (not built):** Agent 2's news step on DeepSeek search (`news_flow` stays `unclear` without Anthropic credit) · weekend bulletins · like / dislike buttons.
 
 **First scheduled bulletin read (2026-10-29) and the fixes made the same day (833 tests):** T6 passed (2 messages, arrived about 08:14). Found: (1) the table and the news quoted different Brent and gold levels (close vs intraday) → the writer now sees the figures table and must not print those instruments' price levels; (2) the same item in the top 3 and in macro → macro and interests skip ranked items (my stocks keep all of theirs); (3) times of day ("15:30") were read as numbers → ignored by the number check; (4) the group "Diğer" is now "Şirket haberleri". Not changed (my decision): no Kospi / Nikkei / Hang Seng rows for now. Still to check: production's version (a shortened link `sk-hyn...2029` was printed although the fix `83cc84d` is older than `6414bcb`) and the Fed range "3.75, 4.00" ⚠ (`--draft` will show whether the source prints it differently). The Air needs `git pull` to get these fixes.

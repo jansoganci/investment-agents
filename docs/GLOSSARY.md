@@ -8,7 +8,7 @@ yayinla: hayir
 # Sözlük — kilitli adlar
 
 Dokümanlar İngilizceye dönerken **sağ sütun tek addır**. Aynı şeye ikinci bir İngilizce kelime yazılmaz.
-Sol sütun eski Türkçe addır. `YOL_HARITASI_v2.md`, `TASINANLAR.md`, `BAGLAM.md`, `DIS_INCELEME_PROMPT.md` ve `AGENTS.md` sağ sütunu kullanır. `docs/reviews/review_prompt_v1_EN.md` modellere verilen ilk İngilizce metindir; gövdesi değiştirilmez. Dış inceleme cevapları `docs/reviews/` altında; aslı değiştirilmez, çeviri ayrı dosyaya.
+Sol sütun eski Türkçe addır. `YOL_HARITASI_v2.md`, `TASINANLAR.md`, `BAGLAM.md`, `docs/archive/DIS_INCELEME_PROMPT.md` ve `AGENTS.md` sağ sütunu kullanır. `docs/archive/reviews/review_prompt_v1_EN.md` modellere verilen ilk İngilizce metindir; gövdesi değiştirilmez. Dış inceleme cevapları `docs/archive/reviews/` altında; aslı değiştirilmez, çeviri ayrı dosyaya.
 
 Bu dosya sadece kilit. Klasörler, deneme kodu ve diğer dokümanlar bu adımda değişmedi.
 Yeni kod sağ sütunu kullanır. Deneme kodu (`ajanlar/analiz/prototip/`, `ajanlar/teknik/backtest/`) bugünkü Türkçe dizgileri taşır; o dizgiler ayrı bir kod işinde değişir.

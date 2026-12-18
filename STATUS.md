@@ -24,4 +24,6 @@
 
 [Calculation decisions](DECISIONS.md) · [Decision Desk handover](https://github.com/jansoganci/decision-desk/blob/main/STATUS.md)
 
+**Docs archive (2026-12-18)** | Finished build notes and one-time prompts are in `docs/archive/`. Living rules stayed in `docs/`.
+
 **Separate verification** | [#38](https://github.com/jansoganci/investment-agents/pull/38) and [#39](https://github.com/jansoganci/investment-agents/pull/39) merged. The Air version, scale scan, production MCD rerun, annual evidence, refreshed publication and Telegram output still need independent confirmation. Do not infer a live run from a merge.

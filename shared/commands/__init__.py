@@ -49,7 +49,7 @@ class Command:
     description: str                # Telegram `/` menu (3–256 characters)
     usage: str
     changes: bool = False
-    phase: int = 0                  # the phase that builds it (docs/IMPLEMENTATION_PLAN.md)
+    phase: int = 0                  # the phase that builds it (docs/archive/IMPLEMENTATION_PLAN.md)
     info: Callable[[sqlite3.Connection, list[str]], str] | None = None
     plan: Callable[[sqlite3.Connection, list[str]], Plan] | None = None
     show_without_args: bool = False  # `/model` alone only shows; with arguments it changes (and asks first)

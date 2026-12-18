@@ -7,7 +7,7 @@ publish: no
 
 # External reviews
 
-Answers from other models to the review prompt (`docs/DIS_INCELEME_PROMPT.md`). A review is **input, not a rule change**;
+Answers from other models to the review prompt (`docs/archive/DIS_INCELEME_PROMPT.md`). A review is **input, not a rule change**;
 what we accept is written into `docs/YOL_HARITASI_v2.md`.
 
 **Rule:** keep a review's original text unchanged in `<name>_original.md`. A translation goes in a separate file

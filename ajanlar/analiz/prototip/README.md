@@ -2,7 +2,7 @@
 
 **Not production code.** Written on 2026-10-03 to try agent 3's rules (10 measures, thresholds, Lynch type, grade, flags,
 price line) on real US companies. Rules: `docs/YOL_HARITASI_v2.md` section 3 · results and lessons: `docs/BAGLAM.md`
-section 9 · external reviews: `docs/reviews/`. The real agent 3 takes ideas from here; it is not copied as is.
+section 9 · external reviews: `docs/archive/reviews/`. The real agent 3 takes ideas from here; it is not copied as is.
 
 | File | What it does |
 |---|---|
@@ -24,4 +24,4 @@ python3 altin_set.py
 ```
 
 `NVO` (Novo Nordisk) is an IFRS / 20-F example; it is not in the golden set. The first version of the trial code (before the
-external reviews) is in Appendix C of `docs/DIS_INCELEME_PROMPT.md`.
+external reviews) is in Appendix C of `docs/archive/DIS_INCELEME_PROMPT.md`.

@@ -1,19 +1,13 @@
 ---
-doc: External review prompt — Agent 3 rules and the 10-company trial
-date: 2026-10-03
-status: used 2026-10-03 — historical (the rules before the two reviews); regenerate from the current rules before the next big review
-publish: no
+belge: Dış inceleme promptu (İngilizce) — 3. ajan kuralları ve 10 hisselik deneme
+tarih: 2026-10-03
+durum: incelemeye gönderilecek
+yayinla: hayir
 ---
 
-# External review prompt — Agent 3
+# External review prompt (English) — Agent 3
 
-**How to use (note to me):** Copy everything from `PROMPT START` to the end of this file and give it **unchanged** to two models (a new chat for each). The answers use the same table, so they can be compared side by side. Bring the answers back here; we judge them together and write what we accept into the rules.
-
-Names follow `docs/GLOSSARY.md`. Where a result is what the trial code printed, the code's label is in parentheses (`SAĞLAM`, `ORTA`, …). Appendix C is that code, unchanged.
-
-After this prompt was written, the roadmap decided two items the prompt still calls "not decided yet": cap PEG growth at 25%, and subtract stock comp from free cash. Leave those sentences as they are; that is the question the review was asked.
-
-`docs/reviews/review_prompt_v1_EN.md` is the earlier English wording. If a model was already given that file, do not swap this text in mid-review.
+**How to use (note to me):** This is the earlier English wording, prepared to be given to the models unchanged. The answer is asked for in Turkish. The project master is now `docs/archive/DIS_INCELEME_PROMPT.md` (glossary names: solid / mid / weak / unclear). If a model was already given this file, leave this body as it is.
 
 ---
 
@@ -39,7 +33,7 @@ errors, code errors, logic flaws and overlooked risks.
    "reasoning only".
 4. **Do not expand scope.** The system's principles are below; instead of large proposals that contradict them (e.g. a full
    DCF model, adding banks), answer "is this needed for version 1?". If you propose something, propose its simplest form.
-5. Priority: **(a) errors that produce a wrong grade > (b) errors that produce a wrong figure > (c) logic weaknesses >
+5. Priority: **(a) errors that produce a wrong class > (b) errors that produce a wrong figure > (c) logic weaknesses >
    (d) improvements.**
 
 ### Short context about the system
@@ -49,12 +43,12 @@ errors, code errors, logic flaws and overlooked risks.
 - The user is a beginner, long-term (10-year) investor; trades rarely; does not invest in businesses they don't understand.
 - AI budget at most USD 25–30 / month. Principle: **keep it simple, build, test, fix** ("think fast, iterate faster").
 - Version 1 covers **US exchanges only** (NYSE, NASDAQ; ADRs included).
-- **Agent 3** (what we want you to review): builds a card from the financial statements of stocks the user
-  is watching, and assigns a grade: **solid (`SAĞLAM`) / mid (`ORTA`) / weak (`ZAYIF`) / unclear (`BELİRSİZ`)**.
-  Solid ones enter a "green list" (green list ≠ buy; it is only the list the technical-analysis agent looks at).
+- **Agent 3** (what we want you to review): builds a "report card" (karne) from the financial statements of stocks the user
+  chose to follow, and assigns a class: **SAĞLAM (strong) / ORTA (medium) / ZAYIF (weak) / BELİRSİZ (undetermined)**.
+  Strong ones enter a "green list" (green list ≠ BUY; it is only the list the technical-analysis agent looks at).
 - Approach: **quality first** (Buffett / Munger / Terry Smith), structure from **Peter Lynch** (first the company type, then
   metrics are read according to the type). **Code** does all calculations; AI never produces numbers, it only answers
-  "why?" questions with quotes from the annual report. Price does **not** enter the grade; it is shown on a separate line.
+  "why?" questions with quotes from the annual report. Price does **not** enter the class; it is shown on a separate line.
 
 ### Data sources and method
 
@@ -122,7 +116,7 @@ All are computed for every company. "3y / 5y avg" = last 3 / 5 fiscal years.
 
 ### Thresholds
 
-| # | Metric | ✅ good | ➖ mid | ❌ weak |
+| # | Metric | ✅ good | ➖ medium | ❌ weak |
 |---|---|---|---|---|
 | 1 | Revenue growth | ≥ 15% | 8–15% | < 8% |
 | 2 | Margin stability | drop ≤ 1 pt | drop 1–3 pt | drop > 3 pt |
@@ -137,23 +131,23 @@ All are computed for every company. "3y / 5y avg" = last 3 / 5 fiscal years.
 | 10* | Same, for **fast grower + 3-year avg FCF < 0** | ≥ 5 years | 3–5 | < 3 |
 | T | Dividend | covered | — | not covered |
 
-**Debt (a single judgement in the grade decision):** start from metric 6's mark; if metric 7 is ❌, downgrade one step
-(✅→➖, ➖→❌). If 6 cannot be computed, use 7's mark. Logic: "debt is fine if it is used well (interest is easily covered)."
+**Debt (a single judgement in the class decision):** start from metric 6's colour; if metric 7 is ❌, downgrade one step
+(✅→➖, ➖→❌). If 6 cannot be computed, use 7's colour. Logic: "debt is fine if it is used well (interest is easily covered)."
 
 ### Company type (Lynch) — applied in order
 
 | Type | Rule |
 |---|---|
-| `cyclical` | sector Energy or Materials, **or** the last 5 years contain both positive and negative operating income |
-| `fast_grower` | revenue growth (metric 1) ≥ 15% |
-| `unprofitable` | operating income positive in fewer than 4 of the last 5 years (Lynch would not call a loss-maker a "stalwart") |
-| `stalwart` | metric 1 ≥ 5% |
-| `slow_grower` | the rest (< 5%) |
+| Cyclical (Döngüsel) | sector Energy or Materials, **or** the last 5 years contain both positive and negative operating income |
+| Fast grower (Hızlı büyüyen) | revenue growth (metric 1) ≥ 15% |
+| Unprofitable (Kârsız) | operating income positive in fewer than 4 of the last 5 years (Lynch would not call a loss-maker a "stalwart") |
+| Stalwart (İstikrarlı dev) | metric 1 ≥ 5% |
+| Slow grower (Yavaş büyüyen) | the rest (< 5%) |
 
-### Deciding metrics and grade rule
+### Deciding metrics and class rule
 
-The grade uses only the type's **deciding** metrics (a striker is judged by goals, a goalkeeper by saves). If a
-non-deciding metric is ❌, the card asks the AI "why?"; it does not change the grade.
+The class uses only the type's **deciding** metrics (a striker is judged by goals, a goalkeeper by saves). If a
+non-deciding metric is ❌, the report card asks the AI "why?"; it does not change the class.
 
 | Type | Deciding metrics |
 |---|---|
@@ -164,17 +158,17 @@ non-deciding metric is ❌, the card asks the AI "why?"; it does not change the 
 | Unprofitable | 2 · 3 · 4 · 5 |
 
 ```text
-unclear (`BELİRSİZ`) = fewer than half of the deciding metrics could be computed (or the company is out of scope)
-weak (`ZAYIF`)       = 2 or more deciding metrics are ❌
-solid (`SAĞLAM`)     = none is ❌  AND  number of ✅ ≥ half of the deciding metrics
-mid (`ORTA`)         = everything in between
-shrink_rule          = if metric 1 (3-year revenue growth) is negative, the grade cannot be solid → mid (`shrink_rule: yes`)
+BELİRSİZ (undetermined) = fewer than half of the deciding metrics could be computed (or the company is out of scope)
+ZAYIF (weak)            = 2 or more deciding metrics are ❌
+SAĞLAM (strong)         = none is ❌  AND  number of ✅ ≥ half of the deciding metrics
+ORTA (medium)           = everything in between
+Shrinking rule          = if metric 1 (3-year revenue growth) is negative, the company cannot be SAĞLAM → ORTA
 ```
 
 **Out of scope (for now):** banks, insurers, real estate (REITs), companies with no revenue yet, utilities; turnarounds and
 "asset plays". Payment companies such as Visa / Mastercard are in scope.
 
-### Price line (not part of the grade)
+### Price line (not part of the class)
 
 - **PEG** = P/E (Yahoo trailing P/E) ÷ (3-year CAGR of net income × 100). The trial used **net income** growth, not EPS
   growth. If there is no profit / profit is falling → "not computable". ≤ 1 attractive · 1–2 fair · > 2 expensive.
@@ -183,9 +177,9 @@ shrink_rule          = if metric 1 (3-year revenue growth) is negative, the grad
 ### The 10 trial companies and the user's expectation
 
 Coca-Cola (KO), Nvidia (NVDA), Nike (NKE), Starbucks (SBUX), Pfizer (PFE), Intel (INTC), Boeing (BA), Snap (SNAP),
-Dow (DOW), Rivian (RIVN). 2 were expected to be solid, 8 mid / weak. The user's assessment of our results:
-Coca-Cola mid (`ORTA`) is right (do not bend the rules for it), Nvidia solid (`SAĞLAM`) is right, Intel / Boeing / Snap / Dow / Rivian weak (`ZAYIF`)
-are right; the user sees Nike / Starbucks / Pfizer as **weak** but accepts mid (`ORTA`) for now. Results in **Appendix A**, raw
+Dow (DOW), Rivian (RIVN). 2 were expected to be strong, 8 medium / weak. The user's assessment of our results:
+Coca-Cola ORTA is right (do not bend the rules for it), Nvidia SAĞLAM is right, Intel / Boeing / Snap / Dow / Rivian ZAYIF
+are right; the user sees Nike / Starbucks / Pfizer as **weak** but accepts ORTA for now. Results in **Appendix A**, raw
 figures in **Appendix B**, trial code in **Appendix C**.
 
 ### Known limitations and open questions (we want your view on these too)
@@ -215,9 +209,9 @@ figures in **Appendix B**, trial code in **Appendix C**.
 2. **Data check:** if you have access, compare the last-year figures of at least 3 companies (revenue, operating income,
    operating cash flow, capex, debt, share count) with the company's 10-K. Pay special attention to the **debt** total.
 3. **Code check:** does the code in Appendix C contradict any rule above, or contain a bug?
-4. **Rule logic:** are the thresholds, type rules, deciding metrics and grade rule financially consistent? Anything that
-   contradicts Buffett / Munger / Smith / Lynch? What **trap company types** could get the wrong grade?
-5. **Grade results:** do you agree with each of the 10 grades? If not, **which rule** causes it and what general fix would
+4. **Rule logic:** are the thresholds, type rules, deciding metrics and class rule financially consistent? Anything that
+   contradicts Buffett / Munger / Smith / Lynch? What **trap company types** could get the wrong class?
+5. **Class results:** do you agree with each of the 10 classes? If not, **which rule** causes it and what general fix would
    you propose (bending a rule for a single company is "curve fitting"; propose a general rule).
 6. **Open questions:** a short view on each of the 12 items above.
 7. **Blind spots:** the 5 most important risks that could mislead the system.
@@ -226,32 +220,32 @@ figures in **Appendix B**, trial code in **Appendix C**.
 
 First fill in this table (one row per finding):
 
-| # | Type (calculation / data / code / rule / grade / missing) | Where (company, metric, line) | Issue | Evidence | Severity (high / medium / low) | Fix (simplest form) | How you know (source / recomputed / reasoning) |
+| # | Type (calculation / data / code / rule / class / missing) | Where (company, metric, line) | Issue | Evidence | Severity (high / medium / low) | Fix (simplest form) | How you know (source / recomputed / reasoning) |
 |---|---|---|---|---|---|---|---|
 
 Then:
 
-- **10-company table:** company · our grade · your grade · short reason.
+- **10-company table:** company · our class · your class · short reason.
 - **Open questions:** 1–3 sentences for each of 1–12.
 - **Top 3 findings.**
 - **Areas where you found no error** (e.g. "threshold table is consistent", "Coca-Cola calculations are correct").
 
 ### Glossary for the appendices (Turkish → English)
 
-Grades (what the code prints → locked name): SAĞLAM = solid · ORTA = mid · ZAYIF = weak · BELİRSİZ = unclear. Types: Hızlı büyüyen = fast_grower ·
-İstikrarlı dev = stalwart · Yavaş büyüyen = slow_grower · Döngüsel = cyclical · Kârsız = unprofitable. In the code:
+Classes: SAĞLAM = strong · ORTA = medium · ZAYIF = weak · BELİRSİZ = undetermined. Types: Hızlı büyüyen = fast grower ·
+İstikrarlı dev = stalwart · Yavaş büyüyen = slow grower · Döngüsel = cyclical · Kârsız = unprofitable. In the code:
 gelir = revenue · maliyet = cost of revenue · brut = gross profit · faal / faaliyet = operating income · vergi_oncesi / vo =
 pre-tax income · vergi = income tax · net = net income · faiz = interest expense · isletme_nakit / on = operating cash flow ·
 yatirim / yat = capex · nakit = cash · kv_yatirim = short-term investments · likit = liquid assets · ozkaynak / oz = equity ·
 varlik = total assets · kv_yukumluluk / kvy_ = current liabilities · borc = debt · hisse = diluted share count ·
 temettu / tem = dividends paid · fcf3 = 3-year average FCF · bolunme = split · ilk_10k = first 10-K fiscal year ·
-renk = mark · tur = lynch_type · sinif = grade · bel = deciding metrics · kuculme = shrink_rule · sert10 = stricter metric-10
+renk = colour · tur = type · sinif = class · bel = deciding metrics · kuculme = shrinking rule · sert10 = stricter metric-10
 thresholds. "nakit üretiyor" = generates cash · "nakit > borç" = cash > debt · "hesaplanamadı" / "—" = not computable ·
 "puan" = percentage points.
 
 ### Appendix A — Results (output of the trial code)
 
-**Bold** = deciding metric for that company's type. "—" = not computable. Marks: ✅ good · ➖ mid · ❌ weak · `·` not computable / none.
+**Bold** = deciding metric for that company's type. "—" = not computable. Colours: ✅ good · ➖ medium · ❌ weak · `·` not computable / none.
 
 | Metric | Coca-Cola (KO) | Nvidia (NVDA) | Nike (NKE) | Starbucks (SBUX) | Pfizer (PFE) |
 |---|---|---|---|---|---|
@@ -268,7 +262,7 @@ thresholds. "nakit üretiyor" = generates cash · "nakit > borç" = cash > debt 
 | Debt (6+7 combined) | **➖** | ✅ | **✅** | **➖** | **❌** |
 | T. Dividend covered (5y) | **✅** | ✅ | **✅** | **✅** | **✅** |
 | 3y avg FCF (bn USD) | 6.59 | 61.52 | 4.02 | 3.15 | 7.90 |
-| **Type → Grade** | slow_grower → **mid (`ORTA`)** | fast_grower → **solid (`SAĞLAM`)** | slow_grower → **mid (`ORTA`), shrink_rule** | slow_grower → **mid (`ORTA`)** | slow_grower → **mid (`ORTA`)** |
+| **Type → Class** | Slow grower → **ORTA (medium)** | Fast grower → **SAĞLAM (strong)** | Slow grower → **ORTA (medium, shrinking rule)** | Slow grower → **ORTA (medium)** | Slow grower → **ORTA (medium)** |
 | Price line | PEG 2.32 · FCF yield 1.4% | PEG 0.15 · FCF yield 1.7% | PEG not computable · FCF yield 4.3% | PEG not computable · FCF yield 2.3% | PEG not computable · FCF yield 5.7% |
 
 | Metric | Intel (INTC) | Boeing (BA) | Snap (SNAP) | Dow (DOW) | Rivian (RIVN) |
@@ -286,14 +280,14 @@ thresholds. "nakit üretiyor" = generates cash · "nakit > borç" = cash > debt 
 | Debt (6+7 combined) | **❌** | **❌** | ❌ | **❌** | ✅ |
 | T. Dividend covered (5y) | ❌ | ❌ | · | ✅ | · |
 | 3y avg FCF (bn USD) | -11.63 | -3.92 | 0.23 | 0.46 | -3.75 |
-| **Type → Grade** | cyclical → **weak (`ZAYIF`)** | cyclical → **weak (`ZAYIF`)** | unprofitable → **weak (`ZAYIF`)** | cyclical → **weak (`ZAYIF`)** | fast_grower → **weak (`ZAYIF`)** |
+| **Type → Class** | Cyclical → **ZAYIF (weak)** | Cyclical → **ZAYIF (weak)** | Unprofitable → **ZAYIF (weak)** | Cyclical → **ZAYIF (weak)** | Fast grower → **ZAYIF (weak)** |
 | Price line | PEG not computable · FCF yield -0.8% | PEG not computable · FCF yield -1.2% | PEG not computable · FCF yield 4.6% | PEG not computable · FCF yield -7.2% | PEG not computable · FCF yield -12.0% |
 
 ### Appendix B — Raw figures (SEC; billion USD; share count in millions, **before** split adjustment)
 
 Columns are fiscal-year-end dates (yyyy-mm). "—" = not found by the synonym list.
 
-#### Coca-Cola (KO) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: slow_grower · grade: mid (`ORTA`)
+#### Coca-Cola (KO) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Slow grower · class: ORTA (medium)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -316,7 +310,7 @@ Columns are fiscal-year-end dates (yyyy-mm). "—" = not found by the synonym li
 
 Last-year debt source (XBRL names): LongTermDebtAndCapitalLeaseObligations, LongTermDebtAndCapitalLeaseObligationsCurrent, CommercialPaper · operating income source: OperatingIncomeLoss
 
-#### Nvidia (NVDA) — fiscal year ends: 2021-01-31, 2022-01-30, 2023-01-29, 2024-01-28, 2025-01-26, 2026-01-25 · type: fast_grower · grade: solid (`SAĞLAM`)
+#### Nvidia (NVDA) — fiscal year ends: 2021-01-31, 2022-01-30, 2023-01-29, 2024-01-28, 2025-01-26, 2026-01-25 · type: Fast grower · class: SAĞLAM (strong)
 
 | Item (bn USD) | 2021-01 | 2022-01 | 2023-01 | 2024-01 | 2025-01 | 2026-01 |
 |---|---|---|---|---|---|---|
@@ -339,7 +333,7 @@ Last-year debt source (XBRL names): LongTermDebtAndCapitalLeaseObligations, Long
 
 Last-year debt source (XBRL names): LongTermDebt · operating income source: OperatingIncomeLoss · shares: split adjusted (×10)
 
-#### Nike (NKE) — fiscal year ends: 2021-05-31, 2022-05-31, 2023-05-31, 2024-05-31, 2025-05-31, 2026-05-31 · type: slow_grower · grade: mid (`ORTA`), shrink_rule
+#### Nike (NKE) — fiscal year ends: 2021-05-31, 2022-05-31, 2023-05-31, 2024-05-31, 2025-05-31, 2026-05-31 · type: Slow grower · class: ORTA (medium, shrinking rule)
 
 | Item (bn USD) | 2021-05 | 2022-05 | 2023-05 | 2024-05 | 2025-05 | 2026-05 |
 |---|---|---|---|---|---|---|
@@ -362,7 +356,7 @@ Last-year debt source (XBRL names): LongTermDebt · operating income source: Ope
 
 Last-year debt source (XBRL names): LongTermDebt · operating income source: approx.: pre-tax income + interest
 
-#### Starbucks (SBUX) — fiscal year ends: 2020-09-27, 2021-10-03, 2022-10-02, 2023-10-01, 2024-09-29, 2025-09-28 · type: slow_grower · grade: mid (`ORTA`)
+#### Starbucks (SBUX) — fiscal year ends: 2020-09-27, 2021-10-03, 2022-10-02, 2023-10-01, 2024-09-29, 2025-09-28 · type: Slow grower · class: ORTA (medium)
 
 | Item (bn USD) | 2020-09 | 2021-10 | 2022-10 | 2023-10 | 2024-09 | 2025-09 |
 |---|---|---|---|---|---|---|
@@ -385,7 +379,7 @@ Last-year debt source (XBRL names): LongTermDebt · operating income source: app
 
 Last-year debt source (XBRL names): LongTermDebt · operating income source: OperatingIncomeLoss
 
-#### Pfizer (PFE) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: slow_grower · grade: mid (`ORTA`)
+#### Pfizer (PFE) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Slow grower · class: ORTA (medium)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -408,7 +402,7 @@ Last-year debt source (XBRL names): LongTermDebt · operating income source: Ope
 
 Last-year debt source (XBRL names): LongTermDebtNoncurrent, LongTermDebtCurrent · operating income source: approx.: pre-tax income + interest
 
-#### Intel (INTC) — fiscal year ends: 2020-12-26, 2021-12-25, 2022-12-31, 2023-12-30, 2024-12-28, 2025-12-27 · type: cyclical · grade: weak (`ZAYIF`)
+#### Intel (INTC) — fiscal year ends: 2020-12-26, 2021-12-25, 2022-12-31, 2023-12-30, 2024-12-28, 2025-12-27 · type: Cyclical · class: ZAYIF (weak)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -431,7 +425,7 @@ Last-year debt source (XBRL names): LongTermDebtNoncurrent, LongTermDebtCurrent 
 
 Last-year debt source (XBRL names): LongTermDebt · operating income source: OperatingIncomeLoss
 
-#### Boeing (BA) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: cyclical · grade: weak (`ZAYIF`)
+#### Boeing (BA) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Cyclical · class: ZAYIF (weak)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -454,7 +448,7 @@ Last-year debt source (XBRL names): LongTermDebt · operating income source: Ope
 
 Last-year debt source (XBRL names): LongTermDebt · operating income source: OperatingIncomeLoss
 
-#### Snap (SNAP) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: unprofitable · grade: weak (`ZAYIF`)
+#### Snap (SNAP) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Unprofitable · class: ZAYIF (weak)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -477,7 +471,7 @@ Last-year debt source (XBRL names): LongTermDebt · operating income source: Ope
 
 Last-year debt source (XBRL names): LongTermDebt, ShortTermBorrowings · operating income source: OperatingIncomeLoss
 
-#### Dow (DOW) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: cyclical · grade: weak (`ZAYIF`)
+#### Dow (DOW) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Cyclical · class: ZAYIF (weak)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -500,7 +494,7 @@ Last-year debt source (XBRL names): LongTermDebt, ShortTermBorrowings · operati
 
 Last-year debt source (XBRL names): LongTermDebtAndCapitalLeaseObligations, LongTermDebtAndCapitalLeaseObligationsCurrent · operating income source: approx.: pre-tax income + interest
 
-#### Rivian (RIVN) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: fast_grower · grade: weak (`ZAYIF`)
+#### Rivian (RIVN) — fiscal year ends: 2020-12-31, 2021-12-31, 2022-12-31, 2023-12-31, 2024-12-31, 2025-12-31 · type: Fast grower · class: ZAYIF (weak)
 
 | Item (bn USD) | 2020-12 | 2021-12 | 2022-12 | 2023-12 | 2024-12 | 2025-12 |
 |---|---|---|---|---|---|---|
@@ -525,7 +519,7 @@ Last-year debt source (XBRL names): LongTermDebtNoncurrent · operating income s
 
 ### Appendix C — Trial code (Python, prototype; identifiers are Turkish — see the glossary above)
 
-`karne_deneme.py` — metrics, type, grade. The code below is unchanged and still prints the Turkish labels:
+`karne_deneme.py` — metrics, type, class:
 
 ```python
 """Deneme: 10 ölçü + tür + sınıf kuralı, gerçek SEC verisiyle. Projeye ait değil (scratchpad)."""

@@ -201,7 +201,7 @@ count as different and the count splits).
 If none fit, the model writes `other`; the Sunday summary asks "add a new subsector?".
 
 **The sector before the Eye exists (decision: 2026-10-04):** taken from the SEC industry code (SIC) through a fixed table;
-I can correct it. The Eye's tag mapping takes over in phase 4 (`docs/IMPLEMENTATION_PLAN.md`).
+I can correct it. The Eye's tag mapping takes over in phase 4 (`docs/archive/IMPLEMENTATION_PLAN.md`).
 
 ### Agent 1B (Counter) rules (decision: 2026-10-03)
 
@@ -345,7 +345,7 @@ could be computed, the result is **unclear → a neutral 1 point** ("neither rew
 (IFRS names on ADRs): the code has a list of possible names for each figure; the first one found is used, and a new name
 is added to the list when it shows up. The US side is ready in the old project (to be brought over).
 
-### Agent 3 (Analysis) rules (decision: 2026-10-03; tried on 10 real companies and checked by 2 external reviews — `BAGLAM.md` section 9, `docs/reviews/`)
+### Agent 3 (Analysis) rules (decision: 2026-10-03; tried on 10 real companies and checked by 2 external reviews — `BAGLAM.md` section 9, `docs/archive/reviews/`)
 
 **Approach — quality first, the shape from Lynch:**
 
@@ -1172,7 +1172,7 @@ quote; card 4 — another company's news and a 3-year-old event. Rerun after eve
 V4 Pro enough?"; if it misses, switch to GPT-6 Sol.
 
 **Big review every 6 months** (started by me, not automatic): the rules and the golden set are reviewed by one or two strong
-outside models, like the external review of 2026-10-03 (`docs/reviews/`) — the most valuable check of this round.
+outside models, like the external review of 2026-10-03 (`docs/archive/reviews/`) — the most valuable check of this round.
 
 ### Morning bulletin (decision: 2026-10-28)
 
@@ -1330,7 +1330,7 @@ Not brought: the 9-stage gate system, the final FA color logic, the handoff docu
 | **3. Research** | 1B Counter + agent 2: reading + web search + score + reason + opening the card | The weekly report is on Drive and on Telegram; cards for candidate stocks open on Drive |
 | **4. Portfolio** | Ledger, value and weights, benchmark against SPY and gold, total wealth, new-money ranking with the 25% note, drop alert, valuation info; no sell signals; code only | The ledger test passes (section 3, "Agent 4 rules"); the Sunday summary shows the portfolio block (value, return, SPY and gold shadows, weights, total wealth, new money with the 25% note); a drop alert triggers agent 3's check |
 
-These steps are built as phases 0–6 in `docs/IMPLEMENTATION_PLAN.md` (2026-10-04): the order, the checks and when each counts as done.
+These steps are built as phases 0–6 in `docs/archive/IMPLEMENTATION_PLAN.md` (2026-10-04): the order, the checks and when each counts as done.
 
 ## 9. Open topics (decided together before coding)
 
@@ -1342,7 +1342,7 @@ These steps are built as phases 0–6 in `docs/IMPLEMENTATION_PLAN.md` (2026-10-
 4. ~~Agent 2~~ ✅ (2026-10-03: Counter, sector list, reading, commodity link, birth of the card, score rules — section 3)
 5. **Agent 3** — ✅ (2026-10-03 / 04: rules + 2 external reviews applied + prototype and golden set 10/10 + AI auditor — section 3). **Left:** third review
 6. ~~**Agent 4**~~ ✅ (2026-10-04: weekly price watcher — new-money ranking, drop alert, valuation and weight info; no sell signals; market filter not used in v1 — section 3). Renamed **Portfolio** the same day: ledger, benchmark against SPY and gold, total wealth, the 25% note; code only. Later: a macro "shrink, do not sell" idea
-7. ~~**Implementation plan**~~ ✅ — section 10. ✅ 10.1 models and providers, ✅ 10.2 Hermes command list, ✅ 10.3 Air setup checklist (2026-10-04). Database points settled (2026-10-04, section 5). ✅ 10.4 the implementation plan, phase by phase: `docs/IMPLEMENTATION_PLAN.md` (approved 2026-10-04; replaces "10.4 coding order")
+7. ~~**Implementation plan**~~ ✅ — section 10. ✅ 10.1 models and providers, ✅ 10.2 Hermes command list, ✅ 10.3 Air setup checklist (2026-10-04). Database points settled (2026-10-04, section 5). ✅ 10.4 the implementation plan, phase by phase: `docs/archive/IMPLEMENTATION_PLAN.md` (approved 2026-10-04; replaces "10.4 coding order")
 
 Topic notes:
 
@@ -1516,7 +1516,7 @@ subscription, runs as a launchd service, its terminal powers limited to our comm
 
 ### 10.4 Implementation plan (2026-10-04)
 
-Phase by phase, in its own document: `docs/IMPLEMENTATION_PLAN.md` — how each phase is built, audited in a separate session,
+Phase by phase, in its own document: `docs/archive/IMPLEMENTATION_PLAN.md` — how each phase is built, audited in a separate session,
 checked on my Mac and merged into main as one commit.
 
 
