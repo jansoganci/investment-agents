@@ -162,7 +162,7 @@ def _thesis(conn, stock_id: int) -> str | None:
 def new_money(conn, p: Portfolio, green: list[dict], vals: dict[int, dict], week_end: str) -> None:
     """Writes this week's `new_money_rank` and `weight_cap` signals."""
     weights = {h.stock_id: h.weight for h in p.holdings}
-    ten = conn.execute("SELECT close FROM prices WHERE symbol='^TNX' AND date <= ? ORDER BY date DESC LIMIT 1",
+    ten = conn.execute("SELECT close FROM prices_effective WHERE symbol='^TNX' AND date <= ? ORDER BY date DESC LIMIT 1",
                        (week_end,)).fetchone()
     ten_year = ten[0] / 100 if ten else None  # C1: the FCF-yield thresholds follow the US 10Y
     ranked = []

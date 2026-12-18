@@ -38,7 +38,7 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert doc["schema"] == 5 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 6 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
@@ -322,8 +322,13 @@ def test_public_review_fails_closed(db, env, patch):
         allowlist.check_cards(doc)
 
 
-def test_v3_still_validates(db, env):
+def test_v5_and_older_files_still_validate(db, env):
+    """Files already written (and frozen) before schema 6 have no `valuation` block and must still pass."""
     doc = analysis_doc(db)
+    assert doc["schema"] == 6 and set(doc["cards"][0]["analysis"]["financials"]["valuation"]) == {"as_of", "fx_as_of", "reasons"}
+    del doc["cards"][0]["analysis"]["financials"]["valuation"]
+    doc["schema"] = 5
+    allowlist.check_cards(doc)
     doc["schema"] = 4
     del doc["cards"][0]["analysis"]["comparison"]
     allowlist.check_cards(doc)
@@ -355,3 +360,25 @@ def test_comparison_export_is_closed(db, env):
     a["comparison"]["growth"][2]["start"] = "2022-12-31"
     with pytest.raises(allowlist.ExportError):
         allowlist.check_cards(doc)
+
+
+def test_schema_6_valuation_block_is_closed(db, env):
+    doc = analysis_doc(db)
+    v = doc["cards"][0]["analysis"]["financials"]["valuation"]
+    v.update(as_of=doc["cards"][0]["analysis"]["price"]["as_of"], fx_as_of="2026-12-17", reasons=["fx_stale"])
+    allowlist.check_cards(doc)
+    for bad in ({"reasons": ["any free text"]}, {"as_of": "yesterday"}, {"fx_as_of": 5}, {"reasons": ["no_fx", "no_fx"]},
+                {"private": 1}):
+        broken = json.loads(json.dumps(doc))
+        broken["cards"][0]["analysis"]["financials"]["valuation"].update(bad)
+        with pytest.raises(allowlist.ExportError):
+            allowlist.check_cards(broken)
+
+
+def test_a_card_without_valuation_dates_exports_them_as_unknown(db, env):
+    from shared.export import company
+    price = {"price": 1.0, "as_of": "2026-12-17"}
+    assert company.valuation(price, True) == {"as_of": None, "fx_as_of": None, "reasons": []}
+    assert company.valuation({"valuation_as_of": "2026-12-17", "reasons": ["nope", "no_fx"]}, False)["as_of"] is None
+    assert company.valuation({"valuation_as_of": "2026-12-17", "fx_as_of": "2026-12-16", "reasons": ["nope", "no_fx"]},
+                             True) == {"as_of": "2026-12-17", "fx_as_of": "2026-12-16", "reasons": ["no_fx"]}

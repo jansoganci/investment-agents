@@ -94,6 +94,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-19** Yahoo data-quality fixes are implemented locally on `claude/yahoo-phase2`, not merged. One valuation date, dated FX, strict FCF windows, a correction table for price history (database 18) and schema 6 export. See [STATUS.md](STATUS.md) before merging; production needs a backup, the upgrade and a review of the dry-run corrections.
 - **2026-12-18** SEC debt reconciles finance leases and current maturities. Local FY and quarterly checks on MU match the reported totals. Air and pre-existing cards still need a separate refresh.
 - **2026-12-18** Compact company replies use eight indicators and saved thesis, moat, warning and audit data. Local checks only. After merge, check Hermes and Telegram on the Air with `card MU`. See [STATUS.md](STATUS.md).
 - **2026-12-18** Air audit ran per owner report. Local acceptance conditional, live evidence incomplete. Reports stay on the Air.

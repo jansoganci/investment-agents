@@ -159,7 +159,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1 if backfilled else 5, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 6, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc

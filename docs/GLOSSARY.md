@@ -463,6 +463,8 @@ Hermes işleri (`docs/SCHEDULE.md`): `prices` · `backup` · `eye` · `alerts` �
   `important_positive` · `other`) · `serious_type` · `status` (`confirmed` · `not_confirmed` · `not_checked`) · `note` · `audit_id`.
 - `stocks.commodity_checked` (emtia bağının aranma tarihi) · `scores` (hisse + hafta tekil) · `commodity_links` (hisse + emtia tekil; rol `producer` / `user`).
 - `alerts_sent`: `key` (`grade_drop:` · `solid:` · `drop:` · `audit:` · `spend:` + kimlik) · `sent_at` · `text` — her uyarı bir kez gider.
+- `price_corrections` (veritabanı 18, 2026-12-19): `symbol` · `date` · `field` (`close` · `adj_close` · `dividend` · `split_ratio` · `event_class` · `void`) · `value` · `status` (`applied` · `pending`) · `reason` (`late_fill` · `provider_revision` · `wrong_date` · `weekend_bar` · `classified`) · `observed_on` — yalnız eklenir; `prices_effective` görünümü okuyucuların gördüğü değeri verir. Olay sınıfı (`event_class`): `split` · `distribution` · `unverified`.
+- Kart verisi `price`: `valuation_as_of` · `fx_as_of` · `reasons` (kodlar `agents/analysis/valuation.py` `REASONS`) · `fcf_window` (`latest_end` · `latest_basis` · `years`); dışa aktarımda şema 6 `financials.valuation` (`as_of` · `fx_as_of` · `reasons`); büyüme satırında `reason: perimeter_change`.
 
 **Ayarlar (`settings.yaml`):** `eye.skip_sites` · `counter` (`window_days` · `long_days` · `top` · `card_mention_bar` · `mention_points`) · `research` (`web_search_uses` ·
 `commodity_search_uses` · `event_max_age_days` · `positive_max_age_days` · `page_max_bytes`) · `commodity_symbols` · `warnings` · `hours` (yalnızca not).

@@ -4,7 +4,10 @@ from __future__ import annotations
 import math
 from datetime import date
 
+from agents.analysis.valuation import REASONS as _REASONS
 from shared.export import allowlist
+
+REASONS = tuple(_REASONS)
 
 MEASURES = ("revenue_growth_3y", "margin_stability", "operating_margin", "capital_return", "cash_conversion",
             "interest_cover", "debt_years", "share_count", "gross_profit_growth", "cash_runway",
@@ -32,7 +35,17 @@ def choice(v, allowed):
     return v if v in allowed else None
 
 
-def project(data, moat, dated, closed):
+def valuation(price, dated):
+    """Which session the ratios belong to and why any are missing (schema 6). Cards written before the 2026-12-18 valuation
+    rules carry no dates: they stay unknown (None), never guessed."""
+    as_of, fx = price.get("valuation_as_of"), price.get("fx_as_of")
+    reasons = price.get("reasons")
+    return {"as_of": as_of if dated and allowlist.iso_day(as_of) else None,
+            "fx_as_of": fx if dated and allowlist.iso_day(fx) else None,
+            "reasons": [x for x in reasons if x in REASONS][:6] if isinstance(reasons, list) else []}
+
+
+def project(data, moat, dated, closed, schema=6):
     source = obj(data.get("source"))
     end = source.get("period_end")
     measures = obj(data.get("measures"))
@@ -61,10 +74,11 @@ def project(data, moat, dated, closed):
         "cash": {"currency": currency, **{k: number(cash.get(k)) for k in AMOUNTS}} if currency else None,
         "ratios": {k: number(price.get(k)) for k in RATIOS} if dated else None,
         "warnings": flags,
+        **({"valuation": valuation(price, dated)} if schema >= 6 else {}),
     }
 
 
-def validate(d, dated):
+def validate(d, dated, schema=6):
     if d is None:
         return
     check = allowlist._need
@@ -72,7 +86,15 @@ def validate(d, dated):
         check(isinstance(o, dict) and set(o) == set(names), "company fields")
     def numeric(v):
         return v is None or number(v) is not None
-    fields(d, ("report", "period_end", "moat", "metrics", "capex_change_3y_points", "cash", "ratios", "warnings"))
+    fields(d, ("report", "period_end", "moat", "metrics", "capex_change_3y_points", "cash", "ratios", "warnings",
+               *(("valuation",) if schema >= 6 else ())))
+    if schema >= 6:
+        v = d["valuation"]
+        fields(v, ("as_of", "fx_as_of", "reasons"))
+        check(all(x is None or allowlist.iso_day(x) for x in (v["as_of"], v["fx_as_of"])), "valuation dates")
+        check(isinstance(v["reasons"], list) and len(v["reasons"]) <= 6 and all(x in REASONS for x in v["reasons"])
+              and len(set(v["reasons"])) == len(v["reasons"]), "valuation reasons")
+        check(v["as_of"] is None or dated, "valuation date without a price")
     check(d["report"] in (None, *FORMS) and (d["period_end"] is None or allowlist.iso_day(d["period_end"])), "filing")
     m = d["moat"]
     if m is not None:
@@ -156,7 +178,11 @@ def check_comparison(data, financials):
     rows = data["growth"]
     check(isinstance(rows, list) and len(rows) == len(HORIZONS), "growth count")
     for row, n in zip(rows, HORIZONS):
+        reason = isinstance(row, dict) and row.pop("reason", None) if isinstance(row, dict) and "reason" in row else None
         fields(row, ("start", "years"), CHANGES)
+        if reason is not None:  # schema 6: growth withheld because the company's perimeter changed; only that code is allowed
+            check(reason == "perimeter_change" and all(row[k] is None for k in CHANGES if k != "shares"), "growth reason")
+            row["reason"] = reason
         check(type(row["years"]) is int and row["years"] == n, "growth horizon")
         start = row["start"]
         if start is None:

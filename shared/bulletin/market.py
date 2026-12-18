@@ -39,7 +39,7 @@ def _change(kind: str, now: float, then: float | None) -> float | None:
 
 
 def row(conn, label: str, symbol: str, kind: str = "price") -> Row:
-    closes = conn.execute("SELECT date, close FROM prices WHERE symbol = ? AND close IS NOT NULL ORDER BY date DESC LIMIT 70",
+    closes = conn.execute("SELECT date, close FROM prices_effective WHERE symbol = ? AND close IS NOT NULL ORDER BY date DESC LIMIT 70",
                           (symbol,)).fetchall()
     if not closes:
         return Row(label, kind, None, None, None, None)

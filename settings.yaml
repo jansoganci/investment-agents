@@ -39,6 +39,12 @@ sector_overrides:
 # a `finance_arm` warning (nothing is recomputed). Add a ticker here when you meet one (roadmap rule 49).
 finance_arm: [DE, CAT, F, GM, HOG, PCAR, CNH]
 
+# Ordinary shares per ADS for a foreign company listed in the US as an ADR (Yahoo audit F-09). Without an entry here the market
+# value of a 20-F filer is not computed. NVO: 1 ADS = 1 Class B share (Novo Nordisk's ADR programme; Yahoo's market cap and the
+# 20-F share count agree with 1; the 20-F itself does not state the ratio, so the owner confirms it).
+adr_ratios:
+  NVO: 1
+
 eye:                               # agent 1
   extract_companies: true          # a cheap model lists the companies a post is about (roadmap Agent 1 rule 20); on since 2026-10-30 after the 50-post trial and `--fill`
   skip_sites: [dragonomi]          # sites the pass does not touch at all (no membership yet, 2026-10-12): no sitemap, no note, no waiting list.

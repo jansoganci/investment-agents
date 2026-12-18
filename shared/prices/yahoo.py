@@ -101,6 +101,12 @@ def _day(ts: int, zone: tzinfo) -> str:
     return datetime.fromtimestamp(ts, zone).date().isoformat()
 
 
+def _ratio(event: dict) -> float | None:
+    """numerator / denominator, or None when Yahoo's numbers cannot make a ratio (`validate.clean` then reports it)."""
+    num, den = _num(event.get("numerator")), _num(event.get("denominator"))
+    return num / den if num is not None and den else None
+
+
 def parse_chart(raw: dict) -> dict:
     meta = raw.get("meta", {})
     # gmtoffset describes the last bar only. Resolve each timestamp in
@@ -114,11 +120,14 @@ def parse_chart(raw: dict) -> dict:
     quote = ((raw.get("indicators") or {}).get("quote") or [{}])[0]
     adj = ((raw.get("indicators") or {}).get("adjclose") or [{}])[0].get("adjclose") or [None] * len(stamps)
     closes = quote.get("close") or [None] * len(stamps)
+    if len(closes) != len(stamps) or len(adj) != len(stamps):
+        raise YahooError("Price history arrays differ in length (timestamps, closes, adjusted closes)")
     rows = [(_day(ts, zone), c, a) for ts, c, a in zip(stamps, closes, adj) if c is not None]
     events = raw.get("events") or {}
-    dividends = sorted((_day(int(v["date"]), zone), float(v["amount"])) for v in (events.get("dividends") or {}).values())
-    splits = sorted((_day(int(v["date"]), zone), float(v["numerator"]) / float(v["denominator"]))
-                    for v in (events.get("splits") or {}).values() if float(v.get("denominator") or 0))
+    dividends = sorted(((_day(int(v["date"]), zone), _num(v.get("amount"))) for v in (events.get("dividends") or {}).values()),
+                       key=lambda e: e[0])
+    splits = sorted(((_day(int(v["date"]), zone), _ratio(v)) for v in (events.get("splits") or {}).values()),
+                    key=lambda e: e[0])
     return {"symbol": meta.get("symbol"), "currency": meta.get("currency"), "price": meta.get("regularMarketPrice"),
             "rows": rows, "dividends": dividends, "splits": splits}
 
@@ -136,8 +145,10 @@ def quotes(symbols: list[str]) -> dict[str, dict]:
     for s in symbols:
         info = _call(s, lambda s=s: _yf().Ticker(s).fast_info)
         try:
-            out[s] = {"symbol": s, "marketCap": _num(info["market_cap"]), "currency": info["currency"],
-                      "regularMarketPrice": _num(info["last_price"])}
+            cap, last = _num(info["market_cap"]), _num(info["last_price"])
+            out[s] = {"symbol": s, "marketCap": cap if cap is not None and math.isfinite(cap) and cap > 0 else None,
+                      "currency": info["currency"],
+                      "regularMarketPrice": last if last is not None and math.isfinite(last) and last > 0 else None}
         except (KeyError, TypeError):
             continue
     return out

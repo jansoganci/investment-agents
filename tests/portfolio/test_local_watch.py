@@ -123,7 +123,7 @@ def test_upgrade_15_preserves_manual_status_without_backfilling_trades(env):
             stock(c, ticker, status=status)
         c.execute("UPDATE stocks SET in_portfolio='yes' WHERE ticker='KO'")
         c.commit()
-        assert dbmod.upgrade(c) == [16, 17]
+        assert dbmod.upgrade(c) == [16, 17, 18]
         assert state(c) == ("candidate", "yes", "candidate")
         assert not c.execute("SELECT id FROM stocks WHERE status != desk_status OR auto_watch_from IS NOT NULL").fetchall()
         assert dbmod.upgrade(c) == []

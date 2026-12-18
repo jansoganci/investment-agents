@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-19 | Yahoo data quality
+
+Owner approved: keep Yahoo for prices; SEC stays primary for statements. One valuation date per card; market value = close times filed shares, never an undated Yahoo cap. FX carries its date (at most 4 days old). `prices` stays append-only with a corrections table and an effective view. Corporate actions are classified by share counts, not by ticker. Adjusted FCF yields use the latest TTM (else fiscal year) and a strict three-year average. Growth across a verified spin-off is withheld. Export schema 6 is approved. Scope: valuation metrics only; grades, Lynch types and other KPIs unchanged.
+
 ## 2026-12-18 | Finance leases in total debt
 
 The owner approved including finance lease liabilities once. This supersedes the first-complete-group rule and the blanket lease exclusion in the roadmap. Use same-date, same-currency inclusive US GAAP balances before standalone debt, reconcile the current portion and add separate finance leases only to exclusive amounts. Exclude operating leases, payables and undiscounted future payments. An unresolved finance lease conflict leaves a gap with a data check. IFRS general lease liabilities do not identify a separate financing amount. No issuer overrides. Keep the stored card history unchanged.

@@ -26,7 +26,7 @@ class Tailwind:
 def weekly_closes(conn, symbol: str) -> list[tuple[str, float]]:
     """The last stored close of each ISO week, oldest first."""
     weeks: dict = {}
-    for day, close in conn.execute("SELECT date, COALESCE(adj_close, close) FROM prices WHERE symbol = ? "
+    for day, close in conn.execute("SELECT date, COALESCE(adj_close, close) FROM prices_effective WHERE symbol = ? "
                                    "AND COALESCE(adj_close, close) IS NOT NULL ORDER BY date", (symbol,)):
         y, w, _ = date.fromisoformat(day).isocalendar()
         weeks[(y, w)] = (day, close)
