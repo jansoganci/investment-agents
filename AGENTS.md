@@ -93,6 +93,7 @@ Do not add it to the workspace. Do not apply its rules or documents to this proj
 If a file is needed, read it by its full path, copy only the piece that is needed, and add a line to `docs/TASINANLAR.md`.
 
 ## Current status
+- **2026-12-18** The analyze and card command replies now include saved Decision Desk indicators in local tests. Air and Telegram verification pending. See [STATUS.md](STATUS.md).
 - **2026-12-17** Comparison calculations and the Decision Desk interface have merged. Check saved GE dates on #57 and verify one real schema 5 card in the interface. See [STATUS.md](STATUS.md) for evidence and outstanding Air checks.
 - **2026-12-16** Price history now uses exchange-local dates. Check stored history separately before any live refresh. See [STATUS.md](STATUS.md).
 - **2026-12-16** After [#55](https://github.com/jansoganci/investment-agents/pull/55), check MCD proxy rounding and GE distributions with the saved Air inputs. See [STATUS.md](STATUS.md).

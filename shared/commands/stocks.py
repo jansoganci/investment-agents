@@ -16,10 +16,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from pathlib import Path
 from statistics import median
 
+import yaml
+
 from shared import clock, drive
-from shared.commands import UNDO, Applied, Command, Plan, Refused, register
+from shared.commands import UNDO, Applied, Command, Plan, Refused, kpis, register
 from shared.sec.synonyms import SYNONYMS
 
 SOURCES = None  # SEC + Yahoo by default (agents.analysis.run.LiveSources); tests put saved data here
@@ -284,8 +287,14 @@ def _analyze(conn, args):
                 with runlog.run("analysis", command_id=number) as r:
                     c = dbmod.connect()
                     try:
-                        return analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, model=model,
-                                                ask_missing=True, full_audit=full_audit).text
+                        result = analysis.analyze(c, ticker, _sources(), use_ai=True, run=r, model=model,
+                                                  ask_missing=True, full_audit=full_audit)
+                        # Analysis already committed. A failed read must not trigger another paid run.
+                        try:
+                            _, data = _last_entry(Path(result.card_path).read_text(encoding="utf-8"))
+                            return kpis.with_summary(result.text, c, result.stock_id, data, ticker)
+                        except (OSError, ValueError, yaml.YAMLError, sqlite3.Error, KeyError, TypeError, AttributeError):
+                            return result.text + f"\nSaved, but KPI summary unavailable. Check card {ticker}."
                     finally:
                         c.close()
             except Exception as exc:  # noqa: BLE001 — the message must reach me
@@ -309,8 +318,6 @@ UNDO["analyze"] = _undo_analyze
 
 def _last_entry(text: str) -> tuple[str | None, dict]:
     """(the latest fundamental entry's Summary text, its YAML data)."""
-    import yaml
-
     parts = text.split("\n## ")
     for part in reversed(parts):
         if "· fundamental ·" in part.split("\n", 1)[0]:
@@ -334,10 +341,12 @@ def _card(conn, args):
     if path is None:
         lines.append("No card yet (it opens with the first analysis).")
     else:
-        summary, _ = _last_entry(path.read_text(encoding="utf-8"))
+        summary, data = _last_entry(path.read_text(encoding="utf-8"))
         if summary:
             lines.append(summary)
         lines.append(f"Drive: {path}")
+        if data:
+            return kpis.with_summary("\n".join(lines), conn, stock["id"], data, ticker)
     return "\n".join(lines)
 
 

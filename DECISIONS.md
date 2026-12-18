@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-18 | Explain KPIs in command replies
+
+The owner wants the agent to know which [23 Decision Desk indicators](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md) it reports. Include their names, periods, units and available values in a confirmed `analyze` reply and a read-only `card` reply. Use saved comparison figures, the dated moat assessment and dated valuation ratios. Keep missing values distinct from zero, grading measures and audit verdicts. Preserve existing warnings and direct the reader to `card TICKER` when the analysis reply is too long.
+
 ## 2026-12-16 | Exchange calendar dates
 
 Resolve each price, dividend and split timestamp using the exchange time zone on that date. A single offset for a multi-season series shifted historical observations by a day. Keep the offset fallback for old responses without a time zone. Reject an invalid named zone. Preserve the original amounts and existing ledger. Avoid issuer-specific date exceptions and leave unavailable consolidated metrics blank.

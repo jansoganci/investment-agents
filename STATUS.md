@@ -1,6 +1,11 @@
-# 2026-12-17 | Company comparison handover
+# 2026-12-18 | Indicator messages
 
-**Resume here** | The [23 indicators in eight categories](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md) and the [Decision Desk interface](https://github.com/jansoganci/decision-desk/pull/76) are implemented. The remaining check is a real schema 5 card from the Air through to the website. The Decision Desk main branch at `9455b13` still contains schema 4 with 80 cards, 19 analyses and no `analysis.comparison`. Older cards remain readable. New eligible analyses generate the series. Merging code does not refresh old cards.
+**Resume here** | After merge and Air update, ask Hermes for `card MU` without a new analysis. Verify that it passes on the comparison period, available values and gaps. The external Hermes profile and Telegram delivery have not been tested or changed.
+
+## Tested locally, pending merge
+
+- Confirmed `analyze` and read-only `card` use the [23 Decision Desk indicators](https://github.com/jansoganci/decision-desk/blob/main/DECISIONS.md). Four new tests passed with temporary data and a fake model. The broader selection had 76 passes and one pre-existing RIVN manual debt warning failure, reproduced at `8bc0127`.
+- The [December 17 export](https://github.com/jansoganci/decision-desk/commit/d2a889b16529f5e8fd1f606e7d550ac0e0b44ecd) has schema 5. MU alone has a comparison series among 81 cards. The local UI shows the annual series on the agent record. Decision Desk separates its shorter name into another row. Name matching and the debt discrepancy remain open.
 
 ## Merged and tested
 
@@ -13,7 +18,7 @@
 
 1. Check the Air revision and compare stored event dates against saved inputs read-only. An isolated reimport retained both dates for one split. Avoid bulk reimports. No production repair or deployment was confirmed.
 2. Replay GE once in isolated directories with the saved inputs on #57 or later. Expected 1/3/5-year share changes are −2.2113%, −4.6924% and −4.3014%, with trailing EPS 8.671974. Keep GE returns blank where consolidated inputs are missing. Retain missing GE trailing adjusted cash flow and NVDA five-year cash flow growth when components are absent.
-3. Check an eligible real schema 5 export in the [Decision Desk interface](https://github.com/jansoganci/decision-desk/pull/77) before publishing. Verify period dates, units and missing values. No need to rerun all 80 cards. Keep holdings, private notes and raw inputs out of exports.
+3. Confirm the [Decision Desk interface](https://github.com/jansoganci/decision-desk/pull/79) on the live site after sign-in. Verify period dates, units and missing values. No need to rerun all 80 cards. Keep holdings, private notes and raw inputs out of exports.
 
 **Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
 
