@@ -4,12 +4,13 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-GC=F completed daily close: merged (`794ebf6`, 1441 tests pass); not deployed, production unchanged.
+GC=F completed daily close: merged (`794ebf6`, 1441 tests pass). Past corrections live in production; the new write rule is not on the Air yet.
 
 - New: a US market holiday rule for GC=F (`shared/prices/us_holidays.py`, `prices.HOLIDAY_RULE`); a stored holiday bar from the nightly job is voided (`holiday_bar`). The completed-New-York-day rule and the weekend rule were already in code. `tests/test_gcf_close.py` (29).
 - COMEX check: the rule days are the days with no settlement (closed, or an early halt whose trades go to the next trade date). Shortened sessions that settle (day after Thanksgiving, 24/31 December, 3 July) stay trading days: Yahoo has a bar on all 25 of them 2017–2025. 2026-11-26 had an early halt and no settlement; its trades count for Friday 2026-11-27, which is kept.
 - On an isolated copy of the production database: `corrections --symbol GC=F --range 3mo --accept` corrected 42 closes to Yahoo's final value and voided 9 weekend bars and 2026-11-26; no row before 2026-10-07 was touched; `integrity_check` ok.
-- Next, each step on owner approval: pull on the Air (the next nightly run then voids 2026-11-26), then the same corrections command on production (backup first).
+- Production, 2026-12-19 22:07: backup `pre-gcf-corrections-20261219T190707Z` first, then `corrections --symbol GC=F --range 3mo --accept` from `main`: 42 closes now equal Yahoo's final value, 9 weekend bars and 2026-11-26 voided. Raw rows kept (2560, effective 2550); nothing before 2026-10-07 touched; other symbols unchanged; `integrity_check` ok.
+- Next: pull on the Air once the live copy is back on `main` (it is on `claude/tcmb-usdtry-read` with uncommitted work).
 
 USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in [#64](https://github.com/jansoganci/investment-agents/pull/64) and the follow-up (`35ace6d`, 1412 tests pass); not deployed. Nothing written to production; no job registered.
 
