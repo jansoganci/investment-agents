@@ -4,6 +4,7 @@
 What is corrected, and by whose word:
   late fill            a close / dividend / split the answer has now and the stored day lacked   → applied at once
   weekend bar          a stored stock / future / currency bar dated Saturday or Sunday            → applied at once
+  holiday bar          a GC=F bar the nightly job stored on a US market holiday (prices.HOLIDAY_RULE) → applied at once
   provider revision    a stored close that Yahoo now gives differently (also a date that slipped) → pending; applied when a
                        later day shows the same value, up to 5 % (dividends 25 %); a bigger gap waits for `--accept`
   event class          split / distribution / unverified, written by the analysis from the SEC counts → applied at once
@@ -60,7 +61,7 @@ def reconcile(conn, symbol: str, rows: dict, divs: dict, splits: dict, now=None,
               accept: bool = False, tz: str | None = None) -> list[dict]:
     """Compare a validated answer with what is stored. Returns every proposal with its action; writes unless `dry`.
     A day that has not closed yet (exchange time `tz`) is never touched, even if a row for it is already stored."""
-    from shared.prices import _closed
+    from shared.prices import HOLIDAY_RULE, _closed, no_session
     today = clock.utc_iso(now)[:10]
 
     def closed(day):
@@ -86,6 +87,14 @@ def reconcile(conn, symbol: str, rows: dict, divs: dict, splits: dict, now=None,
                     and not _voided(conn, symbol, day)):
                 propose(day, "void", b["close"], None, "weekend_bar", "applied")
                 write(day, "void", 1, "applied", "weekend_bar", b["close"], "weekend date")
+    # 1b holiday bars stored by the nightly job for a symbol with a holiday rule (GC=F); the older loaded history is left alone
+    since = HOLIDAY_RULE.get(symbol)
+    if since:
+        for day, b in sorted(base.items()):
+            if (day >= since and b["close"] is not None and no_session(symbol, day) and closed(day)
+                    and not _voided(conn, symbol, day)):
+                propose(day, "void", b["close"], None, "holiday_bar", "applied")
+                write(day, "void", 1, "applied", "holiday_bar", b["close"], "US market holiday")
     for day in sorted(set(rows) | set(divs) | set(splits)):
         b = base.get(day)
         if b is None or not closed(day) or _voided(conn, symbol, day):

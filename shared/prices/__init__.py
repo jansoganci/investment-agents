@@ -20,7 +20,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from shared import clock
-from shared.prices import corrections, inflation, mof, validate, yahoo
+from shared.prices import corrections, inflation, mof, us_holidays, validate, yahoo
 
 YEARLY = ["XU100.IS", "BTC-USD"]  # the January block (F1 + F2): BIST 100 in TL (shown in $ with TRY=X) and bitcoin
 # The January block needs last year's closing day: these get 2 years whenever they have no close on or before last year's
@@ -32,6 +32,14 @@ SECTOR_FUNDS = {"Energy": "XLE", "Materials": "XLB", "Industrials": "XLI", "Cons
                 "Consumer Staples": "XLP", "Health Care": "XLV", "Financials": "XLF", "Information Technology": "XLK",
                 "Communication Services": "XLC", "Utilities": "XLU", "Real Estate": "XLRE"}
 CLOSE_HOUR = 17  # a day is stored once it is past 17:00 where the exchange is (the US close is 16:00)
+# Owner decision 2026-12-19, GC=F only: no row for a US market holiday (COMEX gold has no daily close of its own that day).
+# A stored holiday bar from the nightly job (from its first GC=F day) is voided; the ten-year history loaded once is left alone.
+HOLIDAY_RULE = {"GC=F": "2026-10-07"}   # symbol → first day the holiday void may touch
+
+
+def no_session(symbol: str, day: str) -> bool:
+    """True for a day the symbol has no daily close of its own beyond weekends (today: GC=F on a US market holiday)."""
+    return symbol in HOLIDAY_RULE and us_holidays.is_us_market_holiday(day)
 
 
 def commodity_symbols(conn) -> list[str]:
@@ -94,7 +102,7 @@ def store(conn, symbol: str, raw_chart: dict, now: datetime | None = None, repor
         rows.setdefault(day, (None, None))
     new = 0
     created = clock.utc_iso(now)
-    final = {d: v for d, v in rows.items() if _closed(d, tz, now, symbol)}
+    final = {d: v for d, v in rows.items() if _closed(d, tz, now, symbol) and not no_session(symbol, d)}
     for day in sorted(final):
         close, adj = final[day]
         cur = conn.execute(

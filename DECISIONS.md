@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | GC=F gold: completed daily close only
+
+Status: active scope decision; implementation on a review branch, not merged.
+
+Owner decided: Yahoo `GC=F` stays the source (no new API, no COMEX feed, no hourly prices). The ten-year history loaded on 2026-10-29 is not touched. A day is written only once its New York day is over (the nightly job at 03:00 Turkey time is 19:00–20:00 in New York, after the 18:00 reopen, so the same day's bar is an evening price; 42 of 48 rows written that way differed from Yahoo's final close, 4 of 4 written a day later matched). No row on weekends or on US market holidays, computed by rule (checked against ten years of Yahoo data, 92 of 94). Missed days may be filled. Past errors from the nightly job (from 2026-10-07) are corrected through `price_corrections`, raw rows kept: 42 closes to Yahoo's final value, 9 weekend bars and 2026-11-26 voided. Source archiving is unchanged. GC=F only: other symbols, scheduled jobs and methodology are unchanged.
+
 ## 2026-12-19 | USD/TRY from TCMB (EVDS TP.DK.USD.S)
 
 Status: active. Merged in #64 and the follow-up (`35ace6d`).
