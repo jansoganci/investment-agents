@@ -1,9 +1,16 @@
 # Investment Agents
 
-Research, analyse and monitor companies. The owner makes investment decisions and places trades. The production SQLite database on the Air is the local source of truth.
+A personal investment-research system. Agents read, research, analyse and monitor companies and suggest. The owner makes every investment decision and places every trade.
+
+## Scope
 
 - Agent 3 computes company measures in `agents/analysis/`. A calculated value does not automatically belong on the website.
-- `shared/export/` controls the company data sent to [Decision Desk](https://github.com/jansoganci/decision-desk). Keep holdings, personal notes and raw source text out of company exports.
-- Decision Desk validates and presents company cards alongside independent institutional research. The website is built there.
+- `shared/export/` controls the company data sent to [Decision Desk](https://github.com/jansoganci/decision-desk). Holdings, personal notes and raw source text never go into company exports.
+- Decision Desk validates company cards and shows them next to independent institutional research. The website is built there, not here.
+- The production SQLite database on the Air is the source of truth.
 
-[Roadmap](docs/YOL_HARITASI_v2.md) · [Export plan](docs/EXPORT_CARDS_PLAN.md) · [Decisions](DECISIONS.md) · [Next task](STATUS.md)
+## Where things live
+
+- Rules and working agreements: [AGENTS.md](AGENTS.md)
+- Roadmap and design: [docs/YOL_HARITASI_v2.md](docs/YOL_HARITASI_v2.md) · export plan: [docs/EXPORT_CARDS_PLAN.md](docs/EXPORT_CARDS_PLAN.md)
+- Approved decisions: [DECISIONS.md](DECISIONS.md) · current work: [STATUS.md](STATUS.md)

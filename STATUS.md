@@ -1,48 +1,41 @@
-# 2026-12-19 | Yahoo data-quality fixes
+# Status
 
-**Local implementation, pending review, merge and Air verification** | Branch `claude/yahoo-phase2`. Nothing is merged, deployed or run on production data.
+Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
-- Valuation uses one session: the stored close of the latest completed day times the filed share count (SEC cover page, all classes). Yahoo's market cap is only a cross-check (5%). A foreign filer needs a confirmed ADR ratio in `settings.yaml` (`adr_ratios`, NVO set to 1: the owner confirms). FX is the latest valid rate on or before that day, at most 4 days old, with its date. Missing evidence leaves the ratios empty with a reason code.
-- Free cash flow yields: latest = last four quarters (else last fiscal year); average = three consecutive completed fiscal years. Quality measures and grades keep their own average.
-- Price history stays append-only. Database 18 adds `price_corrections` and the view `prices_effective`; readers use the view. Late values apply at once, provider revisions wait for a second day, large gaps and split changes wait for `python -m shared.prices.corrections --symbol X --accept`. Dry run for TRY=X, GC=F, SPY in the audit report; nothing applied.
-- Corporate actions are judged by the company's own share counts (no ticker list). Distributions stop looking like splits; growth across a verified spin-off is withheld (`perimeter_change`).
-- Export schema 6 adds `financials.valuation` (`as_of`, `fx_as_of`, `reasons`). Schemas 1 to 5 still validate.
-- 1260 tests pass locally. Before production: backup, `git pull`, database upgrade to 18, set `adr_ratios` where needed, review the dry-run corrections, reanalyse affected companies, then export.
+## Active work
 
-# 2026-12-18 | Finance lease coverage
+Yahoo data quality, phase 2.1: four fixes in progress. They block the price-history repair.
 
-Local checks on extracted SEC facts matched Micron's reported FY2026 and FY2027 Q1 debt. The drop from the preceding fiscal year still warrants a check. Unresolved scope leaves the debt grade and comparison duration empty. The manual debt warning now compares other annual periods and includes the tenfold boundary. No database migration or card rewrite. After deployment verify a fresh analysis on the Air before relying on an older card. Yahoo review is separate.
+## Next steps, in order
 
-# 2026-12-18 | Compact company replies
+1. Finish the four Yahoo phase 2.1 fixes. (in progress)
+2. Update the Air and upgrade the database to schema 18 (backup first).
+3. Repair TRY=X, GC=F and SPY price history: review the dry-run corrections, then accept with `python -m shared.prices.corrections --symbol X --accept`.
+4. Reanalyse affected companies so the cards use the current financial analysis.
+5. Export schema 6 and publish to Decision Desk.
+6. Acceptance test on the live site, on mobile and on Telegram.
 
-**Local implementation, pending merge and Air verification** | The eight-indicator summary and saved research replace the long indicator list in `card` and confirmed `analyze`. No change to calculations, model prompts, storage or the Decision Desk export.
+## State of recent work
 
-- Run `card MU` after updating the Air. Check the fiscal period, missing EPS growth, both debt warnings, original reasons and break conditions, and partial audit. In the Decision Desk picker choose the agent record, then Financials. Check a pre-series card such as MSFT for dated research too.
-- Local coverage uses temporary data and a fake model. The recorded MU comparison and dated ratios were also checked separately. Live Hermes forwarding, multipart delivery and the private card contents remain unverified.
-- The owner reported a conditional local Air audit and insufficient live evidence. The earlier RIVN manual debt warning test still fails on the base revision. The private audit reports stay on the Air.
+| Item | State | Evidence |
+|---|---|---|
+| Yahoo phase 2 (valuation, `prices_effective`, schema 6 export) | merged in both repos; not on the Air | owner report 2026-12-19 |
+| Telegram eight-indicator replies and Buffett questions | merged | [#61](https://github.com/jansoganci/investment-agents/pull/61) |
+| Finance leases in total debt, RIVN tenfold debt warning | merged | [#62](https://github.com/jansoganci/investment-agents/pull/62) |
+| MU shown as two companies in Decision Desk | merged, fixed | [decision-desk #80](https://github.com/jansoganci/decision-desk/pull/80) |
+| NVO ADR ratio (1) | confirmed from the SEC filing | owner report 2026-12-19 |
+| Production on the Air, live site acceptance | not independently verified | |
 
-## Earlier indicator work
+## Known facts
 
-- [#59](https://github.com/jansoganci/investment-agents/pull/59) introduced the 23-indicator reply. The compact format above supersedes that presentation.
-- The [December 17 export](https://github.com/jansoganci/decision-desk/commit/d2a889b16529f5e8fd1f606e7d550ac0e0b44ecd) has schema 5. MU alone has a comparison series among 81 cards. The local UI shows the annual series on the agent record. Decision Desk separates its shorter name into another row. Name matching and the debt discrepancy remain open.
+- The Air audit has started. The owner is using the app actively as part of testing.
+- The KPI set is still open: the eight-indicator reply and the 23-indicator comparison are not settled yet. The owner will return to it.
 
-## Merged and tested
+- Published export is schema 5 with 81 cards. 20 companies have a fundamental analysis. Only MU has the 23-indicator comparison series.
+- Not yet verified on the Air: running revision, stored event dates against saved inputs, the GE replay, the scale scan, the production MCD rerun, refreshed publication and Telegram output.
 
-- [#51](https://github.com/jansoganci/investment-agents/pull/51), [#52](https://github.com/jansoganci/investment-agents/pull/52) and [#53](https://github.com/jansoganci/investment-agents/pull/53) added the comparison calculations, separate fiscal year and trailing rows, restricted export and offline reader test. Keep grading inputs separate from comparison periods.
-- [#54](https://github.com/jansoganci/investment-agents/pull/54) and [#55](https://github.com/jansoganci/investment-agents/pull/55) corrected split handling, diluted earnings, rounding, common earnings for P/E and comparison returns. The saved six-company replay verified KO, GE and BA earnings, BA P/E, MCD returns and a synthetic 3-for-2 split. NVDA and MSFT held steady. The replay initially failed on MCD share history and reader field validation.
-- [#56](https://github.com/jansoganci/investment-agents/pull/56) passed 402 selected offline tests. Hermes recovered all seven MCD share rows and PEG 1.8846. [Reader #75](https://github.com/jansoganci/decision-desk/pull/75) accepted six saved cards and rejected all eight extra-field cases.
-- [#57](https://github.com/jansoganci/investment-agents/pull/57) resolves historical prices, dividends and splits in the exchange time zone on each date. 22 price tests and two share regressions passed. The earlier Air experiment with temporary date conversion restored GE share changes. The merged revision still needs confirmation with the saved Air inputs.
+## Repeat
 
-## Next session
+With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. Without that variable only the Python side is tested.
 
-1. Check the Air revision and compare stored event dates against saved inputs read-only. An isolated reimport retained both dates for one split. Avoid bulk reimports. No production repair or deployment was confirmed.
-2. Replay GE once in isolated directories with the saved inputs on #57 or later. Expected 1/3/5-year share changes are −2.2113%, −4.6924% and −4.3014%, with trailing EPS 8.671974. Keep GE returns blank where consolidated inputs are missing. Retain missing GE trailing adjusted cash flow and NVDA five-year cash flow growth when components are absent.
-3. Confirm the [Decision Desk interface](https://github.com/jansoganci/decision-desk/pull/79) on the live site after sign-in. Verify period dates, units and missing values. No need to rerun all 80 cards. Keep holdings, private notes and raw inputs out of exports.
-
-**Repeat** | With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. The bridge uses temporary data and Drive directories. Without that variable it tests the Python side only.
-
-[Calculation decisions](DECISIONS.md) · [Decision Desk handover](https://github.com/jansoganci/decision-desk/blob/main/STATUS.md)
-
-**Docs archive (2026-12-18)** | Finished build notes and one-time prompts are in `docs/archive/`. Living rules stayed in `docs/`.
-
-**Separate verification** | [#38](https://github.com/jansoganci/investment-agents/pull/38) and [#39](https://github.com/jansoganci/investment-agents/pull/39) merged. The Air version, scale scan, production MCD rerun, annual evidence, refreshed publication and Telegram output still need independent confirmation. Do not infer a live run from a merge.
+Decisions: [DECISIONS.md](DECISIONS.md) · Decision Desk: [its STATUS.md](https://github.com/jansoganci/decision-desk/blob/main/STATUS.md) · Older entries: `docs/archive/STATUS_HISTORY.md`
