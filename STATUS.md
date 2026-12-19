@@ -4,11 +4,16 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Thesis check scope and unverified claims (P1–P4): tested on branch `claude/thesis-check-scope`; not merged, nothing run in production.
+Debt figure audit: tested on `fix/debt-auditor-finance-leases`. WMT run 2145 (code `cb85f60`, entry 104) had a false debt FAIL because the figure rule omitted the finance leases approved in DECISIONS on 2026-12-18.
+
+- The five disclosed debt rows sum to USD 64,292 million (12,277 + 3,221 + 893 + 41,962 + 5,939); excluding the finance leases would give USD 57,460 million. Both the figure card and the debt item now use `shared/auditor/cards/debt.md`: include finance leases exactly once; exclude operating leases, undiscounted payments, payables and unclassified IFRS general lease liabilities. Reconcile inclusive balances, scope, period and currency; require evidence, not an automatic pass. The calculation and prior cards are unchanged.
+- Targeted offline regression: 23 passed, including WMT amounts, overlapping inclusive balances, operating leases and quote validation. Full isolated suite: **1484 passed in 232.67 s** (no failures or skips). No production write, merge, live AI run or UI change. Recheck the real auditor in final WMT/MU acceptance after merge/deploy and the export/UI work.
+
+Thesis check scope and unverified claims (P1–P4): merged in PR #65 (`cb85f60`) and deployed; the status safety gate was verified in WMT run 2145.
 
 - One shared scope rule for the auditor cards, the thesis check and the drop-alert check; excerpts carry their section heading (WMT 10-Q: the four gross profit sentences come with their own segment); the thesis check's reason is audited, and an unaudited or unconfirmed check keeps the last audited status in both directions, with the raw model answer on the card; a new thesis-based sell suggestion needs a passing check even if the prior status is already broken; Telegram marks each thesis claim with its audit result and shows a check reason only when the auditor confirmed it.
 - `tests/analysis/test_thesis_check_scope.py` (28; 21 of the original 24 failed on the old code in the earlier Cursor run). Targeted regression + sell question tests: 29 passed. Final isolated full suite: **1480 passed in 226.50 s** (no failures or skips). Audited recovery closes the old sell question; unaudited recovery does not. Quote validation, export scope and settings unchanged.
-- Offline check against the archived WMT 10-Q (verified SHA-256): the +44 bp consolidated and −31 bp Sam's Club paragraphs carry their respective scope headings. Next, on owner approval: merge; then one `/analyze WMT --audit` run by the owner to see it live.
+- Offline check against the archived WMT 10-Q (verified SHA-256): the +44 bp consolidated and −31 bp Sam's Club paragraphs carry their respective scope headings. The owner ran WMT again (run 2145, 0.12680976 USD): the reading audit included `thesis_check` (not_found), the prior status was preserved, and unverified claims were marked. This validates the gate, not the claims; the separate debt figure failure is addressed above.
 
 WMT end-to-end production pilot, 2026-12-19: tested. The owner ran `/analyze WMT --audit` through Hermes (run 2143, code `c7264a8`, 0.1813 $); checks used a restored copy, production was not changed by them. Backups: `~/investment-agents-backups/wmt-acceptance-20261219T193507Z/` (matched DB + archive before and after, card, baseline).
 

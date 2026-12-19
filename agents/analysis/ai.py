@@ -494,8 +494,9 @@ def figure_items(r) -> list[dict]:
     if last in r.debt:
         v = r.debt[last]
         items.append({"id": "debt", "claim": "debt = " + " + ".join(f"{k} {x:,.0f}" for k, x in v.parts.items())
-                      + f" = {v.value:,.0f}, period end {last} (BS)" + (" (assumed 0: nothing reported)" if getattr(v, "assumed", False) else ""),
-                      "terms": ["senior notes", "long-term debt", "short-term debt", "borrowings", "notes payable"],
+                      + f" = {v.value:,.0f}, period end {last} (BS), in {r.currency}" + (" (assumed 0: nothing reported)" if getattr(v, "assumed", False) else ""),
+                      "note": auditor.debt_rule(),
+                      "terms": ["senior notes", "long-term debt", "short-term debt", "borrowings", "notes payable", "finance lease", "capital lease"],
                       "values": [] if getattr(v, "assumed", False) else [v.value, *v.parts.values()]})
     return items
 
