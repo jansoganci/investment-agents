@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-19 | Yahoo final fixes (supplements the Yahoo data quality decision)
+
+Owner approved after the independent verification. Reason: four gaps found where a wrong number could pass silently. Scope: (1) the price-correction command runs, `--dry` is read-only and refuses an old database instead of upgrading it, and a session that has not closed is never corrected, even if a row for it is stored; (2) the share count must be dated on or before the price day, else the ratios stay empty (`shares_after_price`); (3) a split or unverified event between the count's date and the price day withholds the ratios (`shares_before_split`), whatever Yahoo's quote says; a verified distribution does not; (4) a price or exchange rate without a currency is not assumed to be dollars (`price_currency_unknown`, `fx_currency_unknown`). No ticker is named. The count is never multiplied by a split ratio. Not done: historical valuation engine, new identity checks.
+
 ## 2026-12-19 | Yahoo data quality
 
 Owner approved: keep Yahoo for prices; SEC stays primary for statements. One valuation date per card; market value = close times filed shares, never an undated Yahoo cap. FX carries its date (at most 4 days old). `prices` stays append-only with a corrections table and an effective view. Corporate actions are classified by share counts, not by ticker. Adjusted FCF yields use the latest TTM (else fiscal year) and a strict three-year average. Growth across a verified spin-off is withheld. Export schema 6 is approved. Scope: valuation metrics only; grades, Lynch types and other KPIs unchanged.
