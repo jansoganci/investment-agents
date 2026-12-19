@@ -4,17 +4,17 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Local SEC/Yahoo source archive: implemented and tested in an isolated review branch, `feat/source-data-archive-4294413d`; not merged or deployed. Schema 19 is additive. No production migration or live analysis was run. Scope, offline replay evidence and owner-only deployment/rollback steps: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
+Local SEC/Yahoo source archive ([#63](https://github.com/jansoganci/investment-agents/pull/63)): merged (`74cf9fd`); code on the Air; production database on schema 19. Scope and rollback: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
 
-Verification (follow-up): 102 targeted tests pass, including 39 local backup/restore cases and four network-free HTTP cases. The broader guarded suite reports 1363 passed, 8 deselected; it omits the 13-test HTTP module, whose four network-free cases are included in the targeted result. The remaining 17 network/localhost cases are blocked, **not passing**. No Docker/Podman executable or existing CI workflow was available; no service, CI workflow or permission relaxation was added. Independent pre-commit review passed with no security or logic blockers. Full-suite acceptance remains partial; production acceptance is not performed. Direct SEC timeout/gzip error-event coverage and replay with user financial overrides remain documented limits.
-
-The follow-up keeps the nightly DB-to-existing-Drive backup unchanged. A manual offline-local matched DB/object bundle now supports verified restore into a new local directory, without uploads or automatic retention. Fetch and inspection no longer create use links; actual calculation, quote cross-check and AI-input boundaries link consumed records explicitly. No schema/formula/prompt/export change.
+- Tests at `37435f1`, isolated worktree on the Air: full suite 1384 passed. The 17 network/localhost cases that were blocked before now pass: 9 in `tests/eye/test_http.py` and 8 in `tests/research/test_news.py`.
+- Schema 19, 2026-12-19: a backup was taken first. The scheduled 19:05 alerts run applied the upgrade automatically; the planned manual migration did not run because its pre-check stopped. After the upgrade: `user_version` 19, `integrity_check` ok, no foreign-key violations, old rows in 28 tables kept, 82 card hashes unchanged (owner report).
+- Not yet verified in production: `source_records` and `source_uses` exist but are empty, so real archiving and source-use links have not run yet.
 
 Production acceptance of the Yahoo data-quality work on the Air. Yahoo phase 2 and phase 2.1 are both merged to `main` and not deployed.
 
 ## Next steps, in order
 
-1. Update the Air and upgrade the database to schema 18 (backup first).
+1. ~~Update the Air and upgrade the database~~ done 2026-12-19: Air on `74cf9fd`, database on schema 19.
 2. Repair TRY=X, GC=F and SPY price history: review the dry-run corrections, then accept with `python -m shared.prices.corrections --symbol X --accept`. The command's `--dry` is read-only and refuses an old database.
 3. Reanalyse affected companies so the cards use the current financial analysis.
 4. Export schema 6 and publish to Decision Desk.
