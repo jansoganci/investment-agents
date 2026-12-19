@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Thesis check: shared scope rule, audited reason, unconfirmed claims marked
+
+Status: active scope decision; implementation on a review branch, not merged.
+
+Owner approved P1–P4 after the WMT pilot, where the thesis check read the Sam's Club segment's −31 bp gross profit rate as a company-wide fall against the consolidated +44 bp, and its reason reached the card and Telegram unaudited. (1) One scope / period / unit rule (`shared/auditor/cards/scope.md`) used by the figure and reading cards, the thesis check and the drop-alert check. (2) Filing excerpts start with their section heading in brackets. (3) The thesis check's reason is an item of the reading audit. When the audit does not run or does not pass, an unverified claim is never presented as a fact and never changes the thesis status in either direction: the status stays at the last audited status of the current thesis (intact for a new thesis); the model's raw answer stays on the card as the audit trail. An unconfirmed break therefore no longer leads to a new thesis-based sell suggestion, even if the earlier audited status was broken. Independent grade triggers remain subject to their own sell audit. (4) Thesis reasons and breaks are marked with their audit result in Telegram (mark, not hide). Out of scope: checking thesis numbers against our computed figures (P5).
+
 ## 2026-12-19 | Portfolio USD/TRY reads TCMB from 1 September 2026
 
 Status: active. Merged (`79ccc46`).

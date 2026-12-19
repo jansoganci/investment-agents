@@ -81,12 +81,17 @@ is owned and 3 things that would break it), my later notes, the new numbers, and
 {"status": "intact" | "broken" | "watch", "point": <1, 2 or 3: the break that happened, or null>, "reason": "one or two
 sentences", "quote": "the sentence from the excerpts that shows it, word for word, or empty"}
 `broken` only when one of the 3 things really happened and you can quote it. When unsure, answer "watch".
-NEW NUMBERS are current: where the thesis states an older figure or says a figure could not be computed, use NEW NUMBERS."""
+NEW NUMBERS are current: where the thesis states an older figure or says a figure could not be computed, use NEW NUMBERS.
+A number of another scope, period or unit than the thesis claim is not a reason for "watch" or "broken" (SCOPE RULE below)."""
+
+SCOPE = auditor.scope_rule()   # the one shared text (shared/auditor/cards/scope.md); the auditor cards carry it too
+CHECK_SYSTEM += "\n\n" + SCOPE
 
 DROP_SYSTEM = """A stock I follow fell sharply. Using the thesis and the excerpts of its latest filing (and news, if any is given),
 say whether the thesis is still true. Answer with JSON only:
 {"status": "intact" | "broken" | "watch", "reason": "one or two sentences", "quote": "word for word from the filing, or empty"}
 News alone can only ever mean "watch". When unsure, answer "watch"."""
+DROP_SYSTEM += "\n\n" + SCOPE
 
 
 class AIFormatError(Exception):
@@ -112,6 +117,7 @@ class Context:
     grades: list = field(default_factory=list)   # earlier entries' grades, oldest first
     previous_thesis: str | None = None
     previous_thesis_date: str | None = None
+    previous_thesis_status: str = "intact"  # the last audited status of the current thesis; a new thesis counts as intact
     filing: str | None = None               # the filing the figures come from (named in a sell suggestion)
     notes: list = field(default_factory=list)    # my notes since that thesis
     run: object = None
@@ -159,8 +165,12 @@ class AIPart:
                 if _real_fails(a)))
         elif any(a.result == "not_found" for a in self.audits):
             out.append("The auditor could not confirm everything (see the card's audit lines).")
-        if self.check and self.check["status"] != "intact":
-            out.append(f"Thesis {self.check['status']}: {self.check['reason']}")
+        if self.check and self.check.get("kept"):
+            out.append(f"Thesis {self.check['status']} (kept): the model said {self.check['model_status']}, not confirmed by the "
+                       f"auditor ({self.check['audit']}); its reason stays on the card as unverified.")
+        elif self.check and self.check["status"] != "intact":
+            mark = "" if self.check.get("verified") else " (reason not verified by the auditor)"
+            out.append(f"Thesis {self.check['status']}{mark}: {self.check['reason']}")
         return out
 
 
@@ -387,6 +397,41 @@ def thesis_check(r, why: list[Why], text: str, ctx: Context) -> dict:
     return {"status": status, "point": point, "reason": reason, "quote": quote if filing.quote_in(text, quote, min_chars) else ""}
 
 
+STATUS_ORDER = {"intact": 0, "watch": 1, "broken": 2}
+HANDLED_APART = {"moat", "thesis_check"}  # audited items with their own consequence; never counted as a card-level fail
+
+
+def thesis_check_item(check: dict | None) -> dict | None:
+    """The thesis check's reason as an item of the reading audit (owner decision 2026-12-19, WMT pilot)."""
+    if not check or not (check.get("reason") or "").strip():
+        return None
+    return {"id": "thesis_check", "kind": "thesis_check", "quote": check.get("quote") or "",
+            "claim": f"thesis {check['status']}: {check['reason'].strip()}",
+            "what": "A later review's reason for the thesis status. Check it against the filing in the SAME scope, period and unit.",
+            "terms": []}
+
+
+def check_verdict(res) -> str:
+    """What the reading audit said about the thesis check: pass / fail / not_found, or not_run / error."""
+    if res is None:
+        return "not_run"
+    if res.error:
+        return "error"
+    return next((i["verdict"] for i in res.items if i["id"] == "thesis_check"), "not_run")
+
+
+def gate_check(check: dict, verdict: str, baseline: str = "intact") -> dict:
+    """The status the entry keeps. Without a passing reading audit, preserve the last audited status in both directions.
+    A new thesis starts intact; the model's own answer remains on the card as its audit trail."""
+    model = check["status"]
+    base = baseline if baseline in STATUS_ORDER else "intact"
+    verified = verdict == "pass"
+    out = dict(check, model_status=model, audit=verdict, verified=verified)
+    if not verified:
+        out.update(status=base, point=None, kept=True)
+    return out
+
+
 def drop_alert_check(r, text: str, ctx: Context) -> dict:
     """The -20% drop alert: the latest filing (+ news if any). News alone only ever says `watch`."""
     news = ctx.news or []
@@ -606,6 +651,9 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         from_annual = bool(part.thesis and part.thesis["moat"].get("source"))
         items = reading_items(part.why, None if from_annual else part.thesis)
         items.extend(thesis_items(claims))
+        check_item = thesis_check_item(part.check)
+        if check_item:
+            items.append(check_item)
         res = audit("reading", items)
         if from_annual and part.thesis["moat"]["status"] != "none":
             # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
@@ -631,6 +679,16 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
     if part.thesis and part.thesis.get("moat", {}).get("status") == "claimed":
         part.notes.append(f"Moat claimed but not seen in the figures ({part.thesis['moat']['kind']}): capital return and margins "
                           "do not show it yet.")
+    if part.check:
+        part.check = gate_check(part.check, check_verdict(done.get("reading")), ctx.previous_thesis_status)
+        part.thesis_status = part.check["status"]
+        if part.check.get("kept"):
+            part.notes.append(f"Thesis check: the model said {part.check['model_status']}; its reason was not confirmed by the "
+                              f"auditor ({part.check['audit']}), so the status stays {part.thesis_status}.")
+        if trig == "thesis_broken" and not (part.thesis_status == "broken" and part.check["verified"]):
+            # Never use a fresh, unconfirmed reason for a new thesis-based sell suggestion, even if the
+            # previously audited status was already broken. Independent grade triggers remain eligible.
+            trig = sell.trigger(ctx.in_portfolio, r.grade, ctx.grades, None)
     part.company_audit = company_result(part, planned, r)
     if ctx.full_audit and ctx.previous_thesis and not claims and part.company_audit == "pass":
         part.company_audit = "partial"
@@ -649,7 +707,7 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
 
 def _real_fails(a) -> list[dict]:
     """The failed items that count against the entry: a failed moat item only turns the moat into "no moat shown"."""
-    return [i for i in a.failed() if i.get("id") != "moat"] if a.result == "fail" else []
+    return [i for i in a.failed() if i.get("id") not in HANDLED_APART] if a.result == "fail" else []
 
 
 def hold_reason(done: dict) -> tuple[str, str] | None:
@@ -665,7 +723,7 @@ def hold_reason(done: dict) -> tuple[str, str] | None:
     failed = [a for a in ran if _real_fails(a)]
     if failed:
         return "disagrees", "; ".join(f"{a.audit}: " + ", ".join(i["id"] for i in _real_fails(a)) for a in failed)
-    open_ = lambda a: [i for i in a.items if i["verdict"] != "pass" and i.get("id") != "moat"]  # the moat never holds a sell suggestion
+    open_ = lambda a: [i for i in a.items if i["verdict"] != "pass" and i.get("id") not in HANDLED_APART]  # never hold a sell
     unconfirmed = [a for a in ran if a.result != "pass" and (open_(a) or not a.items)]
     if unconfirmed:
         return "unconfirmed", "; ".join(

@@ -205,6 +205,19 @@ def last_thesis(text: str) -> tuple[str, str] | None:
     return None
 
 
+def audited_thesis_status(text: str, since: str) -> str:
+    """The status of the newest fundamental entry on or after `since` (the current thesis) whose thesis check the auditor
+    confirmed; "intact" when there is none — a thesis is intact when it is written. An unconfirmed or older check (no audit
+    trail) never becomes the baseline, so it cannot make a later check look like no change (WMT pilot, 2026-12-19)."""
+    for e in reversed(entries(text)):
+        if e["record"] != "fundamental" or e["date"] < since:
+            continue
+        check = _yaml_of(e["body"]).get("thesis_check") or {}
+        if check.get("verified") is True and check.get("status") in ("intact", "watch", "broken"):
+            return check["status"]
+    return "intact"
+
+
 def notes_since(text: str, day: str) -> list[str]:
     """My notes (`record: note`, who: user) on or after `day`, e.g. a corrected thesis or a closed warning."""
     return [f"{e['date']}: {e['body'].strip()}" for e in entries(text)
@@ -327,6 +340,8 @@ def data_block(r: Result, source: dict, part=None) -> dict:
             data["audits"] = [{"audit": a.audit, "result": a.result, "model": a.model or None,
                                "items": [{"id": i["id"], "verdict": i["verdict"], "reason": i["reason"]}
                                          for i in a.items if i["verdict"] != "pass"] or None,
+                               # which items were judged, so a missing id reads as a pass, not as "never audited"
+                               "checked": [i["id"] for i in a.items] or None,
                                "error": a.error} for a in part.audits]
         if part.unverified:
             data["unverified"] = "yes"
@@ -358,9 +373,19 @@ def _thesis_section(part, previous_thesis_date: str | None) -> str:
     if part.thesis:
         return thesis_text(part.thesis)
     if part.check:
+        # the model's answer is the audit trail: kept word for word, but never written as a fact unless the auditor confirmed it
         c = part.check
-        line = f"Unchanged — see the thesis of {previous_thesis_date}. Status: {c['status']}. {c['reason']}".strip()
-        return line + (f'\nQuote: "{c["quote"]}"' if c["quote"] else "")
+        head = f"Unchanged — see the thesis of {previous_thesis_date}. Status: {c['status']}"
+        audit = c.get("audit", "not_run")
+        if c.get("kept"):
+            line = (f"{head} (kept). The model said {c['model_status']}; the auditor did not confirm its reason ({audit}). "
+                    f"Unverified model reason: {c['reason']}")
+        elif c.get("verified", True) is False:
+            line = f"{head}. Unverified model reason ({audit}): {c['reason']}"
+        else:
+            line = f"{head}. {c['reason']}"
+        label = "Quote" if c.get("verified", True) is not False else "Model quote (unverified)"
+        return line.strip() + (f'\n{label}: "{c["quote"]}"' if c.get("quote") else "")
     if previous_thesis_date:
         return f"Unchanged — see the thesis of {previous_thesis_date}. Not checked this time: the AI answer could not be used (see the info lines)."
     return "Not written yet — the AI answer could not be used this time (see the info lines)."
