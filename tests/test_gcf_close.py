@@ -117,3 +117,22 @@ def test_us_market_holidays_by_rule(year, days):
 
 def test_a_saturday_new_year_is_not_moved_to_friday():
     assert not us_holidays.is_us_market_holiday("2021-12-31")                # 1 January 2022 was a Saturday
+
+
+@pytest.mark.parametrize("day", ["2026-11-27", "2025-11-28", "2025-12-24", "2025-12-31", "2025-07-03", "2026-12-24",
+                                 "2026-12-31", "2024-12-24", "2018-12-31"])
+def test_a_shortened_session_is_a_trading_day(day):
+    """Early-close days that settle (day after Thanksgiving, 24 and 31 December, 3 July) are not holidays."""
+    assert not us_holidays.is_us_market_holiday(day)
+
+
+@pytest.mark.parametrize("day", ["2020-07-03", "2021-12-24", "2026-07-03"])
+def test_an_observed_holiday_on_a_friday_has_no_session(day):
+    """4 July or Christmas on a Saturday: the Friday before has no settlement (and no Yahoo bar)."""
+    assert us_holidays.is_us_market_holiday(day)
+
+
+def test_the_friday_after_thanksgiving_is_written(db):
+    raw = gold(["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30"], [3535.8, 3593.7, 3639.6, 3665.8])
+    prices.store(db, "GC=F", raw, now=tr_0300("2026-12-02"))
+    assert stored(db) == {"2026-11-25": 3535.8, "2026-11-27": 3639.6, "2026-11-30": 3665.8}

@@ -1,5 +1,10 @@
 """US market holidays by rule (no list to maintain, no library): the days on which COMEX gold has no daily close of its own.
 
+COMEX (checked 2026-12-19): on these days CME Globex either stays closed (Good Friday, Christmas, New Year) or trades only until an
+early halt with no settlement, and those trades belong to the next trade date (e.g. Thanksgiving 2026-11-26 → Friday 2026-11-27).
+A shortened session that does settle (the day after Thanksgiving, 24 and 31 December, 3 July when the 4th is a weekday) is a
+trading day and is NOT in this set: Yahoo has a GC=F bar on all 25 such weekdays 2017–2025.
+
 New Year's Day (a Saturday is not moved back), Martin Luther King Jr. Day, Presidents' Day, Good Friday, Memorial Day, Juneteenth
 (from 2022), Independence Day, Labor Day, Thanksgiving and Christmas; a Saturday holiday is kept on the Friday before, a Sunday
 holiday on the Monday after. Checked 2026-12-19 against Yahoo's ten-year GC=F history: 92 of 94 rule days have no Yahoo bar; the
