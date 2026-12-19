@@ -4,6 +4,10 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Local SEC/Yahoo source archive: implemented and tested in an isolated review branch, `feat/source-data-archive-4294413d`; not merged or deployed. Schema 19 is additive. No production migration or live analysis was run. Scope, offline replay evidence and owner-only deployment/rollback steps: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
+
+Verification: 113 targeted tests pass; the broader no-network suite reports 1316 passed, 8 deselected. It also omits the 13-test HTTP module; four network-free cases from that module pass separately within the targeted run. The remaining 17 network/localhost cases are blocked by the Air verification policy, **not passing**. Full-suite acceptance remains partial. Independent pre-commit review passed with no security or logic blockers; direct SEC timeout/gzip error-event coverage and replay with user-supplied financial overrides remain limitations, not tested capabilities.
+
 Production acceptance of the Yahoo data-quality work on the Air. Yahoo phase 2 and phase 2.1 are both merged to `main` and not deployed.
 
 ## Next steps, in order

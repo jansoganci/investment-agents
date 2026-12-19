@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from typing import Callable
 
-from shared import clock, notify
+from shared import clock, notify, source_archive
 from shared import db as dbmod
 
 
@@ -46,7 +46,8 @@ def run(job: str, *, command_id: int | None = None):
         conn.commit()
         r = Run(cur.lastrowid, command_id)
         try:
-            yield r
+            with source_archive.session(conn, r.id):
+                yield r
         except BaseException as exc:
             conn.execute(
                 "UPDATE runs SET ended_at=?, status='error', cost_usd=?, error=? WHERE id=?",

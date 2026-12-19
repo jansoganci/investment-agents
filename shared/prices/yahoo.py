@@ -16,6 +16,7 @@ import math
 import time
 from datetime import datetime, timedelta, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from shared import source_inputs
 
 SPACING = 1.0  # seconds between requests
 RETRIES = 3
@@ -41,13 +42,15 @@ def _space() -> None:
     _last = time.monotonic()
 
 
-def _call(what: str, fn):
+def _call(what: str, fn, *, archive_kind=None):
     """Run one yfinance call with spacing and a few retries when Yahoo says "too many requests"."""
     for attempt in range(RETRIES):
         _space()
         try:
             return fn()
         except Exception as exc:  # noqa: BLE001 — yfinance raises its own types; all become YahooError
+            if archive_kind is not None:
+                source_inputs.yahoo_error(what, archive_kind, exc)
             limited = "429" in str(exc) or "too many" in str(exc).lower() or type(exc).__name__ == "YFRateLimitError"
             if limited and attempt < RETRIES - 1:
                 time.sleep(5 * 2 ** attempt)
@@ -67,14 +70,23 @@ def _num(x):
 def chart(symbol: str, range_: str = "10y", interval: str = "1d") -> dict:
     """Closes, adjusted closes, dividends and splits for `symbol`, in the shape of Yahoo's chart answer (`parse_chart` reads it)."""
     ticker = _yf().Ticker(symbol)
-    df = _call(symbol, lambda: ticker.history(period=range_, interval=interval, auto_adjust=False, actions=True))
+    df = _call(symbol, lambda: ticker.history(period=range_, interval=interval, auto_adjust=False, actions=True),
+               archive_kind='chart')
     if df is None or len(df) == 0:
+        source_inputs.yahoo_error(symbol, 'chart', {'type': 'EmptyHistory'})
         raise YahooError(f"Yahoo has no chart for {symbol}")
     try:
-        info = _call(symbol, lambda: ticker.fast_info)
+        info = _call(symbol, lambda: ticker.fast_info, archive_kind='chart_metadata')
         currency, tz_name = info["currency"], info["timezone"]
-    except (YahooError, KeyError, TypeError):
+    except YahooError:
         currency, tz_name = None, None
+    except (KeyError, TypeError) as exc:
+        source_inputs.yahoo_error(symbol, 'chart_metadata', exc)
+        currency, tz_name = None, None
+    except Exception as exc:
+        source_inputs.yahoo_error(symbol, 'chart_metadata', exc)
+        source_inputs.yahoo_chart(symbol, range_, interval, df, None)
+        raise
     index = list(df.index)
     tz_name = tz_name or str(getattr(df.index, "tz", None) or "") or None
     offset = int(index[-1].utcoffset().total_seconds()) if getattr(index[-1], "utcoffset", None) and index[-1].utcoffset() else 0
@@ -91,10 +103,12 @@ def chart(symbol: str, range_: str = "10y", interval: str = "1d") -> dict:
             if _num(v):
                 splits[str(st)] = {"date": st, "numerator": float(v), "denominator": 1.0}  # 10.0 = 10 for 1; 0.125 = 1 for 8
     last = next((c for c in reversed(closes) if c is not None), None)
-    return {"meta": {"symbol": symbol, "currency": currency, "regularMarketPrice": last, "gmtoffset": offset,
+    result = {"meta": {"symbol": symbol, "currency": currency, "regularMarketPrice": last, "gmtoffset": offset,
                      "exchangeTimezoneName": tz_name, "instrumentType": None},
             "timestamp": stamps, "indicators": {"quote": [{"close": closes}], "adjclose": [{"adjclose": adj}]},
             "events": {"dividends": dividends, "splits": splits}}
+    source_inputs.yahoo_chart(symbol, range_, interval, df, result)
+    return result
 
 
 def _day(ts: int, zone: tzinfo) -> str:
@@ -143,14 +157,22 @@ def quotes(symbols: list[str]) -> dict[str, dict]:
     """Yahoo's market value, currency and last price for each symbol it answers for."""
     out = {}
     for s in symbols:
-        info = _call(s, lambda s=s: _yf().Ticker(s).fast_info)
+        info = _call(s, lambda s=s: _yf().Ticker(s).fast_info, archive_kind='quote')
         try:
-            cap, last = _num(info["market_cap"]), _num(info["last_price"])
+            received_cap, received_last = info["market_cap"], info["last_price"]
+            received_currency = info["currency"]
+            cap, last = _num(received_cap), _num(received_last)
             out[s] = {"symbol": s, "marketCap": cap if cap is not None and math.isfinite(cap) and cap > 0 else None,
-                      "currency": info["currency"],
+                      "currency": received_currency,
                       "regularMarketPrice": last if last is not None and math.isfinite(last) and last > 0 else None}
-        except (KeyError, TypeError):
+        except (KeyError, TypeError) as exc:
+            source_inputs.yahoo_error(s, 'quote', exc)
             continue
+        except Exception as exc:
+            source_inputs.yahoo_error(s, 'quote', exc)
+            raise
+        source_inputs.yahoo_quote(s, {'market_cap': received_cap, 'last_price': received_last,
+                                     'currency': received_currency}, out[s])
     return out
 
 

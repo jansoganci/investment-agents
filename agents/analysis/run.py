@@ -16,6 +16,7 @@ from agents.analysis import ask, card, valuation
 from agents.analysis.comparison import comparison, displaced_year
 from agents.analysis.measures import Market, Result, analyse
 from shared import ai, auditor, clock, drive, notify, prices, sec, sell_questions
+from shared import source_inputs
 from shared.prices import corrections, yahoo
 from shared.sec import FORMS, filing
 from shared.sec.facts import Facts
@@ -109,6 +110,7 @@ def _market(conn, ticker: str, currency: str, src, facts: Facts | None = None) -
         quote = None
     mv, _shares, shares_day, reasons = (valuation.market_value(conn, ticker, facts, last, quote, clock.today_local())
                                         if facts is not None else (None, None, None, ["no_shares"]))
+    source_inputs.valuation_shares(ticker, _shares, shares_day)
     if fx_reason:
         reasons.append(fx_reason)
     ten = prices.latest_close(conn, prices.TEN_YEAR)  # stored by the nightly price job (the bulletin's figures)
@@ -290,6 +292,7 @@ def _insert_stock(conn, cik, ticker, company, subs, r, day, now) -> dict:
     return find_stock(conn, ticker)
 
 
+@source_inputs.analysis_identity
 def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts: dict | None = None, *,
             use_ai: bool = False, run=None, model: str | None = None, rng=None, news: list | None = None,
             ask_missing: bool = False, full_audit: bool = False) -> Outcome:
@@ -304,8 +307,12 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
     # the slow part (SEC, Yahoo) runs before the write lock
     subs = src.submissions(cik)
     user_values = _user_values(conn, stock["id"]) if stock else {}
-    facts = Facts(raw_facts or src.facts(cik), subs, user_values=user_values)
+    facts_input = raw_facts or src.facts(cik)
+    facts = Facts(facts_input, subs, user_values=user_values)
+    if not isinstance(src, LiveSources) or raw_facts is not None:
+        source_inputs.provided_sec(ticker, cik, facts_input, subs)
     market, market_notes = _market(conn, ticker, facts.currency, src, facts)
+    source_inputs.valuation_inputs(conn, ticker, facts, market)
     r = analyse(facts, ticker, market)
     if not r.out_of_scope:
         r.comparison = comparison(facts, market)

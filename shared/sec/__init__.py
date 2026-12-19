@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 from shared import config  # noqa: F401 — loads .env
+from shared import source_inputs
 
 FORMS_ANNUAL = {"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"}
 FORMS_QUARTER = {"10-Q", "10-Q/A"}
@@ -49,8 +50,10 @@ def _get_bytes(url: str, tries: int = 3) -> bytes:
                 body = resp.read()
                 if resp.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
+                source_inputs.sec_result(url, body)
                 return body
         except urllib.error.HTTPError as exc:
+            source_inputs.sec_result(url, error=exc)
             if exc.code == 404:
                 raise SecError(f"SEC has no data at {url}") from exc
             if exc.code in (429, 500, 502, 503) and attempt < tries - 1:
@@ -58,6 +61,7 @@ def _get_bytes(url: str, tries: int = 3) -> bytes:
                 continue
             raise SecError(f"SEC answered {exc.code} for {url}") from exc
         except urllib.error.URLError as exc:
+            source_inputs.sec_result(url, error=exc)
             if attempt < tries - 1:
                 time.sleep(2 ** attempt)
                 continue
@@ -72,6 +76,7 @@ def _get(url: str, tries: int = 3) -> dict:
     try:
         return json.loads(body)
     except (ValueError, UnicodeDecodeError) as exc:  # json.JSONDecodeError is a ValueError
+        source_inputs.sec_decode_error(url, exc)
         raise SecError(f"SEC answered with something that is not JSON for {url}") from exc
 
 

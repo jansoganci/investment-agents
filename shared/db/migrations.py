@@ -644,6 +644,50 @@ WHERE COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbo
                  AND c.field = 'void' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), 0) = 0;
 """
 
+# Immutable source objects are separate from fetch events and later run reuse.
+STEP_19 = """
+CREATE TABLE source_records (
+    id              INTEGER PRIMARY KEY,
+    run_id          INTEGER REFERENCES runs(id),
+    stock_id        INTEGER REFERENCES stocks(id),
+    ticker          TEXT,
+    cik             TEXT,
+    source          TEXT NOT NULL,
+    kind            TEXT NOT NULL,
+    request         TEXT NOT NULL,
+    origin          TEXT NOT NULL CHECK (origin IN ('fetched','database','cache','archive','derived','provided')),
+    representation  TEXT NOT NULL CHECK (representation IN ('application_json','http_body_decoded')),
+    source_date     TEXT,
+    period_end      TEXT,
+    trading_date    TEXT,
+    fetched_at      TEXT,
+    created_at      TEXT NOT NULL,
+    sha256          TEXT,
+    path            TEXT,
+    size_bytes      INTEGER,
+    status          TEXT NOT NULL CHECK (status IN ('ok','error')),
+    error           TEXT,
+    code_sha        TEXT,
+    code_dirty      INTEGER CHECK (code_dirty IN (0,1)),
+    CHECK ((status = 'ok' AND sha256 IS NOT NULL AND path IS NOT NULL AND size_bytes IS NOT NULL)
+        OR (status = 'error' AND sha256 IS NULL AND path IS NULL AND size_bytes IS NULL)),
+    CHECK (origin = 'fetched' OR fetched_at IS NULL)
+);
+CREATE INDEX source_records_run ON source_records(run_id);
+CREATE INDEX source_records_hash ON source_records(sha256);
+CREATE TABLE source_uses (
+    id          INTEGER PRIMARY KEY,
+    record_id   INTEGER NOT NULL REFERENCES source_records(id),
+    run_id      INTEGER REFERENCES runs(id),
+    used_at     TEXT NOT NULL,
+    role        TEXT NOT NULL,
+    origin      TEXT NOT NULL CHECK (origin IN ('fetched','database','cache','archive','derived','provided')),
+    details     TEXT
+);
+CREATE INDEX source_uses_run ON source_uses(run_id);
+CREATE INDEX source_uses_record ON source_uses(record_id);
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -664,6 +708,7 @@ STEPS: list[tuple[int, str]] = [
     (16, STEP_16),
     (17, STEP_17),
     (18, STEP_18),
+    (19, STEP_19),
 ]
 
 
