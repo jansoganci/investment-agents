@@ -27,7 +27,7 @@ CHECKLIST, for each figure:
    part with no line of its own (e.g. GE's time deposits over 3 months inside "other current assets") is not counted (our
    rule) — never fail liquid assets for leaving it out. Restricted cash counts when the filing reports cash and restricted
    cash as one line (`CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents`; GE, SBUX) — never fail for that.
-4. Debt = long-term debt + its current portion + short-term borrowings. Is any part missing or counted twice?
+4. Debt: apply the DEBT RULE at the end of this card. Verify the amount and reconcile its parts against the same-date balance sheet.
 5. Share count: diluted weighted average, after splits?
 
 KNOWN TRAPS:

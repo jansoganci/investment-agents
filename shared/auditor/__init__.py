@@ -59,9 +59,18 @@ def scope_rule() -> str:
     return (CARDS / "scope.md").read_text(encoding="utf-8").strip()
 
 
+def debt_rule() -> str:
+    """The approved borrowing/finance-lease coverage rule, shared by the figure card and the debt item."""
+    return (CARDS / "debt.md").read_text(encoding="utf-8").strip()
+
+
 def card_text(kind: str) -> str:
     text = (CARDS / f"{kind}.md").read_text(encoding="utf-8")
-    return text.rstrip() + "\n\n" + scope_rule() + "\n" if kind in SCOPE_KINDS else text
+    if kind in SCOPE_KINDS:
+        text = text.rstrip() + "\n\n" + scope_rule() + "\n"
+    if kind == "figure":
+        text = text.rstrip() + "\n\n" + debt_rule() + "\n"
+    return text
 
 
 def parse_items(text: str) -> list[dict]:
