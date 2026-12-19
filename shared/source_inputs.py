@@ -7,6 +7,12 @@ from functools import wraps
 from shared import source_archive
 
 
+def used(records, *, role=None):
+    """Call only where received records are actually consumed, not on fetch."""
+    for record_id in dict.fromkeys(records):
+        source_archive.use(record_id, role=role)
+
+
 def sec_result(url, body=None, error=None):
     kind = ('companyfacts' if '/companyfacts/' in url else
             'submissions' if '/submissions/' in url else
@@ -84,6 +90,8 @@ def provided_sec(ticker, cik, facts, submissions):
     """Injected/saved sources are input, not evidence of a fresh HTTP request."""
     if source_archive.is_active():
         for kind, payload in (('companyfacts', facts), ('submissions', submissions)):
+            if payload is None:
+                continue
             source_archive.record('sec', kind, {'method': 'provided analysis input'}, payload,
                                   ticker=ticker, cik=cik, origin='provided')
 

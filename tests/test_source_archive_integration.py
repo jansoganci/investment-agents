@@ -78,18 +78,107 @@ def test_analysis_links_database_inputs_and_replays_kpis_offline(db):
         saved = card.last_fundamental(__import__('pathlib').Path(out.card_path).read_text())[1]
     records = {kind: rid for rid, kind in db.execute('SELECT id,kind FROM source_records WHERE run_id=?', (job.id,))}
     assert {'companyfacts', 'submissions', 'prices_effective', 'valuation_inputs'} <= records.keys()
+    used = {kind for (kind,) in db.execute('SELECT r.kind FROM source_uses u JOIN source_records r ON r.id=u.record_id WHERE u.run_id=?', (job.id,))}
+    assert {'companyfacts', 'submissions', 'prices_effective', 'valuation_inputs'} <= used
     assert db.execute("SELECT count(*) FROM source_records WHERE run_id=? AND origin='database' AND fetched_at IS NOT NULL", (job.id,)).fetchone()[0] == 0
     with runlog.run('replay') as replay:
         raw = source_archive.read(records['companyfacts'])
         subs = source_archive.read(records['submissions'])
         context = source_archive.read(records['valuation_inputs'])
+        assert db.execute('SELECT count(*) FROM source_uses WHERE run_id=?', (replay.id,)).fetchone()[0] == 0
         facts = Facts(raw, subs)
         market = Market(**context['market'])
         again = analyse(facts, 'KO', market)
         assert comparison(facts, market) == saved['comparison']
         assert (again.grade, again.lynch_type) == (saved['grade'], saved['lynch_type'])
+        for kind in ('companyfacts', 'submissions', 'valuation_inputs'):
+            source_archive.use(records[kind], origin='archive')
         assert db.execute("SELECT count(*) FROM source_uses WHERE run_id=? AND origin='archive'", (replay.id,)).fetchone()[0] == 3
         assert db.execute('SELECT count(*) FROM source_records WHERE run_id=?', (replay.id,)).fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('reasons,expected', [(['no_price'], 0), (['shares_mismatch'], 1), ([], 1)])
+def test_successful_quote_is_linked_only_if_valuation_reaches_it(db, monkeypatch, reasons, expected):
+    from agents.analysis import run, valuation
+    from shared import source_inputs
+    from tests.fixtures.loader import FixtureSources
+    class WithQuote(FixtureSources):
+        def quote(self, symbol):
+            quote = {'marketCap': 100, 'regularMarketPrice': 10, 'currency': 'USD'}
+            source_inputs.yahoo_quote(symbol, {'market_cap': 100, 'last_price': 10, 'currency': 'USD'}, quote)
+            return quote
+    monkeypatch.setattr(valuation, 'market_value', lambda *args: (None, None, None, list(reasons)))
+    with runlog.run('analysis') as job:
+        run.analyze(db, 'KO', WithQuote(), use_ai=False, run=job)
+    assert db.execute("SELECT count(*) FROM source_records WHERE kind='quote' AND status='ok'").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM source_uses u JOIN source_records r ON r.id=u.record_id WHERE r.kind='quote'").fetchone()[0] == expected
+
+
+def test_weekly_links_the_original_facts_observation_not_an_injected_copy(db, monkeypatch):
+    from agents.analysis import run
+    from shared import source_inputs
+    from tests.fixtures.loader import FixtureSources
+    fixtures = FixtureSources()
+    src = run.LiveSources()
+    def recorded(kind, cik):
+        payload = getattr(fixtures, kind)(cik)
+        url = ('https://data.sec.gov/api/xbrl/companyfacts/CIK0000021344.json' if kind == 'facts'
+               else 'https://data.sec.gov/submissions/CIK0000021344.json')
+        source_inputs.sec_result(url, json.dumps(payload).encode())
+        return payload
+    monkeypatch.setattr(src, 'facts', lambda cik: recorded('facts', cik))
+    monkeypatch.setattr(src, 'submissions', lambda cik: recorded('submissions', cik))
+    monkeypatch.setattr(src, 'chart', fixtures.chart)
+    monkeypatch.setattr(src, 'quote', lambda _: None)
+    db.execute("INSERT INTO stocks(ticker,cik,status,created_at) VALUES ('KO','0000021344','watching','2026-12-19T00:00:00Z')")
+    db.commit()
+    with runlog.run('analysis') as job:
+        run.weekly(db, src, run=job, use_ai=False, ask_missing=False)
+    assert db.execute("SELECT count(*) FROM card_entries WHERE record='fundamental'").fetchone()[0] == 1
+    assert db.execute("SELECT origin FROM source_records WHERE kind='companyfacts'").fetchall() == [('fetched',)]
+    assert db.execute("SELECT count(*) FROM source_uses u JOIN source_records r ON r.id=u.record_id WHERE r.kind='companyfacts'").fetchone()[0] == 1
+
+
+def test_filing_is_linked_only_when_handed_to_ai_processing(db, monkeypatch):
+    import types
+    from agents.analysis import run
+    from shared import source_inputs
+    def filing_text(*args):
+        source_inputs.sec_result('https://www.sec.gov/Archives/edgar/data/1/1/report.htm', b'<p>Evidence</p>')
+        return 'Evidence'
+    monkeypatch.setattr(run.sec, 'primary_document', lambda *args: 'report.htm')
+    monkeypatch.setattr(run, '_annual_for_evidence', lambda *args: (None, None))
+    received = []
+    def process(result, text, ctx, annual):
+        received.append(text)
+        return types.SimpleNamespace(notes=[])
+    monkeypatch.setattr(run.ai_parts, 'run_ai', process)
+    with runlog.run('analysis') as job:
+        run._ai_part(db, None, 'SYN', 'Synthetic', '1', {}, {'filing': '1'}, None,
+                     types.SimpleNamespace(filing_text=filing_text), job, None, None, None, False)
+    assert received == ['Evidence']
+    assert db.execute("SELECT role FROM source_uses").fetchall() == [('ai_filing_input',)]
+
+
+def test_weekly_fetch_without_new_analysis_has_no_analysis_use(db, monkeypatch):
+    from agents.analysis import run
+    from shared import source_inputs
+    from tests.fixtures.loader import FixtureSources
+    fixtures = FixtureSources()
+    def submissions(cik):
+        value = FixtureSources.submissions(fixtures, cik)
+        source_inputs.sec_result('https://data.sec.gov/submissions/CIK0000021344.json', json.dumps(value).encode())
+        return value
+    monkeypatch.setattr(fixtures, 'submissions', submissions)
+    monkeypatch.setattr(run, 'latest_filing', lambda _: 'already-analysed')
+    sid = db.execute("INSERT INTO stocks(ticker,cik,status,created_at) VALUES ('KO','0000021344','watching','2026-12-19T00:00:00Z')").lastrowid
+    db.execute("INSERT INTO card_entries(stock_id,date,record,who,source,filing,created_at) VALUES (?,'2026-12-19','fundamental','agent_3','synthetic','already-analysed','2026-12-19T00:00:00Z')", (sid,))
+    db.commit()
+    with runlog.run('analysis') as job:
+        run.weekly(db, fixtures, run=job, use_ai=False, ask_missing=False)
+    assert db.execute("SELECT count(*) FROM source_records WHERE status='ok'").fetchone()[0] == 1
+    assert db.execute('SELECT count(*) FROM source_uses').fetchone()[0] == 0
+    assert db.execute('SELECT count(*) FROM card_entries').fetchone()[0] == 1
 
 
 def test_archive_metadata_and_payload_never_enter_company_export(db):
@@ -129,6 +218,7 @@ def test_invalid_sec_json_records_failure_without_a_second_fetch(db, monkeypatch
             sec.company_facts(21344)
     assert len(calls) == 1
     assert db.execute("SELECT count(*) FROM source_records WHERE status='error'").fetchone()[0] == 1
+    assert db.execute('SELECT count(*) FROM source_uses').fetchone()[0] == 0
     assert db.execute("SELECT count(*) FROM source_records WHERE fetched_at IS NOT NULL").fetchone()[0] == 1
     assert db.execute('SELECT status FROM runs').fetchone() == ('error',)
 

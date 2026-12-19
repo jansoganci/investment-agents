@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Matched local archive backup and explicit consumption
+
+Status: active scope decision; same unmerged source-archive review branch.
+
+Owner requested a simple archive backup/restore path and a correction separating successful observation from actual analysis use. Preserve the existing nightly DB backup and its existing destination/retention; add only a manual offline-local DB-plus-referenced-objects bundle, validated before restore to a new local data directory. No new cloud destination, automatic upload, schedule or production run is approved. Successful `record()` and verified `read()` are not consumption; `source_uses` is appended explicitly at calculation, quote-validation and AI-input handoff boundaries. Reuse links original observation IDs without inventing fresh fetches. No financial, price validation, prompt, UI, export or schema change. Network-bound legacy tests remain blocked if no already-permitted environment exists; do not relax the host policy or add infrastructure. Details and recovery limitations: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
+
 ## 2026-12-19 | Local SEC/Yahoo source provenance
 
 Status: active scope decision; implementation stays on a review branch until the owner approves merge.

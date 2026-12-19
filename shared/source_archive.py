@@ -203,9 +203,11 @@ def session(conn, run_id=None, *, root=None, code_sha=None):
         raise ArchiveError('invalid archive session configuration') from None
     token = _active.set(state)
     company_token = _company.set(None)
+    capture_token = _captures.set(())
     try:
         yield state
     finally:
+        _captures.reset(capture_token)
         _company.reset(company_token)
         _active.reset(token)
 
@@ -217,8 +219,6 @@ def _insert(state, values):
         cur = state.conn.execute(f'INSERT INTO source_records ({columns}) VALUES ({placeholders})',
                                  tuple(values.values()))
         record_id = cur.lastrowid
-        if values['status'] == 'ok':
-            _use(state, record_id, values['kind'], values['origin'])
     return record_id
 
 
@@ -259,6 +259,32 @@ class ArchiveError(RuntimeError):
 
 _active: ContextVar[_Session | None] = ContextVar('source_archive_session', default=None)
 _company: ContextVar[tuple | None] = ContextVar('source_archive_identity', default=None)
+_captures: ContextVar[tuple] = ContextVar('source_archive_captures', default=())
+
+
+@contextmanager
+def capture():
+    """Collect newly observed successful record IDs, without asserting use."""
+    records = []
+    token = _captures.set((*_captures.get(), records))
+    try:
+        yield records
+    finally:
+        _captures.reset(token)
+
+
+def use(record_id, *, role=None, origin=None):
+    """Explicit consumption boundary, not fetch/inspection. Requires a run."""
+    state = _active.get()
+    if state is None:
+        return
+    _idle(state.conn)
+    row = state.conn.execute('SELECT status,kind,origin FROM source_records WHERE id=?', (record_id,)).fetchone()
+    if (state.run_id is None or row is None or row[0] != 'ok'
+            or origin not in (None, row[2], 'archive') or (role is not None and (not isinstance(role, str) or not role))):
+        raise ArchiveError('invalid archive source use')
+    with _transaction(state.conn):
+        _use(state, record_id, role or row[1], origin or row[2])
 
 
 def is_active() -> bool:
@@ -286,7 +312,7 @@ def identity(ticker=None, cik=None, stock_id=None):
 def record(source, kind, request, payload, *, origin='fetched',
            representation='application_json', ticker=None, cik=None, stock_id=None,
            source_date=None, period_end=None, trading_date=None, status='ok', error=None):
-    """Append an event and successful-use link; inactive calls return None.
+    """Append an observation only; use() records consumption separately.
 
     http_body_decoded requires bytes; application_json requires JSON types.
     Provider dates are supplied by the caller and are never inferred. Error
@@ -335,11 +361,15 @@ def record(source, kind, request, payload, *, origin='fetched',
                 pass  # best effort: the metadata disk/connection may have failed too
             raise ArchiveError('archive object write failed') from None
         values.update(sha256=digest, path=_relative(digest), size_bytes=len(raw))
-    return _insert(state, values)
+    record_id = _insert(state, values)
+    if status == 'ok':
+        for captured in _captures.get():
+            captured.append(record_id)
+    return record_id
 
 
 def read(record_id, *, conn=None):
-    """Verify/decode a payload; active sessions append a use, never a fetch.
+    """Verify/decode a payload only; use(..., origin='archive') marks replay use.
 
     Outside sessions the default metadata connection is read-only and the root
     is config.data_dir(). For a custom root, read within session(root=...).
@@ -368,9 +398,6 @@ def read(record_id, *, conn=None):
         value = raw if item['representation'] == 'http_body_decoded' else json.loads(raw)
         if item['representation'] == 'application_json':
             _json(value)  # reject non-JSON constants accepted by Python's permissive decoder
-        if state is not None:
-            with _transaction(state.conn):
-                _use(state, record_id, item['kind'], 'archive')
         return value
     except Exception:
         raise ArchiveError('archive read failed') from None

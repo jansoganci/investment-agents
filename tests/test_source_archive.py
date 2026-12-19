@@ -72,9 +72,34 @@ def test_round_trip_deduplicates_content_not_fetch_events(db, env):
     assert all(e['created_at'].endswith('Z') and e['fetched_at'].endswith('Z') for e in events)
     assert all(e['code_sha'] == 'synthetic-sha' for e in events)
     assert all(e['code_dirty'] in (0, 1) for e in events)
-    assert len(rows(db, 'source_uses')) == 4  # three records plus one archive reuse
+    assert rows(db, 'source_uses') == []  # fetches and inspection are not consumption
     assert not db.in_transaction
     assert archive.read(first, conn=db) == {'a': 'ş', 'z': 2}
+
+
+def test_fetch_and_inspection_are_not_analysis_use(db):
+    from shared import source_archive as archive
+    run = db.execute("INSERT INTO runs(job,started_at,status) VALUES ('analysis','2026-12-19T00:00:00Z','running')").lastrowid
+    db.commit()
+    with archive.session(db, run):
+        first = archive.record('sec', 'companyfacts', {}, {'cik': 1})
+        assert archive.read(first) == {'cik': 1}  # inspection only
+        assert rows(db, 'source_uses') == []
+        archive.use(first, role='facts_input')
+    uses = rows(db, 'source_uses')
+    assert len(uses) == 1
+    assert (uses[0]['record_id'], uses[0]['run_id'], uses[0]['role']) == (first, run, 'facts_input')
+    assert len(rows(db, 'source_records')) == 1
+
+
+def test_capture_does_not_mix_records_from_nested_sessions(db, env):
+    from shared import source_archive as archive
+    with archive.session(db):
+        with archive.capture() as outer:
+            first = archive.record('test', 'outer', {}, 1)
+            with archive.session(db, root=env['data'] / 'nested'):
+                archive.record('test', 'nested', {}, 2)
+        assert outer == [first]
 
 
 def test_run_links_dates_identity_and_raw_bytes(db, env):
@@ -94,6 +119,7 @@ def test_run_links_dates_identity_and_raw_bytes(db, env):
             archive.record('synthetic', 'restored', {}, 4, origin='derived')
         archive.record('synthetic', 'none', {}, 5, origin='provided')
         assert archive.read(first) == b'\xffbody'
+        archive.use(first, origin='archive')
     assert not archive.is_active()
     events = rows(db, 'source_records')
     assert all(e['run_id'] == run for e in events)
@@ -105,9 +131,9 @@ def test_run_links_dates_identity_and_raw_bytes(db, env):
     assert (events[0]['source_date'], events[0]['period_end'], events[0]['trading_date']) == ('2026-01-02','2025-12-31','2026-01-01')
     assert all(e['fetched_at'] is None for e in events[1:])
     assert all(e['source_date'] is None for e in events[1:])
-    assert all(e['code_sha'] and e['code_dirty'] == 1 for e in events)
+    assert all(e['code_sha'] and e['code_dirty'] in (0, 1) for e in events)
     uses = rows(db, 'source_uses')
-    assert len(uses) == 6
+    assert len(uses) == 1
     assert uses[-1]['record_id'] == first and uses[-1]['origin'] == 'archive'
     assert uses[-1]['role'] == 'filing' and uses[-1]['run_id'] == run
     # Replay in another run adds a use, never another fetch event.
@@ -115,6 +141,7 @@ def test_run_links_dates_identity_and_raw_bytes(db, env):
     db.commit()
     with archive.session(db, later):
         assert archive.read(first) == b'\xffbody'
+        archive.use(first, origin='archive')
     assert len(rows(db, 'source_records')) == 5
     assert rows(db, 'source_uses')[-1]['run_id'] == later
 
@@ -145,7 +172,7 @@ def test_metadata_privacy_and_error_only_records(db, env):
     assert events[1]['id'] == error_id
     for e in events[1:]:
         assert e['status'] == 'error' and e['sha256'] is None and e['path'] is None and e['size_bytes'] is None
-    assert len(rows(db, 'source_uses')) == 1
+    assert rows(db, 'source_uses') == []
     assert len(list((env['data'] / 'source_archive').rglob('*.gz'))) == 1
 
 
@@ -168,7 +195,7 @@ def test_rejects_unowned_transactions_without_committing_or_rolling_back(db):
         assert db.execute("SELECT count(*) FROM stocks WHERE ticker='UNCOMMITTED'").fetchone()[0] == 1
         db.rollback()
     assert len(rows(db, 'source_records')) == 1
-    assert len(rows(db, 'source_uses')) == 1
+    assert rows(db, 'source_uses') == []
 
 
 def test_metadata_failure_rolls_back_only_archive_transaction(db):
@@ -212,7 +239,7 @@ def test_reads_verify_integrity_and_containment_without_reuse_on_failure(db, env
         db.commit()
         with pytest.raises(archive.ArchiveError):
             archive.read(ident)
-    assert len(rows(db, 'source_uses')) == 1
+    assert rows(db, 'source_uses') == []
 
 
 def test_read_unknown_and_error_only_records_raise_archive_error(db):
@@ -257,7 +284,7 @@ def test_existing_corrupt_object_is_never_overwritten(db, env):
             archive.record('synthetic', 'facts', {}, {'value': 1})
     assert obj.read_bytes() == b'corrupt-object'
     assert [e['status'] for e in rows(db, 'source_records')] == ['ok', 'error']
-    assert len(rows(db, 'source_uses')) == 1
+    assert rows(db, 'source_uses') == []
 
 
 def test_atomic_collision_verifies_other_writers_object(db, env, monkeypatch):
@@ -374,7 +401,7 @@ def test_reuse_rejects_a_different_metadata_connection(db, env):
         with archive.session(db):
             with pytest.raises(archive.ArchiveError):
                 archive.read(ident, conn=alternate)
-        assert len(rows(db, 'source_uses')) == 1
+        assert rows(db, 'source_uses') == []
     finally:
         alternate.close()
 
