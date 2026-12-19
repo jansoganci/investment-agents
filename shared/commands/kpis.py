@@ -42,6 +42,14 @@ def _number(x, unit="%"):
     return ("−" if x < 0 else "") + (f"%{value}" if unit == "%" else f"{value}{unit}")
 
 
+def _fcf_period(window):
+    """The period of the latest FCF yield, from the card's own fcf_window: the last 4 quarters (TTM) or the fiscal year."""
+    end, basis = (window or {}).get("latest_end"), (window or {}).get("latest_basis")
+    if not iso_day(end) or basis not in ("ttm", "fy"):
+        return ""
+    return f" ({_day(end)} itibarıyla son 12 ay)" if basis == "ttm" else f" ({_day(end)} mali yılı)"
+
+
 def summary(data):
     """Use comparison periods only. A missing TTM cell stays missing even when a fiscal value exists."""
     if data.get("out_of_scope"):
@@ -77,7 +85,7 @@ def summary(data):
     if p or latest:
         lines.extend([f"Değerleme · Fiyat tarihi {_day(p.get('as_of'))}",
                       f"• F/K {_number(p.get('pe'), '×')}",
-                      f"• Güncel düzeltilmiş FCF getirisi {_number(p.get('fcf_yield_latest'))}"])
+                      f"• Düzeltilmiş FCF getirisi {_number(p.get('fcf_yield_latest'))}{_fcf_period(p.get('fcf_window'))}"])
     return "\n".join(lines)
 
 

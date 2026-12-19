@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Auditor scope matching and FCF period in Telegram
+
+Status: active.
+
+Owner approved. Reason: the auditor mixed a Walmart consolidated margin (+44 bp) with the Sam's Club segment margin (−31 bp), and the Telegram reply showed the FCF yield without its period. Scope: the figure and reading rule cards require matching scope, period and unit; missing same-scope evidence is `not_found`, a same-scope contradiction is still `fail`. The Telegram `card` and `analyze` replies show the FCF yield period from `fcf_window.latest_basis` and `latest_end`. No change to formulas or the export schema.
+
 ## 2026-12-19 | Yahoo final fixes (supplements the Yahoo data quality decision)
 
 Status: active.

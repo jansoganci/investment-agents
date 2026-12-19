@@ -16,6 +16,11 @@ Production acceptance of the Yahoo data-quality work on the Air. Yahoo phase 2 a
 
 ## State of recent work
 
+| Auditor scope rule and FCF period in Telegram | merged; not deployed | branch `claude/auditor-scope-fcf-period`; `tests/test_auditor.py`, `tests/analysis/test_kpi_messages.py`; 1286 tests pass |
+
+The figure and reading rule cards now tell the auditor to match scope (consolidated or segment), period and unit; evidence of another scope gives `not_found`, a same-scope contradiction still fails. Telegram `card` and `analyze` show the FCF yield with its period from `fcf_window` (TTM or fiscal year). Formulas and export schema unchanged.
+
+
 | Item | State | Evidence |
 |---|---|---|
 | Yahoo phase 2 (valuation, `prices_effective`, schema 6 export) | merged in both repos; not on the Air | owner report 2026-12-19 |
