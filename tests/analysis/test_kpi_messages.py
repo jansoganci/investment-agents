@@ -139,3 +139,16 @@ def test_saved_analysis_survives_rendering_error_without_retry(db, monkeypatch):
     assert code == 0 and "Saved, but KPI summary unavailable" in reply
     assert db.execute("SELECT count(*) FROM card_entries WHERE record='fundamental'").fetchone()[0] == 1
     assert "okunamadı" in commands.run(["card", "NVDA"])[1]
+
+
+def test_the_fcf_yield_shows_its_own_period_ttm_first_then_the_fiscal_year():
+    base = {"comparison": {"annual": [{"end": "2026-01-31"}]}, "price": {
+        "as_of": "2026-12-16", "price": 100, "pe": 30, "fcf_yield_latest": .0117}}
+    fy = {**base, "price": {**base["price"], "fcf_window": {"latest_end": "2026-01-31", "latest_basis": "fy"}}}
+    assert "• Düzeltilmiş FCF getirisi %1,17 (31 Ocak 2026 mali yılı)" in kpis.summary(fy)
+    ttm = {**base, "price": {**base["price"], "fcf_window": {"latest_end": "2026-10-31", "latest_basis": "ttm"}}}
+    assert "• Düzeltilmiş FCF getirisi %1,17 (31 Ekim 2026 itibarıyla son 12 ay)" in kpis.summary(ttm)
+    for window in ({}, {"latest_end": None, "latest_basis": None}, {"latest_end": "2026-01-31", "latest_basis": "quarter"}):
+        text = kpis.summary({**base, "price": {**base["price"], "fcf_window": window}})   # an older card: no period invented
+        assert "• Düzeltilmiş FCF getirisi %1,17\n" in text + "\n" and "mali yılı" not in text.split("FCF getirisi")[1]
+    assert "Güncel düzeltilmiş" not in kpis.summary(fy)

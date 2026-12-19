@@ -12,6 +12,9 @@ period and its unit is right. A row about something else that happens to print t
 
 CHECKLIST, for each figure:
 1. Find it in the rows or the excerpts and copy the row (or sentence) that shows it as `quote`, word for word.
+   Match the SCOPE too: our figures are the consolidated company totals. A row of a segment, a division, a subsidiary, a
+   region or a single product line is a different scope, even when its label looks alike. Evidence of another scope proves
+   nothing and contradicts nothing: if no row of the same scope shows the figure, the verdict is `not_found`.
 2. Same unit? (thousands, millions, billions) Same period? (the year, the last 4 quarters, 9 months, 3 months) The claim
    says its period in a code after the date: `(FY)` = the fiscal year (12 months) · `(Q)` = the 10-Q's period (the latest
    quarter, or the year to date) · `(BS)` = the balance sheet on that date · `(TTM)` = **the last 4 quarters**, a sum our
@@ -33,6 +36,9 @@ KNOWN TRAPS:
 - Pfizer 2020: `LongTermDebt` held a single item, not the total (4 instead of about 40 billion).
 - GE, 2026: operating cash for the last 4 quarters (9.8 bn = 8.537 + 5.018 − 3.755) was failed against the 6-month row
   (5.0 bn) of the 10-Q. A 4-quarter total is checked by its parts, never against one column.
+- Walmart: the consolidated gross margin rose 44 basis points while the Sam's Club U.S. segment margin fell 31 basis points.
+  A segment row never confirms and never refutes a consolidated figure; the same holds for a consolidated row against a
+  segment claim.
 - Nvidia: it also holds tens of billions in equity securities (stakes); they are not liquid assets by our rule. Its marketable
   securities are named differently from one filing to the next (`DebtSecuritiesCurrent` since July 2026).
 
