@@ -4,6 +4,13 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+WMT end-to-end production pilot, 2026-12-19: tested. The owner ran `/analyze WMT --audit` through Hermes (run 2143, code `c7264a8`, 0.1813 $); checks used a restored copy, production was not changed by them. Backups: `~/investment-agents-backups/wmt-acceptance-20261219T193507Z/` (matched DB + archive before and after, card, baseline).
+
+- PASS: new card entry 103 appended, old DB rows and `card.md` text unchanged; 9 archive records (SEC submissions, companyfacts, two filings, Yahoo chart and quote, shares, prices snapshot, valuation inputs), hashes verified, 7 use links; offline replay from the archive reproduces the comparison, grade and price line exactly; margins, P/E and adjusted FCF yield recomputed independently from raw XBRL match; restore of the matched bundle verified; isolated schema 6 export matches the card and carries no private fields.
+- Figure audit 8/8 pass; reading audit `not_found` (4 pass, 3 not found, no fail).
+- Telegram FCF period: the code renders "31 Ocak 2026 mali yılı"; the real Telegram message is not checked.
+- New finding: the thesis check text says gross profit rate fell 31 bp (Sam's Club segment) and calls it a contradiction of the consolidated +44 bp; it reaches the card and Telegram unaudited. The card also does not keep PEG's EPS growth (17.7%, FY Jan-2023 → TTM Oct-2026), so finding 1 of the Decision Desk audit stands. The other six audit findings are unchanged; 20 published cards still lack a valuation date.
+
 Portfolio USD/TRY reads TCMB from 2026-09-01: merged (`79ccc46`). Combined with the GC=F work already on `main`; `uv run pytest -q` on the merge: 1451 passed. Gold, BES and BIST-in-$ use `USDTRY.TCMB` from that day; earlier days keep Yahoo `TRY=X`. A missing TCMB day carries the previous TCMB rate. After 2026-09-01 Yahoo is not a fallback. Raw `TRY=X` rows and stored `other_assets.usdtry` are unchanged.
 
 - Read-only check of this machine's database, 2026-12-19: schema 19, `integrity_check` ok, 78 `USDTRY.TCMB` rows (2026-09-01 … 2026-12-18) match the EVDS fixture, 524 `TRY=X` rows untouched. No database write in the reader change.
