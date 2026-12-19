@@ -9,7 +9,8 @@ USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in 
 - One real EVDS query for 1 September – 18 December: 78 days with a value. Each matches TCMB's daily table of the previous bulletin day, 77/77 with no difference. A gap longer than 10 days is filled whole.
 - Follow-up: each EVDS answer goes to the source archive and is linked to the rows it produced. A day that fails a check now holds later days and is asked again on the next run, instead of being skipped for ever. `tests/test_tcmb_fx.py` (28) passes; 8 of the new tests fail on the #64 code.
 - Open: a genuine move above 5% (for example a devaluation) holds the job until a person resolves it; there is no accept command yet.
-- Next, each step on owner approval: `--backfill` on a copy of the database, then production, then the Hermes job at 08:00.
+- Tested on a copy, 2026-12-19: the Air is on `ef60a0c`. `--backfill` ran against an isolated copy of the production database: 78 `USDTRY.TCMB` rows equal to the EVDS answer, one archived answer (`tcmb_evds`/`fx_series`, no key) linked to the run as `price_rows`, archive object hash verified, old rows byte-identical to production, `integrity_check` ok. Production unchanged.
+- Next, each step on owner approval: `--backfill` on production (backup first), then the Hermes job at 08:00.
 
 Local SEC/Yahoo source archive ([#63](https://github.com/jansoganci/investment-agents/pull/63)): merged (`74cf9fd`); code on the Air; production database on schema 19. Scope and rollback: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
 
