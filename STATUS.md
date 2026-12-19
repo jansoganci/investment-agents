@@ -4,12 +4,12 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in [#64](https://github.com/jansoganci/investment-agents/pull/64); follow-up proposed on branch `claude/tcmb-usdtry-evds`, not merged. Nothing written to production; no job registered.
+USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in [#64](https://github.com/jansoganci/investment-agents/pull/64) and the follow-up (`35ace6d`, 1412 tests pass); not deployed. Nothing written to production; no job registered.
 
 - One real EVDS query for 1 September – 18 December: 78 days with a value. Each matches TCMB's daily table of the previous bulletin day, 77/77 with no difference. A gap longer than 10 days is filled whole.
 - Follow-up: each EVDS answer goes to the source archive and is linked to the rows it produced. A day that fails a check now holds later days and is asked again on the next run, instead of being skipped for ever. `tests/test_tcmb_fx.py` (28) passes; 8 of the new tests fail on the #64 code.
 - Open: a genuine move above 5% (for example a devaluation) holds the job until a person resolves it; there is no accept command yet.
-- Next, each step on owner approval: merge the follow-up, then `--backfill` on a copy of the database, then production, then the Hermes job at 08:00.
+- Next, each step on owner approval: `--backfill` on a copy of the database, then production, then the Hermes job at 08:00.
 
 Local SEC/Yahoo source archive ([#63](https://github.com/jansoganci/investment-agents/pull/63)): merged (`74cf9fd`); code on the Air; production database on schema 19. Scope and rollback: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
 
