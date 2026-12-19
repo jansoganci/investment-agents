@@ -4,9 +4,11 @@ Newest first. Each entry has a status: `active`, or `superseded` with a link to 
 
 ## 2026-12-19 | USD/TRY from TCMB (EVDS TP.DK.USD.S)
 
-Status: active scope decision; implementation on a review branch, not merged.
+Status: active. Merged in #64; follow-up on a review branch.
 
 Owner approved TCMB's indicative forex selling rate (`ForexSelling`, EVDS series `TP.DK.USD.S`) as the USD/TRY source, fetched with the existing EVDS key in one date-range query. Reason: Yahoo `TRY=X` had weekend-dated rows and missing Fridays in September–October 2026. Rows are dated by the day the rate is valid (EVDS' own dating: day D holds the table published on the previous bulletin day), not the publication day. Stored as a separate symbol `USDTRY.TCMB`; Yahoo `TRY=X` history stays untouched. History scope: 2026-09-01 … 2026-12-18. No row for weekends or holidays. Not decided: switching portfolio, BES/gold or BIST-in-$ calculations from `TRY=X`, and registering the 08:00 job.
+
+Follow-up, owner request the same day: each EVDS answer is kept in the source archive and linked to the rows it produced, and a day that fails validation must never be skipped for ever because later days were stored (later days wait until it passes).
 
 ## 2026-12-19 | Matched local archive backup and explicit consumption
 

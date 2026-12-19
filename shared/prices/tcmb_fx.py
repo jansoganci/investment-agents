@@ -13,7 +13,11 @@ Yahoo's `TRY=X` rows are never touched.
   A weekend day WITH a value is refused.
 - A gap after the last stored day is filled whole in the same query, however long.
 - A stored day is never overwritten; a different value from EVDS later is reported, not written.
-- A move of more than 5% from the previous stored day is refused and reported.
+- A move of more than 5% from the previous stored day, or an implausible rate, is refused and reported, and later days wait: the
+  refused day is asked again on the next run instead of being left behind (it stays a problem until EVDS' value passes).
+- Source archive (schema 19): each EVDS answer is kept as received (`source_records`, source `tcmb_evds`, kind `fx_series`,
+  ticker `USDTRY.TCMB`; the key is never in it); a run that stores rows from it links it in `source_uses` (role `price_rows`).
+  A failed request leaves an error event. Recording is active only inside a logged job (`main`), as for SEC and Yahoo.
 """
 
 from __future__ import annotations
@@ -23,12 +27,14 @@ import os
 import sys
 from datetime import date, timedelta
 
-from shared import clock
+from shared import clock, source_archive
 from shared.prices import inflation
 
 SYMBOL = "USDTRY.TCMB"
 SERIES = "TP.DK.USD.S"
 SOURCE = "tcmb_evds"
+JOB = "tcmb_fx"
+ARCHIVE_SOURCE, ARCHIVE_KIND, ARCHIVE_ROLE = "tcmb_evds", "fx_series", "price_rows"
 BACKFILL = ("2026-09-01", "2026-12-18")
 LOOKBACK_DAYS = 10          # only when nothing is stored yet; a gap after a stored day is always filled whole
 MAX_DAY_MOVE = 0.05
@@ -85,6 +91,9 @@ def window(conn, today: str) -> tuple[str, str] | None:
 
 
 def store(conn, rows, start: str, end: str, created: str) -> tuple[int, list[str]]:
+    """Store in date order. A working day whose rate fails a check (implausible, too large a move) STOPS the run there: no later
+    day is stored, so the next run asks again from that day and it can never fall behind the last stored day and be skipped.
+    A weekend value, a day outside the range and a stored day are reported without stopping (none of them is a missing day)."""
     new, problems = 0, []
     for day, rate in sorted(rows):
         if rate is None:
@@ -95,19 +104,22 @@ def store(conn, rows, start: str, end: str, created: str) -> tuple[int, list[str
         if date.fromisoformat(day).weekday() >= 5:
             problems.append(f"{day}: a weekend day with a rate ({rate}), not stored")
             continue
-        if not PLAUSIBLE[0] < rate < PLAUSIBLE[1]:
-            problems.append(f"{day}: {rate} is not a plausible USD/TRY rate, not stored")
-            continue
         old = conn.execute("SELECT close FROM prices WHERE symbol=? AND date=?", (SYMBOL, day)).fetchone()
         if old:
             if abs(old[0] - rate) > 1e-9:
                 problems.append(f"{day}: EVDS now says {rate}, stored {old[0]} — kept, not overwritten")
             continue
-        prev = conn.execute("SELECT close FROM prices WHERE symbol=? AND date<? ORDER BY date DESC LIMIT 1",
-                            (SYMBOL, day)).fetchone()
-        if prev and abs(rate / prev[0] - 1) > MAX_DAY_MOVE:
-            problems.append(f"{day}: {rate} moves more than {MAX_DAY_MOVE:.0%} from {prev[0]}, not stored")
-            continue
+        failed = None
+        if not PLAUSIBLE[0] < rate < PLAUSIBLE[1]:
+            failed = f"{rate} is not a plausible USD/TRY rate"
+        else:
+            prev = conn.execute("SELECT close FROM prices WHERE symbol=? AND date<? ORDER BY date DESC LIMIT 1",
+                                (SYMBOL, day)).fetchone()
+            if prev and abs(rate / prev[0] - 1) > MAX_DAY_MOVE:
+                failed = f"{rate} moves more than {MAX_DAY_MOVE:.0%} from {prev[0]}"
+        if failed:
+            problems.append(f"{day}: {failed}, not stored; later days are held until this day passes (asked again next run)")
+            break
         conn.execute("INSERT INTO prices (symbol, date, close, adj_close, currency, source, created_at) "
                      "VALUES (?, ?, ?, ?, 'TRY', ?, ?)", (SYMBOL, day, rate, rate, SOURCE, created))
         new += 1
@@ -123,29 +135,41 @@ def update(conn, get=None, now=None, key: str | None = None, span: tuple[str, st
     span = span or window(conn, clock.today_local(now))
     if span is None:
         return 0, []
+    url = evds_url(*span)
+    request = {"url": url, "series": SERIES, "start": span[0], "end": span[1]}   # never the key
     try:
-        text = get(evds_url(*span), {"key": key})
+        text = get(url, {"key": key})
     except inflation.InflationError as exc:
+        source_archive.record(ARCHIVE_SOURCE, ARCHIVE_KIND, request, None, ticker=SYMBOL, status="error", error=exc)
         return 0, [f"EVDS: {exc}"]
+    # the answer as received (decoded text, UTF-8), before parsing; observed, not yet used
+    record_id = source_archive.record(ARCHIVE_SOURCE, ARCHIVE_KIND, request, text.encode("utf-8"),
+                                      representation="http_body_decoded", ticker=SYMBOL)
     try:
         rows = parse(text)
     except FxError as exc:
         return 0, [str(exc)]
     new, problems = store(conn, rows, span[0], span[1], clock.utc_iso(now))
     conn.commit()
+    if new and record_id is not None:
+        source_archive.use(record_id, role=ARCHIVE_ROLE)   # its rates became `prices` rows
     return new, problems
 
 
 def main(argv: list[str]) -> int:
-    from shared import db
-    conn = db.connect()
-    try:
-        new, problems = update(conn, span=BACKFILL if "--backfill" in argv else None)
-    finally:
-        conn.close()
-    for p in problems:
-        print(f"USD/TRY (TCMB): {p}")                # printed = reaches Telegram; silent when all is well
-    return 1 if problems else 0
+    from shared import db, notify, runlog
+
+    def work(_run):
+        conn = db.connect()
+        try:
+            new, problems = update(conn, span=BACKFILL if "--backfill" in argv else None)
+        finally:
+            conn.close()
+        if problems:                                   # printed = reaches Telegram; silent when all is well
+            return notify.message("USD/TRY (TCMB)", [f"New days stored: {new}", *problems])
+        return f"USD/TRY (TCMB): {new} days stored ({BACKFILL[0]} … {BACKFILL[1]})" if "--backfill" in argv else None
+
+    return runlog.job_main(JOB, work)
 
 
 if __name__ == "__main__":

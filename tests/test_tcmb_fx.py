@@ -173,3 +173,113 @@ def test_an_evds_error_writes_nothing_and_never_shows_the_key(db):
 def test_an_odd_answer_writes_nothing(db, text, words):
     new, problems = tcmb_fx.update(db, get=Fake(text), key="k", span=tcmb_fx.BACKFILL)
     assert new == 0 and words in problems[0] and rows(db) == []
+
+
+# --- a refused day is never left behind ------------------------------------------------------------------------------------------
+
+def _answer(*pairs):
+    return json.dumps({"items": [{"Tarih": f"{d[8:10]}-{d[5:7]}-{d[:4]}", "TP_DK_USD_S": v} for d, v in pairs]})
+
+
+@pytest.mark.parametrize("bad, words", [("60.0", "more than 5%"), ("0.5", "not a plausible")])
+def test_a_refused_day_holds_later_days_and_is_asked_again(db, bad, words):
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)                    # up to Friday 18 December
+    later = [("2026-12-21", bad), ("2026-12-22", "51.35"), ("2026-12-23", "51.37")]
+    new, problems = tcmb_fx.update(db, get=Fake(_answer(*later)), key="k", now=at("2026-12-23"))
+    assert new == 0 and words in problems[0] and "later days are held" in problems[0]
+    assert max(stored(db)) == "2026-12-18"                                             # 22 and 23 wait for 21
+    get = Fake(_answer(("2026-12-21", "51.33"), ("2026-12-22", "51.35"), ("2026-12-23", "51.37")))
+    assert tcmb_fx.update(db, get=get, key="k", now=at("2026-12-23")) == (3, [])        # EVDS' value now passes
+    assert "startDate=19-12-2026" in get.calls[0][0]                                   # the day after the last stored one
+    assert [d for d in stored(db) if d > "2026-12-18"] == ["2026-12-21", "2026-12-22", "2026-12-23"]
+
+
+def test_a_refused_day_stays_a_problem_on_every_run_until_it_passes(db):
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)
+    bad = _answer(("2026-12-21", "60.0"), ("2026-12-22", "51.35"))
+    for morning in ("2026-12-22", "2026-12-23", "2026-12-24"):
+        get = Fake(bad)
+        new, problems = tcmb_fx.update(db, get=get, key="k", now=at(morning))
+        assert new == 0 and "2026-12-21" in problems[0] and "startDate=19-12-2026" in get.calls[0][0]
+
+
+def test_rows_before_a_refused_day_are_kept(db):
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)
+    text = _answer(("2026-12-21", "51.33"), ("2026-12-22", "60.0"), ("2026-12-23", "51.37"))
+    new, problems = tcmb_fx.update(db, get=Fake(text), key="k", now=at("2026-12-23"))
+    assert new == 1 and max(stored(db)) == "2026-12-21" and "2026-12-22" in problems[0]
+
+
+def test_a_weekend_value_does_not_hold_later_days(db):
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)
+    text = _answer(("2026-12-19", "51.30"), ("2026-12-21", "51.3241"))
+    new, problems = tcmb_fx.update(db, get=Fake(text), key="k", now=at("2026-12-21"))
+    assert new == 1 and "weekend" in problems[0] and "2026-12-21" in stored(db)
+
+
+# --- source archive (schema 19) ---------------------------------------------------------------------------------------------------
+
+def _run(db):
+    run_id = db.execute("INSERT INTO runs (job, started_at, status) VALUES ('tcmb_fx', '2026-12-19T05:00:00Z', 'running')").lastrowid
+    db.commit()
+    return run_id
+
+
+def _records(db):
+    cur = db.execute("SELECT * FROM source_records ORDER BY id")
+    return [dict(zip([c[0] for c in cur.description], r)) for r in cur]
+
+
+def _uses(db):
+    return db.execute("SELECT record_id, run_id, role, origin FROM source_uses ORDER BY id").fetchall()
+
+
+def test_the_evds_answer_is_archived_as_received_and_linked_to_the_rows(db, env):
+    from shared import source_archive
+    run_id = _run(db)
+    with source_archive.session(db, run_id, root=env["data"], code_sha="test-sha"):
+        new, problems = tcmb_fx.update(db, get=Fake(), key="SECRET123", span=tcmb_fx.BACKFILL)
+        (rec,) = _records(db)
+        assert source_archive.read(rec["id"]) == Fake()(tcmb_fx.evds_url(*tcmb_fx.BACKFILL)).encode("utf-8")
+    assert (new, problems) == (78, [])
+    assert (rec["source"], rec["kind"], rec["ticker"], rec["origin"], rec["representation"], rec["status"], rec["run_id"]) == \
+           ("tcmb_evds", "fx_series", "USDTRY.TCMB", "fetched", "http_body_decoded", "ok", run_id)
+    assert rec["stock_id"] is None and rec["cik"] is None and rec["fetched_at"]
+    assert "SECRET123" not in rec["request"] and "TP.DK.USD.S" in rec["request"]
+    assert _uses(db) == [(rec["id"], run_id, "price_rows", "fetched")]
+
+
+def test_an_answer_that_stores_nothing_is_observed_not_used(db, env):
+    from shared import source_archive
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)
+    run_id = _run(db)
+    with source_archive.session(db, run_id, root=env["data"], code_sha="test-sha"):
+        assert tcmb_fx.update(db, get=Fake(), key="k", now=at("2026-12-19")) == (0, [])   # Saturday: nothing new
+    assert len(_records(db)) == 1 and _uses(db) == []
+
+
+def test_a_failed_request_is_an_error_event_without_the_key_or_message(db, env):
+    from shared import source_archive
+    run_id = _run(db)
+    get = Fake(error=inflation.InflationError("evds3.tcmb.gov.tr answered HTTP 403"))
+    with source_archive.session(db, run_id, root=env["data"], code_sha="test-sha"):
+        new, problems = tcmb_fx.update(db, get=get, key="SECRET123", span=tcmb_fx.BACKFILL)
+    (rec,) = _records(db)
+    assert new == 0 and rec["status"] == "error" and rec["sha256"] is None and _uses(db) == []
+    assert "SECRET123" not in rec["request"] + (rec["error"] or "") and "403" not in (rec["error"] or "")
+
+
+def test_without_a_logged_job_nothing_is_archived(db):
+    tcmb_fx.update(db, get=Fake(), key="k", span=tcmb_fx.BACKFILL)
+    assert _records(db) == [] and _uses(db) == []
+
+
+def test_the_command_runs_as_a_logged_job_that_archives(db, monkeypatch, capsys):
+    monkeypatch.setattr(inflation, "_get", Fake())
+    monkeypatch.setenv("EVDS_API_KEY", "k")
+    assert tcmb_fx.main(["--backfill"]) == 0
+    assert "78 days stored" in capsys.readouterr().out
+    assert db.execute("SELECT job, status FROM runs").fetchall() == [("tcmb_fx", "ok")]
+    assert db.execute("SELECT source, kind FROM source_records").fetchall() == [("tcmb_evds", "fx_series")]
+    assert db.execute("SELECT role FROM source_uses").fetchall() == [("price_rows",)]
+    assert len(stored(db)) == 78
