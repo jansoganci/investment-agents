@@ -51,10 +51,13 @@ def test_no_buy_yet_says_so_and_still_shows_inflation(db):
 
 
 def test_the_yearly_block_in_january(db):
-    for sym, a, b in (("SPY", 500, 550), ("GC=F", 2000, 2600), ("TRY=X", 40, 44), ("XU100.IS", 10000, 13200),
+    for sym, a, b in (("SPY", 500, 550), ("GC=F", 2000, 2600), ("XU100.IS", 10000, 13200),
                       ("BTC-USD", 90000, 81000)):
         price(db, sym, "2025-12-31", a)
         price(db, sym, "2026-12-31", b)
+    price(db, "TRY=X", "2025-12-31", 40)          # before 2026-09-01: Yahoo
+    price(db, "TRY=X", "2026-12-31", 50)          # after the switch this Yahoo row is ignored
+    price(db, "USDTRY.TCMB", "2026-12-31", 44)    # BIST $: 13200/44 = 300 → +20%; USD/TRY 40 → 44 = +10%
     _cpi(db, "US_CPI", [("2025-12-01", 300.0), ("2026-12-01", 309.0)])
     _cpi(db, "TR_TUFE", [("2025-11-01", 100.0), ("2026-11-01", 130.0)])
     text = "\n".join(compare.yearly_block(db, "2027-01-03"))

@@ -20,7 +20,9 @@ from shared.sec.facts import SPLIT_FACTORS
 
 SPY = "SPY"
 GOLD = "GC=F"        # USD per troy ounce
-USDTRY = "TRY=X"     # TL per USD
+USDTRY = "TRY=X"     # Yahoo USD/TRY (TL per USD); kept for days before TCMB_FROM
+USDTRY_TCMB = "USDTRY.TCMB"  # TCMB forex selling rate, TL per USD
+TCMB_FROM = "2026-09-01"     # owner decision: TCMB from this day; earlier days stay on Yahoo
 OUNCE_GRAMS = 31.1035
 
 
@@ -131,8 +133,23 @@ def level_on(series: list[tuple[str, float]], day: str, max_gap_days: int | None
     return point[1] if point else None
 
 
+def usdtry_closes(conn, upto: str | None = None) -> list[tuple[str, float]]:
+    """USD/TRY closes (TL per USD): Yahoo `TRY=X` before `TCMB_FROM`, TCMB `USDTRY.TCMB` from that day.
+    After `TCMB_FROM` a missing day is not filled from Yahoo; the reader carries the previous TCMB rate."""
+    yahoo = [(d, v) for d, v in Series(conn, USDTRY, upto).closes() if d < TCMB_FROM]
+    tcmb = [(d, v) for d, v in Series(conn, USDTRY_TCMB, upto).closes() if d >= TCMB_FROM]
+    return yahoo + tcmb
+
+
+def usdtry_point(series: list[tuple[str, float]], day: str, max_gap_days: int | None = None) -> tuple[str, float] | None:
+    """Rate on or before `day`. From `TCMB_FROM` only TCMB points count: a Yahoo rate from August is never carried forward."""
+    if day >= TCMB_FROM:
+        series = [(d, v) for d, v in series if d >= TCMB_FROM]
+    return _point_on(series, day, max_gap_days)
+
+
 def usdtry_on(conn, day: str) -> tuple[str, float] | None:
-    return Series(conn, USDTRY, day).close_on(day)
+    return usdtry_point(usdtry_closes(conn, day), day)
 
 
 def gold_gram_usd(conn, day: str) -> tuple[str, float] | None:
