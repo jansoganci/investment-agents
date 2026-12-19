@@ -4,6 +4,12 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Thesis check scope and unverified claims (P1–P4): tested on branch `claude/thesis-check-scope`; not merged, nothing run in production.
+
+- One shared scope rule for the auditor cards, the thesis check and the drop-alert check; excerpts carry their section heading (WMT 10-Q: the four gross profit sentences come with their own segment); the thesis check's reason is audited, and an unaudited or unconfirmed check keeps the last audited status in both directions, with the raw model answer on the card; a new thesis-based sell suggestion needs a passing check even if the prior status is already broken; Telegram marks each thesis claim with its audit result and shows a check reason only when the auditor confirmed it.
+- `tests/analysis/test_thesis_check_scope.py` (28; 21 of the original 24 failed on the old code in the earlier Cursor run). Targeted regression + sell question tests: 29 passed. Final isolated full suite: **1480 passed in 226.50 s** (no failures or skips). Audited recovery closes the old sell question; unaudited recovery does not. Quote validation, export scope and settings unchanged.
+- Offline check against the archived WMT 10-Q (verified SHA-256): the +44 bp consolidated and −31 bp Sam's Club paragraphs carry their respective scope headings. Next, on owner approval: merge; then one `/analyze WMT --audit` run by the owner to see it live.
+
 WMT end-to-end production pilot, 2026-12-19: tested. The owner ran `/analyze WMT --audit` through Hermes (run 2143, code `c7264a8`, 0.1813 $); checks used a restored copy, production was not changed by them. Backups: `~/investment-agents-backups/wmt-acceptance-20261219T193507Z/` (matched DB + archive before and after, card, baseline).
 
 - PASS: new card entry 103 appended, old DB rows and `card.md` text unchanged; 9 archive records (SEC submissions, companyfacts, two filings, Yahoo chart and quote, shares, prices snapshot, valuation inputs), hashes verified, 7 use links; offline replay from the archive reproduces the comparison, grade and price line exactly; margins, P/E and adjusted FCF yield recomputed independently from raw XBRL match; restore of the matched bundle verified; isolated schema 6 export matches the card and carries no private fields.

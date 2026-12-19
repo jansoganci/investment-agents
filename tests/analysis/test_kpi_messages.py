@@ -80,10 +80,10 @@ def test_review_on_older_card_keeps_dated_research_and_skips_user_notes():
     report = kpis.report(text, {}, data, "TEST")
     for expected in ("Analiz · 17 Aralık 2026", "Orta", "dönem karşılaştırması henüz yok", "F/K 8,00×",
                      "Buffett soruları · 1 Ekim 2025", SHOWN["why"], "YATIRIM TEZİ · 1 Ekim 2025",
-                     THESIS["breaks"][2], "İzlemede", "Check again", "Higher costs", "U2 data_check", "Check debt",
+                     THESIS["breaks"][2], "İzlemede", "Gerekçe denetimde doğrulanmadı", "Higher costs", "U2 data_check", "Check debt",
                      "Two different totals", "Genel sonuç · Kısmi", "Tez ve okuma · Doğrulanamadı"):
         assert expected in report
-    assert not any(v in report for v in ("private note", "Closed item", SHOWN["quote"]))
+    assert not any(v in report for v in ("private note", "Closed item", SHOWN["quote"], "Check again"))  # no audit trail: not a fact
     reopened = text + "\n## 2026-12-19 · note · user\nWarning U1 reopened"
     assert "Closed item" in kpis.report(reopened, {}, data, "TEST")
 

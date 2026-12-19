@@ -41,7 +41,7 @@ def items_in(prompt):
 def handler(why_quote=NOTES, verdict="pass", thesis=THESIS, check=None):
     def h(job, system, prompt):
         if job == "auditor":
-            return [{"id": i["id"], "verdict": verdict if not isinstance(verdict, dict) else verdict.get(i["id"], "pass"),
+            return [{"id": i["id"], "verdict": verdict if not isinstance(verdict, dict) else verdict.get(i["id"], verdict.get("*", "pass")),
                      "quote": NOTES, "reason": "ok"} for i in items_in(prompt)]
         if system.startswith("You help a long-term"):
             return [{"id": i["id"], "answer": f"because of {i['id']}", "quote": why_quote, "kind": "company_specific"}
@@ -297,12 +297,15 @@ def test_a_failed_audit_holds_the_sell_suggestion_back(monkeypatch):
     assert "figure: debt" in part.sell["text"] and "CONSIDER SELLING" not in part.sell["text"]
 
 
-def test_a_sell_suggestion_whose_audit_cannot_run_is_held(monkeypatch):
+def test_a_break_whose_audit_cannot_run_keeps_the_status_and_makes_no_sell_suggestion(monkeypatch):
+    # owner decision 2026-12-19: an unconfirmed check never makes the thesis worse on its own (it used to give a held sell)
     broken = {"status": "broken", "point": 1, "reason": "growth turned", "quote": NOTES}
     h = handler(check=broken)
     FakeAI(lambda job, s, p: "I cannot help with that" if job == "auditor" else h(job, s, p)).install(monkeypatch)  # no verdict
     part = parts.run_ai(R, TEXT, ctx(first=False, in_portfolio=True, grades=["solid"], previous_thesis=parts.thesis_text(THESIS)))
-    assert part.sell["status"] == "held" and "could not run" in part.sell["text"]
+    assert part.sell is None and part.thesis_status == "intact"
+    assert part.check["model_status"] == "broken" and part.check["audit"] == "error" and part.check["kept"] is True
+    assert any("not confirmed by the auditor (error)" in n for n in part.notes)
 
 
 BROKEN = {"status": "broken", "point": 1, "reason": "growth turned", "quote": NOTES}
@@ -314,18 +317,20 @@ def held_ctx():
 
 
 def test_an_auditor_that_confirms_nothing_holds_the_sell_suggestion(monkeypatch):
-    FakeAI(handler(check=BROKEN, verdict="not_found")).install(monkeypatch)
+    # the break itself is confirmed (so the thesis may turn broken); the evidence behind the sell suggestion is not
+    FakeAI(handler(check=BROKEN, verdict={"*": "not_found", "thesis_check": "pass"})).install(monkeypatch)
     part = parts.run_ai(R, TEXT, held_ctx())
     assert part.sell["status"] == "held" and "could not confirm the evidence" in part.sell["text"]
     assert "CONSIDER SELLING" not in part.sell["text"] and not part.unverified  # not confirmed is a note, not a mark
     assert "Source: filing 0001045810-26-000075" in part.sell["text"]
 
 
-def test_an_auditor_that_answers_with_an_empty_list_holds_it_too(monkeypatch):
+def test_an_auditor_that_answers_with_an_empty_list_confirms_no_break(monkeypatch):
     def h(job, system, prompt):
         return [] if job == "auditor" else handler(check=BROKEN)(job, system, prompt)
     FakeAI(h).install(monkeypatch)
-    assert parts.run_ai(R, TEXT, held_ctx()).sell["status"] == "held"
+    part = parts.run_ai(R, TEXT, held_ctx())
+    assert part.sell is None and part.thesis_status == "intact" and part.check["audit"] == "not_found"
 
 
 def test_one_unconfirmed_audit_among_passes_still_holds_it(monkeypatch):

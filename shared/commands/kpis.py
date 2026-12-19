@@ -123,15 +123,48 @@ def _moat(saved):
                       "Kanıt durumu · " + EVIDENCE.get(evidence, MISSING)])
 
 
-def _thesis(saved, data):
+THESIS_STATES = {"watch": "İzlemede", "intact": "Sağlam", "broken": "Bozuldu"}
+# owner decision 2026-12-19: an unconfirmed claim is marked, never shown as a plain fact (P4: mark, do not hide)
+CLAIM_MARK = {"pass": "", "fail": " · ⚠️ denetçi reddetti", "not_found": " · doğrulanmadı"}
+NOT_AUDITED = " · denetlenmedi"
+
+
+def thesis_verdicts(entries, thesis_day, data) -> dict:
+    """{thesis item id: verdict} from the newest reading audit that judged the thesis items, looking back to the entry that
+    wrote the thesis. Newer entries record the judged ids (`checked`); older ones list only the items that did not pass, so
+    there a thesis id that is missing passed — but only when some thesis id is listed at all."""
+    for entry in reversed(entries):
+        if thesis_day and entry["date"] < thesis_day:
+            break
+        block = data if entry is entries[-1] else card._yaml_of(entry["body"])
+        for a in block.get("audits") or []:
+            if a.get("audit") != "reading" or a.get("error"):
+                continue
+            bad = {i.get("id"): i.get("verdict") for i in a.get("items") or []}
+            if a.get("checked") is not None:
+                judged = [x for x in a["checked"] if str(x).startswith("thesis_")]
+                if judged:
+                    return {x: bad.get(x, "pass") for x in judged}
+            elif any(str(k).startswith("thesis_") for k in bad):
+                return {f"thesis_{kind}:{n}": bad.get(f"thesis_{kind}:{n}", "pass")
+                        for kind in ("reason", "break") for n in range(1, 4)}
+    return {}
+
+
+def _mark(verdicts, item_id):
+    return CLAIM_MARK.get(verdicts[item_id], " · doğrulanmadı") if item_id in verdicts else NOT_AUDITED
+
+
+def _thesis(saved, data, verdicts=None):
+    verdicts = verdicts or {}
     lines = ["💡 YATIRIM TEZİ"]
     if saved and saved[1]:
         day, claims = saved
         lines[0] += " · " + _day(day)
         lines.append("Bu şirketi neden portföyümüzde bulundurmak isteyebiliriz?")
-        lines.extend(f"{n}. {v}" for n, v in enumerate(claims["reasons"], 1))
+        lines.extend(f"{n}. {v}{_mark(verdicts, f'thesis_reason:{n}')}" for n, v in enumerate(claims["reasons"], 1))
         lines.append("\n🚨 YATIRIM TEZİNİ NE BOZAR?")
-        lines.extend(f"{n}. {v}" for n, v in enumerate(claims["breaks"], 1))
+        lines.extend(f"{n}. {v}{_mark(verdicts, f'thesis_break:{n}')}" for n, v in enumerate(claims["breaks"], 1))
     else:
         lines.append("Tez metni ayrıştırılamadı." if saved else "Kayıtlı tez yok.")
     check = data.get("thesis_check") or {}
@@ -139,10 +172,15 @@ def _thesis(saved, data):
         lines.append("Yeni tez · Sonraki dönem kontrolü henüz yapılmadı.")
     elif check or data.get("thesis_status"):
         status = check.get("status") or data.get("thesis_status")
-        state = {"watch": "İzlemede", "intact": "Sağlam", "broken": "Bozuldu"}.get(status, MISSING)
+        state = THESIS_STATES.get(status, MISSING)
         lines.append(f"Tez kontrolü · {state}" + (f" · Koşul {check['point']}" if check.get("point") else ""))
         if check.get("reason"):
-            lines.append(check["reason"])
+            if check.get("verified") is True:
+                lines.append(check["reason"])
+            else:  # the model's words stay on the card as the audit trail; here they are never a plain fact
+                kept = (f" Modelin önerisi ({THESIS_STATES.get(check.get('model_status'), MISSING)}) uygulanmadı."
+                        if check.get("kept") else "")
+                lines.append(f"Gerekçe denetimde doğrulanmadı · ham metin kartta.{kept}")
     elif saved:
         lines.append("Son analizde tez kontrolü kaydı yok.")
     return "\n".join(lines)
@@ -202,6 +240,7 @@ def report(text, stock, data, ticker):
     link = "🔗 Decision Desk"
     if data.get("comparison"):
         link += " · 23 gösterge ve finansal geçmiş"
-    parts = ["\n".join(header), summary(data), _moat(moat), _thesis(thesis, data),
+    verdicts = thesis_verdicts(entries, thesis[0] if thesis else None, data)
+    parts = ["\n".join(header), summary(data), _moat(moat), _thesis(thesis, data, verdicts),
              _warnings(text, data), _audit(data), f"{link}\nhttps://karar.truecost.lol/#/hisse/{ticker}"]
     return "\n\n".join(p for p in parts if p)

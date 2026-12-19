@@ -90,11 +90,20 @@ def test_without_ai_the_card_is_as_in_phase_1(db, env, src, monkeypatch):
     assert db.execute("SELECT count(*) FROM audits").fetchone()[0] == 0
 
 
+class _Rng:
+    """Fixes the routine audit sample: 0 = this analysis is sampled (audited), 1 = it is not."""
+    def __init__(self, n):
+        self.n = n
+
+    def randrange(self, k):
+        return self.n
+
+
 def test_a_second_run_checks_the_thesis_and_does_not_write_a_new_one(db, env, src, monkeypatch):
     FakeAI(handler()).install(monkeypatch)
     run.analyze(db, "NVDA", src, today="2026-10-06", use_ai=True)
     FakeAI(handler(check={"status": "watch", "point": None, "reason": "debt is up, still covered", "quote": ""})).install(monkeypatch)
-    out = run.analyze(db, "NVDA", src, today="2026-10-13", use_ai=True)
+    out = run.analyze(db, "NVDA", src, today="2026-10-13", use_ai=True, rng=_Rng(0))   # sampled: the auditor confirms it
     last = entries_of("NVDA")[-1]
     assert "Unchanged — see the thesis of 2026-10-06. Status: watch. debt is up, still covered" in last["body"]
     assert "thesis_check:" in last["body"]
@@ -103,6 +112,19 @@ def test_a_second_run_checks_the_thesis_and_does_not_write_a_new_one(db, env, sr
     assert "Thesis watch: debt is up, still covered" in out.text
     # the thesis the next check reads is still the first one
     assert card.last_thesis(drive.find_card("NVDA").read_text())[0] == "2026-10-06"
+
+
+def test_an_unaudited_second_run_keeps_the_thesis_status_and_the_model_answer(db, env, src, monkeypatch):
+    # owner decision 2026-12-19: a check the auditor did not see never makes the thesis worse on its own
+    FakeAI(handler()).install(monkeypatch)
+    run.analyze(db, "NVDA", src, today="2026-10-06", use_ai=True)
+    FakeAI(handler(check={"status": "watch", "point": None, "reason": "debt is up, still covered", "quote": ""})).install(monkeypatch)
+    out = run.analyze(db, "NVDA", src, today="2026-10-13", use_ai=True, rng=_Rng(1))
+    body = entries_of("NVDA")[-1]["body"]
+    assert ("Status: intact (kept). The model said watch; the auditor did not confirm its reason (not_run). "
+            "Unverified model reason: debt is up, still covered") in body
+    assert db.execute("SELECT thesis_status FROM card_entries ORDER BY id DESC").fetchone()[0] == "intact"
+    assert "Thesis intact (kept): the model said watch" in out.text
 
 
 def test_my_note_after_the_thesis_goes_to_the_next_check(db, env, src, monkeypatch):
@@ -139,7 +161,12 @@ def test_a_held_stock_with_a_broken_thesis_gets_a_sell_suggestion_with_its_evide
     run.analyze(db, "NVDA", src, today="2026-10-20", use_ai=True)
     assert db.execute("SELECT count(*), max(status) FROM sell_questions").fetchone() == (1, "open")
     FakeAI(handler()).install(monkeypatch)
-    out = run.analyze(db, "NVDA", src, today="2026-10-27", use_ai=True)
+    # An unaudited improvement must not close the previously verified sell question.
+    run.analyze(db, "NVDA", src, today="2026-10-26", use_ai=True, rng=_Rng(1))
+    assert db.execute("SELECT status FROM sell_questions").fetchone() == ("open",)
+    assert db.execute("SELECT thesis_status FROM card_entries ORDER BY id DESC LIMIT 1").fetchone() == ("broken",)
+    # Only a confirmed change to intact closes the question.
+    out = run.analyze(db, "NVDA", src, today="2026-10-27", use_ai=True, rng=_Rng(0))
     assert db.execute("SELECT status, closed_why, closed_on FROM sell_questions").fetchone() == ("closed", "trigger_gone", "2026-10-27")
     assert "The sell question is closed: its trigger is gone" in out.text
 

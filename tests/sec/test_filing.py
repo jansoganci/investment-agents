@@ -67,7 +67,7 @@ def test_a_short_table_row_with_a_number_is_kept_and_short_prose_is_not():
     parts = filing.excerpts(text, ["long-term debt", "debt", "see the notes"])
     assert "Long-term debt 32,366 7,469" in parts and "See the notes." not in parts and "Debt" not in parts
     real = filing.excerpts(filing_text("NVDA")["text"], ["long-term debt"], max_chars=3000)
-    assert "Long-term debt 32,366 7,469" in real
+    assert any(p.endswith("Long-term debt 32,366 7,469") for p in real)   # it may carry its section heading in front
 
 
 # --- rows found by our figures' values (roadmap rule 41) -------------------------------------------------------------

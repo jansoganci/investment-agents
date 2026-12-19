@@ -51,8 +51,17 @@ class AuditResult:
         return [i for i in self.items if i["verdict"] == "fail"]
 
 
+SCOPE_KINDS = ("figure", "reading")   # the cards that judge numbers in the filing carry the shared scope rule
+
+
+def scope_rule() -> str:
+    """The one scope / period / unit rule (cards/scope.md), shared with the thesis check and the drop-alert check."""
+    return (CARDS / "scope.md").read_text(encoding="utf-8").strip()
+
+
 def card_text(kind: str) -> str:
-    return (CARDS / f"{kind}.md").read_text(encoding="utf-8")
+    text = (CARDS / f"{kind}.md").read_text(encoding="utf-8")
+    return text.rstrip() + "\n\n" + scope_rule() + "\n" if kind in SCOPE_KINDS else text
 
 
 def parse_items(text: str) -> list[dict]:

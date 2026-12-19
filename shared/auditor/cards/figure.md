@@ -36,9 +36,6 @@ KNOWN TRAPS:
 - Pfizer 2020: `LongTermDebt` held a single item, not the total (4 instead of about 40 billion).
 - GE, 2026: operating cash for the last 4 quarters (9.8 bn = 8.537 + 5.018 − 3.755) was failed against the 6-month row
   (5.0 bn) of the 10-Q. A 4-quarter total is checked by its parts, never against one column.
-- Walmart: the consolidated gross margin rose 44 basis points while the Sam's Club U.S. segment margin fell 31 basis points.
-  A segment row never confirms and never refutes a consolidated figure; the same holds for a consolidated row against a
-  segment claim.
 - Nvidia: it also holds tens of billions in equity securities (stakes); they are not liquid assets by our rule. Its marketable
   securities are named differently from one filing to the next (`DebtSecuritiesCurrent` since July 2026).
 

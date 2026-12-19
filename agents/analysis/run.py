@@ -241,6 +241,7 @@ def _context(conn, stock, ticker: str, company: str, run, model, rng, news) -> "
             if last:
                 ctx.previous_thesis_date, ctx.previous_thesis = last
                 ctx.notes = card.notes_since(body, last[0])
+                ctx.previous_thesis_status = card.audited_thesis_status(body, last[0])
     return ctx
 
 

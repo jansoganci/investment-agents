@@ -10,6 +10,7 @@ Code checks every quote before anything is believed: an AI cannot invent a quote
 from __future__ import annotations
 
 import re
+from collections import Counter
 from html.parser import HTMLParser
 
 BLOCK = {"p", "div", "br", "tr", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "section", "ul", "ol"}
@@ -66,9 +67,51 @@ def quote_in(text: str, quote: str, min_chars: int = MIN_QUOTE) -> bool:
     return len(q) >= min_chars and q in normalize(text)
 
 
+HEADING_MAX = 70     # a section heading is a short line ("Sam's Club U.S. Segment", "Consolidated Results of Operations")
+HEADING_REACH = 80   # lines: a heading names the paragraphs of its own section, not the rest of the filing
+PAGE_HEADER_REPEATS = 3   # a heading-like line seen this often is a page header ("Table of Contents")
+
+
+def _prose(line: str) -> bool:
+    s = line.strip()
+    return len(s) >= 80 and sum(ch.isdigit() for ch in s) / len(s) < 0.15
+
+
+def _heading_like(line: str) -> bool:
+    s = line.strip()
+    return (3 <= len(s) <= HEADING_MAX and s[0].isupper() and not re.search(r"\d", s) and s[-1] not in ".,;:%)"
+            and len(s.split()) <= 8)
+
+
+def _is_heading(line: str, following: str) -> bool:
+    """A heading is followed by prose, by a period header ("Three Months Ended …") or by a sub-heading; a table label such
+    as "Percentage of net sales" is followed by a row of numbers and is not one."""
+    return _heading_like(line) and (_prose(following) or bool(_MONTHS.search(following)) or _heading_like(following))
+
+
+def section_headings(text: str) -> dict[int, str]:
+    """{line number: the nearest section heading above it, within HEADING_REACH lines}. A scope check needs it: a segment
+    paragraph quoted without its heading reads like a statement about the whole company (WMT, 2026-12-19)."""
+    lines = text.split("\n")
+    seen = Counter(line.strip() for line in lines if _heading_like(line))
+    out, current, at = {}, None, -1
+    for i, line in enumerate(lines):
+        if _is_heading(line, lines[i + 1] if i + 1 < len(lines) else ""):
+            if seen[line.strip()] >= PAGE_HEADER_REPEATS:
+                continue  # "Table of Contents" on every page is a page header, not the section of what follows
+            current, at = line.strip(), i
+            continue
+        if current and i - at <= HEADING_REACH:
+            out[i] = current
+    return out
+
+
 def excerpts(text: str, terms: list[str], max_chars: int = 12000, per_paragraph: int = 1500) -> list[str]:
-    """The paragraphs that mention the terms most, in document order, up to `max_chars` in all."""
+    """The paragraphs that mention the terms most, in document order, up to `max_chars` in all. Each starts with its section
+    heading in square brackets when it has one ("[Sam's Club U.S. Segment] Gross profit rate decreased …"); the heading is
+    context only, never part of a quote."""
     terms = [t.lower() for t in terms if t]
+    heads = section_headings(text)
     scored = []
     for i, para in enumerate(text.split("\n")):
         if len(para) < 40 and not (len(para) >= 8 and re.search(r"\d", para)):
@@ -76,7 +119,8 @@ def excerpts(text: str, terms: list[str], max_chars: int = 12000, per_paragraph:
         low = para.lower()
         score = sum(low.count(t) for t in terms)
         if score:
-            scored.append((score, i, para[:per_paragraph]))
+            shown = para[:per_paragraph]
+            scored.append((score, i, f"[{heads[i]}] {shown}" if i in heads else shown))
     picked, used = [], 0
     for score, i, para in sorted(scored, key=lambda x: (-x[0], x[1])):
         if used + len(para) > max_chars:
