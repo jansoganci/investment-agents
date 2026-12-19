@@ -95,7 +95,7 @@ def test_gold(db, monkeypatch):
     freeze(monkeypatch, "2026-10-09")
     code, text = do("gold", "1", "4689")
     assert code == 1 and "No USD/TRY rate" in text
-    price(db, "TRY=X", "2026-10-08", 42.0)
+    price(db, "USDTRY.TCMB", "2026-10-08", 42.0)
     price(db, "GC=F", "2026-10-08", 3500.0)  # 3,500 / 31.1035 × 42 = 4,726.23 TL per gram
     code, text = commands.run(["gold", "1", "4689"])
     assert "a gold purchase: 1 g at 4,689.00 TL/g on 2026-10-09 = 4,689.00 TL = $111.64 (USD/TRY 42.0000 of 2026-10-08)" in text
@@ -113,7 +113,7 @@ def test_gold(db, monkeypatch):
 
 def test_bes(db, monkeypatch):
     freeze(monkeypatch, "2026-10-09")
-    price(db, "TRY=X", "2026-10-08", 42.0)
+    price(db, "USDTRY.TCMB", "2026-10-08", 42.0)
     assert do("bes", "8670", "245000")[0] == 0
     code, text = commands.run(["bes", "8670", "400000"])
     assert "⚠ the total is +63% from the last one (245,000.00 TL on 2026-10-09) — are you sure?" in text

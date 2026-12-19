@@ -20,7 +20,7 @@ from datetime import date
 
 from agents.portfolio import value, watch
 from agents.portfolio.block import pct, usd
-from agents.portfolio.marketdata import GOLD, SPY, USDTRY, Series, level_on
+from agents.portfolio.marketdata import GOLD, SPY, Series, level_on, usdtry_closes, usdtry_point
 from shared.prices import inflation
 
 BIST = "XU100.IS"
@@ -149,11 +149,21 @@ def _year_change(levels: list[tuple[str, float]], year: int) -> float | None:
     return b / a - 1
 
 
+def _usdtry_year_change(conn, upto: str, year: int) -> float | None:
+    levels = usdtry_closes(conn, upto)
+    a = usdtry_point(levels, f"{year - 1}-12-31", value.PRICE_GAP_DAYS)
+    b = usdtry_point(levels, f"{year}-12-31", value.PRICE_GAP_DAYS)
+    if not a or not b:
+        return None
+    return b[1] / a[1] - 1
+
+
 def _in_usd(conn, symbol: str, upto: str) -> list[tuple[str, float]]:
-    rate = Series(conn, USDTRY, upto).closes()
+    rate = usdtry_closes(conn, upto)
     out = []
     for d, c in Series(conn, symbol, upto).closes():
-        r = level_on(rate, d, value.PRICE_GAP_DAYS)
+        got = usdtry_point(rate, d, value.PRICE_GAP_DAYS)
+        r = got[1] if got else None
         if r:
             out.append((d, c / r))
     return out
@@ -172,7 +182,7 @@ def yearly_block(conn, day: str) -> list[str]:
     rows = [("SPY (dividends in)", _year_change(Series(conn, SPY, upto).total_return(), year)),
             ("Gold", _year_change(Series(conn, GOLD, upto).closes(), year)),
             ("BIST 100 in $", _year_change(_in_usd(conn, BIST, upto), year)),
-            ("USD/TRY", _year_change(Series(conn, USDTRY, upto).closes(), year)),
+            ("USD/TRY", _usdtry_year_change(conn, upto, year)),
             ("Bitcoin", _year_change(Series(conn, BTC, upto).closes(), year))]
     lines = [f"THE YEAR {year} (information only)"]
     lines.append(" · ".join(f"{name} {pct(v)}" for name, v in rows))
