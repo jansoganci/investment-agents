@@ -267,7 +267,9 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                      "market_value": _num(p.get("market_value")),
                      "pe": _num(p.get("pe")), "peg": _num(p.get("peg")),
                      "lynch_dividend_ratio": _num(p.get("lynch_dividend_ratio")),
-                     "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest"))}
+                     "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest")),
+                     "valuation_as_of": p.get("valuation_as_of"), "fx_as_of": p.get("fx_as_of"),
+                     "reasons": list(p.get("reasons") or []), "fcf_window": p.get("fcf_window") or {}}
     v = verdicts(p)
     data["price"]["verdict"] = {k: (x or NOT_COMPUTED) for k, x in v.items()}
     t = fcf_thresholds(p.get("ten_year"))
@@ -343,7 +345,8 @@ def _summary(r: Result) -> str:
     if r.flags:
         s += f" Flags: {', '.join(sorted({f['flag'] for f in r.flags}))}."
     if r.price.get("market_value") is None:
-        s += " Price line not computed (no market value from Yahoo)."
+        why = ", ".join(r.price.get("reasons") or []) or "no market value"
+        s += f" Price line not computed ({why})."
     return s
 
 

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from math import isfinite
 
 from shared import config, sectors
+from agents.analysis.comparison import valuation_fcf
 from shared.sec.facts import Facts, SPLIT_RATIOS, matched_year, share_factor
 
 NAMES = {1: "revenue_growth_3y", 2: "margin_stability", 3: "operating_margin", 4: "capital_return",
@@ -48,6 +50,10 @@ class Market:
     as_of: str | None = None
     ten_year: float | None = None       # US 10-year yield as a fraction (^TNX close ÷ 100), for the FCF-yield thresholds (C1)
     ten_year_as_of: str | None = None
+    valuation_as_of: str | None = None  # the session the price and the market value belong to (default: `as_of`)
+    fx_as_of: str | None = None         # the date of the exchange rate used (USD: the valuation day)
+    shares_as_of: str | None = None     # the date of the filed share count behind the market value
+    reasons: list = field(default_factory=list)  # codes (`valuation.REASONS`) for what could not be shown
 
 
 @dataclass
@@ -541,7 +547,10 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         factor = share_factor(bases[i3], bases[last], splits)
         if factor:
             growth = _cagr(first.value / factor, final.value, n3)
-    r.price = price_line(market, fcf3, fcf.get(last), facts.common_income(last), divs.get(last), growth)
+    vf = valuation_fcf(facts)
+    r.price = price_line(market, vf["average_3y"], vf["latest"], facts.common_income(last), divs.get(last), growth,
+                         vf["reasons"])
+    r.price["fcf_window"] = {"latest_end": vf["latest_end"], "latest_basis": vf["latest_basis"], "years": vf["years"]}
 
     # --- the ledger: figures the measures needed and did not find ----------------------------------------------------------
     window = set(Y[-5:])
@@ -658,13 +667,25 @@ def capital_intensity(Y, rev, capex, op_cash, capex_series, *, ttm=False, prior_
     return out
 
 
-def price_line(market: Market, fcf3, fcf_last, common_income, div_last, growth) -> dict:
-    """PEG (EPS growth capped at 25%), Lynch's dividend ratio, FCF yield on the 3-year average. Market value = Yahoo's
-    (decision 2026-10-05); without it everything here stays `not_computed`."""
+def _usable(x) -> bool:
+    return isinstance(x, (int, float)) and isfinite(x) and x > 0
+
+
+def price_line(market: Market, fcf3, fcf_last, common_income, div_last, growth, reasons=()) -> dict:
+    """PEG (EPS growth capped at 25%), Lynch's dividend ratio, FCF yield on the 3-year average. The market value is the
+    valuation day's close × the filed share count (`valuation.py`, 2026-12-18); without it everything here stays
+    `not_computed` and `reasons` says why."""
     out = {"price": market.price, "market_value": market.market_value, "fx": market.fx, "as_of": market.as_of,
+           "valuation_as_of": market.valuation_as_of or market.as_of, "fx_as_of": market.fx_as_of,
+           "reasons": list(dict.fromkeys([*market.reasons, *reasons])),
            "pe": None, "peg": None, "eps_growth_3y": None, "lynch_dividend_ratio": None, "fcf_yield": None,
            "fcf_yield_latest": None, "ten_year": market.ten_year, "ten_year_as_of": market.ten_year_as_of}
     mv, fx = market.market_value, market.fx
+    bad = [code for code, x in (("market_value_invalid", mv), ("fx_invalid", fx)) if x is not None and not _usable(x)]
+    if bad:  # a negative, zero or infinite number never becomes a valid-looking ratio
+        out["reasons"] = list(dict.fromkeys([*out["reasons"], *bad]))
+        out["market_value"] = None if "market_value_invalid" in bad else out["market_value"]
+        return out
     if not mv or not fx:
         return out
     if fcf3 is not None:

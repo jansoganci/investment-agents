@@ -102,16 +102,16 @@ def _check_analysis(data, backfilled: bool, schema: int) -> None:
         keys.add("financials")
     if schema >= 4:
         keys.add("review")
-    if schema == 5:
+    if schema >= 5:
         keys.add("comparison")
     _need(not backfilled and isinstance(data, dict) and set(data) == keys, "analysis fields")
     if schema >= 3:
         from shared.export import company
 
-        company.validate(data["financials"], data["price"] is not None)
+        company.validate(data["financials"], data["price"] is not None, schema)
     if schema >= 4:
         company.check_review(data["review"], data["financials"])
-    if schema == 5:
+    if schema >= 5:
         company.check_comparison(data["comparison"], data["financials"])
     history = data["grade_history"]
     _need(isinstance(history, list) and history, "fundamental history")
@@ -130,7 +130,7 @@ def check_cards(doc: dict) -> None:
     from agents.analysis.ask import HELP
 
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
-    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3, 4, 5) and doc["sample"] is False
+    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3, 4, 5, 6) and doc["sample"] is False
           and isinstance(doc["generated_at"], str), "cards schema / sample")
     _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
     _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")

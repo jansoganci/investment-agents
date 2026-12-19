@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from shared.sec.facts import SPLIT_FACTORS
+
 SPY = "SPY"
 GOLD = "GC=F"        # USD per troy ounce
 USDTRY = "TRY=X"     # TL per USD
@@ -29,15 +31,24 @@ class Row:
     dividend: float | None
     split_ratio: float | None
     created: str  # UTC date the row was stored
+    event_class: str | None = None  # split / distribution / unverified, once the analysis has judged the event
+
+
+def _is_split(r: Row) -> bool:
+    """An event counts as a split for my shares when the SEC counts said so, or (not judged yet) when its ratio is a familiar
+    split ratio. A spin-off adjustment such as 1.281 never multiplies a position (Yahoo audit F-04)."""
+    if r.event_class == "split":
+        return True
+    return r.event_class in (None, "unverified") and any(abs(r.split_ratio / k - 1) < 1e-6 for k in SPLIT_FACTORS)
 
 
 def rows(conn, symbol: str, upto: str | None = None) -> list[Row]:
-    sql = "SELECT date, close, dividend, split_ratio, created_at FROM prices WHERE symbol=?"
+    sql = "SELECT date, close, dividend, split_ratio, created_at, event_class FROM prices_effective WHERE symbol=?"
     args: list = [symbol]
     if upto:
         sql += " AND date <= ?"
         args.append(upto)
-    return [Row(d, c, dv, s, (ca or "")[:10]) for d, c, dv, s, ca in conn.execute(sql + " ORDER BY date", args)]
+    return [Row(d, c, dv, s, (ca or "")[:10], ec) for d, c, dv, s, ca, ec in conn.execute(sql + " ORDER BY date", args)]
 
 
 class Series:
@@ -46,7 +57,7 @@ class Series:
     def __init__(self, conn, symbol: str, upto: str | None = None):
         self.symbol = symbol
         self.raw = rows(conn, symbol, upto)
-        self.splits = [(r.day, r.split_ratio) for r in self.raw if r.split_ratio]
+        self.splits = [(r.day, r.split_ratio) for r in self.raw if r.split_ratio and _is_split(r)]
 
     def _stored_factor(self, r: Row) -> float:
         """How many of today's shares one share of the row's own basis is (1 when the row is already in today's basis)."""

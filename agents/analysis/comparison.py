@@ -19,14 +19,26 @@ def ratio(a, b):
     return result if isfinite(result) else None
 
 
-def _view(facts, years, ttm=None):
+def _view(facts, years, ttm=None, user=False):
     # Keep the legacy non-overlapping series, caches and missing-data queue untouched.
     v = copy(facts)
     v.annual_ends, v.ttm_end = years, ttm
     v.ends = years + ([ttm] if ttm else [])
     v._cache, v.misses, v.share_scales, v.share_issue = {}, [], {}, None
-    v.user_values = {}  # this projection uses only filed company data
+    if not user:
+        v.user_values = {}  # this projection uses only filed company data
     return v
+
+
+def _oldest_filing(v, item):
+    """The earliest filing a period's revenue was read from: a last-4-quarters figure is built from three filings."""
+    if item is None:
+        return None
+    if item.ttm:
+        parts = v._ttm_parts(item.tag, v.currency)
+        if parts:
+            return min(p.filed for p in parts)
+    return item.filed
 
 
 def _inputs(v, end, splits=()):
@@ -34,6 +46,7 @@ def _inputs(v, end, splits=()):
         item = v.annual(name).get(end)
         return item.value if item else None
 
+    revenue_row = v.annual("revenue").get(end)
     rev, gross, cost = get("revenue"), get("gross"), get("cost")
     if gross is None and rev is not None and cost is not None:
         gross = rev - cost
@@ -46,6 +59,7 @@ def _inputs(v, end, splits=()):
         if eps and (not basis or basis.accn != eps.accn):
             eps = None
     return dict(revenue=rev, gross=gross, eps=eps.value if eps else None, net=get("net"), basis=basis,
+                filed=_oldest_filing(v, revenue_row),
                 ocf=ocf, capex=capex, sbc=sbc, fcf=fcf, shares=basis.value if basis else None)
 
 
@@ -104,14 +118,21 @@ def _history(facts, years, splits):
     return rows
 
 
-def _growth(rows, end, n):
+def _growth(rows, end, n, restructured=()):
     start = matched_year(end, n, list(rows))
     out = dict.fromkeys(CHANGES)
     out.update(years=n, start=start)
     if not start or end not in rows:
         return out
     a, b = rows[start], rows[end]
+    # F-07: the base year was last filed before a spin-off (or an event the share counts cannot explain) and the end year after
+    # it, so the two figures describe different companies. Withhold the growth; shares keep their own split logic.
+    perimeter = bool(a.get("filed") and b.get("filed") and any(a["filed"] < d <= b["filed"] for d in restructured))
+    if perimeter:
+        out["reason"] = "perimeter_change"
     for key in ("revenue", "gross", "eps", "fcf_per_share"):
+        if perimeter:
+            break
         old, new = a.get(key), b.get(key)
         if old is not None and old > 0 and new is not None and new >= 0:
             out[key] = (new / old)**(1/n) - 1
@@ -151,7 +172,10 @@ def comparison(facts: Facts, market):
     ttm = _period(v, end, data[end]) if v.ttm_end else None
     rows = _history(facts, years, splits) if ttm else data
     _align(rows, splits)
-    growth = [_growth(rows, end, n) for n in HORIZONS]
+    classes = facts.classify_events(market.splits) if market.splits else {}
+    # a verified distribution of another company's shares (not a 5 % stock dividend) changes what the figures describe
+    restructured = sorted(d for d, ratio in market.splits or () if classes.get(d) == "distribution" and abs(ratio - 1) >= .06)
+    growth = [_growth(rows, end, n, restructured) for n in HORIZONS]
     three = [matched_year(years[-1], n, years) for n in range(3)]
 
     def total(key):
@@ -183,3 +207,36 @@ def displaced_year(facts, figures):
     series = {key: v.annual(key) for key in figures if key in v.syn}
     series.update(liquid=v.liquid(), debt=v.debt())
     return {key: values[end] for key, values in series.items() if end in values}
+
+
+def valuation_fcf(facts: Facts) -> dict:
+    """Adjusted free cash flow (operating cash − capex − stock comp) for the two valuation yields (owner decision 2026-12-18):
+    `latest` = the last 4 quarters, else the last completed fiscal year; `average_3y` = the mean of the latest three
+    consecutive completed fiscal years, never a TTM, never two years, a negative year kept. Figures I entered with /data count.
+    The quality measures keep their own average (`free_cash.average_3y`)."""
+    out = dict(latest=None, latest_end=None, latest_basis=None, average_3y=None, years=[], reasons=[])
+    years = list(facts.annual_ends)
+    if not years:
+        out["reasons"].append("no_annual_figures")
+        return out
+    v = _view(facts, years, facts.ttm_end, user=True)
+
+    def fcf(end):
+        got = [v.annual(n).get(end) for n in ("op_cash", "capex", "stock_comp")]
+        return None if None in got else got[0].value - got[1].value - got[2].value
+
+    for end, basis in ((facts.ttm_end, "ttm"), (years[-1], "fy")):
+        if end and (value := fcf(end)) is not None:
+            out.update(latest=value, latest_end=end, latest_basis=basis)
+            break
+    else:
+        out["reasons"].append("fcf_latest_missing")
+    if out["latest_basis"] == "fy" and facts.ttm_end:
+        out["reasons"].append("fcf_ttm_incomplete")
+    three = [matched_year(years[-1], n, years) for n in range(3)]
+    values = [fcf(y) if y else None for y in three]
+    if None in values:
+        out["reasons"].append("fcf_window_incomplete")
+    else:
+        out.update(average_3y=sum(values) / 3, years=sorted(three))
+    return out

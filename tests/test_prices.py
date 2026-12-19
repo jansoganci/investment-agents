@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from shared import prices
+from shared import clock, prices
 from shared.prices import yahoo
 
 
@@ -107,8 +107,19 @@ class FakeSource:
 def test_on_demand_fetches_10_years_first_then_recent_days(db):
     src = FakeSource()
     prices.ensure_history(db, "KO", src)
+    day = clock.today_local()  # the nightly job has kept the history up to date since
+    db.execute("INSERT INTO prices (symbol, date, close, adj_close, currency, source, created_at) "
+               "VALUES ('KO', ?, 10, 10, 'USD', 'test', 'x')", (day,))
+    db.commit()
     prices.ensure_history(db, "KO", src)
     assert src.calls == [("KO", "10y"), ("KO", "1mo")]
+
+
+def test_a_hole_in_the_stored_history_is_asked_for_again(db):
+    src = FakeSource()
+    prices.ensure_history(db, "KO", src)           # only a 2020 row is stored: a long gap
+    prices.ensure_history(db, "KO", src)
+    assert src.calls == [("KO", "10y"), ("KO", "10y")]
 
 
 def test_job_symbols(db):
@@ -141,7 +152,7 @@ def test_the_bulletin_figures_are_in_the_job_and_start_with_three_months(db):
 def test_usd_try_gets_two_years_while_last_years_closing_day_is_missing(db):
     # live test 2026-12-13: TRY=X had only recent days, so the January block had no BIST 100 in $ and no USD/TRY
     db.execute("INSERT INTO prices (symbol, date, close, adj_close, currency, source, created_at) "
-               "VALUES ('TRY=X', '2099-01-02', 40.0, 40.0, 'TRY', 'test', 'x')")
+               "VALUES ('TRY=X', '2099-01-02', 40.0, 40.0, 'USD', 'test', 'x')")
     db.commit()
     first = FakeSource()
     prices.run_job(db, first)

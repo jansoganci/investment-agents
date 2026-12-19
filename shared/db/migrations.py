@@ -600,6 +600,50 @@ ALTER TABLE card_entries ADD COLUMN company_audit TEXT
 ALTER TABLE card_entries ADD COLUMN moat_reason TEXT;
 """
 
+# Yahoo audit F-03 / F-04: `prices` stays append-only; a later correction is a new row here and readers use the view.
+STEP_18 = """
+CREATE TABLE price_corrections (
+    id          INTEGER PRIMARY KEY,
+    symbol      TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    field       TEXT NOT NULL CHECK (field IN ('close','adj_close','dividend','split_ratio','event_class','void')),
+    value       REAL,                              -- the effective number (void: 1 = remove the day, 0 = bring it back)
+    text        TEXT CHECK (text IN ('split','distribution','unverified')),   -- event_class only
+    status      TEXT NOT NULL CHECK (status IN ('pending','applied')),
+    reason      TEXT NOT NULL,                     -- late_fill · provider_revision · wrong_date · weekend_bar · event_class
+    old_value   REAL,                              -- what the base row held
+    source      TEXT NOT NULL,                     -- yahoo · sec · user
+    evidence    TEXT,
+    observed_on TEXT NOT NULL,                     -- UTC day the difference was seen (two different days confirm it)
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX price_corrections_key ON price_corrections (symbol, date, field, status, id);
+CREATE TRIGGER price_corrections_no_delete BEFORE DELETE ON price_corrections
+BEGIN SELECT RAISE(ABORT, 'price_corrections: rows are never deleted'); END;
+CREATE TRIGGER price_corrections_no_update BEFORE UPDATE ON price_corrections
+BEGIN SELECT RAISE(ABORT, 'price_corrections: rows are never overwritten'); END;
+
+CREATE VIEW prices_effective AS
+SELECT p.id, p.symbol, p.date,
+       COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbol AND c.date = p.date
+                  AND c.field = 'close' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), p.close) AS close,
+       COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbol AND c.date = p.date
+                  AND c.field = 'adj_close' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), p.adj_close) AS adj_close,
+       p.currency, p.source,
+       COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbol AND c.date = p.date
+                  AND c.field = 'dividend' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), p.dividend) AS dividend,
+       CASE WHEN ec.text = 'distribution' THEN NULL
+            ELSE COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbol AND c.date = p.date
+                  AND c.field = 'split_ratio' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), p.split_ratio) END AS split_ratio,
+       ec.text AS event_class,
+       p.created_at
+FROM prices p
+LEFT JOIN price_corrections ec ON ec.id = (SELECT MAX(c.id) FROM price_corrections c WHERE c.symbol = p.symbol
+                  AND c.date = p.date AND c.field = 'event_class' AND c.status = 'applied')
+WHERE COALESCE((SELECT c.value FROM price_corrections c WHERE c.symbol = p.symbol AND c.date = p.date
+                 AND c.field = 'void' AND c.status = 'applied' ORDER BY c.id DESC LIMIT 1), 0) = 0;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -619,6 +663,7 @@ STEPS: list[tuple[int, str]] = [
     (15, STEP_15),
     (16, STEP_16),
     (17, STEP_17),
+    (18, STEP_18),
 ]
 
 

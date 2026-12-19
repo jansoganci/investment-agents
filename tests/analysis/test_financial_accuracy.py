@@ -317,14 +317,16 @@ def test_ge_distributions_do_not_change_the_parent_share_basis():
     assert result.grade == "solid"
     expected = comparison(f, Market(splits=events[:1]))
     assert all(row["shares"] is not None for row in expected["growth"])
-    assert comparison(f, market)["growth"] == expected["growth"]
+    shares = lambda doc: [row["shares"] for row in doc["growth"]]  # noqa: E731
+    assert shares(comparison(f, market)) == shares(expected)  # the spin-offs never change the share basis
     assert market.splits == events
 
 
 @pytest.mark.parametrize("cik,date,ratio", [(1, "2024-04-02", 1.253), (40545, "2024-04-03", 1.253),
                                            (40545, "2024-04-02", 1.27)])
-def test_unknown_distributions_still_block_ambiguous_shares(cik, date, ratio):
+def test_distribution_is_recognised_by_the_share_counts_not_by_a_list(cik, date, ratio):
+    """Yahoo's ratio and date labels may differ; the issuer's own counts show nothing was split (F-04)."""
     f = Facts(dict(sec_facts("GE"), cik=cik))
     market = Market(splits=[(date, ratio)])
-    assert analyse(f, "GE", market).measures["share_count"]["value"] is None
-    assert comparison(f, market)["growth"][-1]["shares"] is None
+    assert f.classify_events(market.splits)[date] == "distribution"
+    assert analyse(f, "GE", market).measures["share_count"]["value"] is not None

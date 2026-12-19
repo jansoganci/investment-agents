@@ -1,3 +1,14 @@
+# 2026-12-19 | Yahoo data-quality fixes
+
+**Local implementation, pending review, merge and Air verification** | Branch `claude/yahoo-phase2`. Nothing is merged, deployed or run on production data.
+
+- Valuation uses one session: the stored close of the latest completed day times the filed share count (SEC cover page, all classes). Yahoo's market cap is only a cross-check (5%). A foreign filer needs a confirmed ADR ratio in `settings.yaml` (`adr_ratios`, NVO set to 1: the owner confirms). FX is the latest valid rate on or before that day, at most 4 days old, with its date. Missing evidence leaves the ratios empty with a reason code.
+- Free cash flow yields: latest = last four quarters (else last fiscal year); average = three consecutive completed fiscal years. Quality measures and grades keep their own average.
+- Price history stays append-only. Database 18 adds `price_corrections` and the view `prices_effective`; readers use the view. Late values apply at once, provider revisions wait for a second day, large gaps and split changes wait for `python -m shared.prices.corrections --symbol X --accept`. Dry run for TRY=X, GC=F, SPY in the audit report; nothing applied.
+- Corporate actions are judged by the company's own share counts (no ticker list). Distributions stop looking like splits; growth across a verified spin-off is withheld (`perimeter_change`).
+- Export schema 6 adds `financials.valuation` (`as_of`, `fx_as_of`, `reasons`). Schemas 1 to 5 still validate.
+- 1260 tests pass locally. Before production: backup, `git pull`, database upgrade to 18, set `adr_ratios` where needed, review the dry-run corrections, reanalyse affected companies, then export.
+
 # 2026-12-18 | Finance lease coverage
 
 Local checks on extracted SEC facts matched Micron's reported FY2026 and FY2027 Q1 debt. The drop from the preceding fiscal year still warrants a check. Unresolved scope leaves the debt grade and comparison duration empty. The manual debt warning now compares other annual periods and includes the tenfold boundary. No database migration or card rewrite. After deployment verify a fresh analysis on the Air before relying on an older card. Yahoo review is separate.

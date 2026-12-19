@@ -12,11 +12,11 @@ import json
 from dataclasses import dataclass
 
 from agents.analysis import ai as ai_parts
-from agents.analysis import ask, card
+from agents.analysis import ask, card, valuation
 from agents.analysis.comparison import comparison, displaced_year
 from agents.analysis.measures import Market, Result, analyse
 from shared import ai, auditor, clock, drive, notify, prices, sec, sell_questions
-from shared.prices import yahoo
+from shared.prices import corrections, yahoo
 from shared.sec import FORMS, filing
 from shared.sec.facts import Facts
 
@@ -46,6 +46,9 @@ class LiveSources:
 
     def market_value(self, symbol):
         return yahoo.market_values([symbol]).get(symbol)
+
+    def quote(self, symbol):
+        return yahoo.quotes([symbol]).get(symbol)
 
 
 @dataclass
@@ -79,32 +82,39 @@ def _user_values(conn, stock_id: int) -> dict:
     return {(fig, end): val for fig, end, _pt, val in rows}  # period_end holds the year label for user rows
 
 
-def _market(conn, ticker: str, currency: str, src) -> tuple[Market, list[str]]:
+def _market(conn, ticker: str, currency: str, src, facts: Facts | None = None) -> tuple[Market, list[str]]:
     notes = []
     try:
         prices.ensure_history(conn, ticker, src)
-        split_list = prices.splits(conn, ticker)
+        split_list = prices.splits(conn, ticker, with_distributions=True)
     except yahoo.YahooError as exc:
         split_list = None
         notes.append(f"Yahoo did not answer for {ticker} ({exc}); splits cannot be confirmed")
+    if facts is not None and split_list:
+        # judge each event by the company's own share counts, remember the verdict for the portfolio's readers
+        classes = facts.classify_events(split_list)
+        corrections.record_classes(conn, ticker, classes)
     last = prices.latest_close(conn, ticker)
-    fx = 1.0
+    day = last[0] if last else None
     fx_sym = prices.fx_symbol(currency)
     if fx_sym:
         try:
             prices.ensure_history(conn, fx_sym, src)
-            got = prices.latest_close(conn, fx_sym)
-            fx = got[1] if got else None
         except yahoo.YahooError:
-            fx = None
+            pass
+    fx, fx_day, fx_reason = valuation.fx_for(conn, currency, day)
     try:
-        mv = src.market_value(ticker)
+        quote = src.quote(ticker) if hasattr(src, "quote") else None
     except yahoo.YahooError:
-        mv = None
+        quote = None
+    mv, _shares, shares_day, reasons = (valuation.market_value(conn, ticker, facts, last, quote, clock.today_local())
+                                        if facts is not None else (None, None, None, ["no_shares"]))
+    if fx_reason:
+        reasons.append(fx_reason)
     ten = prices.latest_close(conn, prices.TEN_YEAR)  # stored by the nightly price job (the bulletin's figures)
     return Market(splits=split_list, market_value=mv, price=last[1] if last else None, fx=fx,
-                  as_of=last[0] if last else None, ten_year=ten[1] / 100 if ten else None,
-                  ten_year_as_of=ten[0] if ten else None), notes
+                  as_of=day, ten_year=ten[1] / 100 if ten else None, ten_year_as_of=ten[0] if ten else None,
+                  valuation_as_of=day, fx_as_of=fx_day, shares_as_of=shares_day, reasons=reasons), notes
 
 
 def _source(facts: Facts, r: Result, cik: str) -> dict:
@@ -295,7 +305,7 @@ def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts
     subs = src.submissions(cik)
     user_values = _user_values(conn, stock["id"]) if stock else {}
     facts = Facts(raw_facts or src.facts(cik), subs, user_values=user_values)
-    market, market_notes = _market(conn, ticker, facts.currency, src)
+    market, market_notes = _market(conn, ticker, facts.currency, src, facts)
     r = analyse(facts, ticker, market)
     if not r.out_of_scope:
         r.comparison = comparison(facts, market)

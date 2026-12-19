@@ -24,6 +24,7 @@ from datetime import date
 from math import isclose, isfinite, prod
 
 from shared.sec import FORMS_ANNUAL, FORMS_QUARTER
+from shared.sec import events as events_mod
 from shared.sec.synonyms import (DEBT_CURRENT_TOTAL, DEBT_GROUPS, DEBT_LAST_RESORT, DEBT_PAIRS, INSTANT, SHORT_TERM_DEBT, SYNONYMS,
                                  UNIT_KIND, FINANCE_LEASES, INCLUSIVE_DEBT, INCLUSIVE_LT, INCLUSIVE_TOTAL, debt_balance_names)
 
@@ -34,9 +35,7 @@ SPLIT_FACTORS = SPLIT_RATIOS + FRACTIONAL_SPLITS
 SPLIT_FACTORS += tuple(1 / x for x in SPLIT_FACTORS)
 COMMON_BASIC = "NetIncomeLossAvailableToCommonStockholdersBasic"
 COMMON_DILUTED = "NetIncomeLossAvailableToCommonStockholdersDiluted"
-# Provider adjustments for distributions of other companies' shares.
-# GE HealthCare (0001193125-23-001157) and Vernova (0000040545-24-000097).
-SPINOFFS = {("40545", "2023-01-04"): 1.281, ("40545", "2024-04-02"): 1.253}
+EVIDENCE_SHARES = ("NumberOfSharesOutstanding", "CommonStockSharesOutstanding")  # also read when judging a split event
 SAME_DAY = 10  # fiscal-year ends less than 10 days apart are the same year (52/53-week years)
 
 
@@ -141,6 +140,7 @@ class Facts:
         known = {tax: sum(1 for n in all_facts.get(tax, {}) if n in _names(tax)) for tax in SYNONYMS}
         self.taxonomy = max(known, key=known.get)
         self.raw = all_facts.get(self.taxonomy, {})
+        self.dei = all_facts.get("dei", {})
         self.syn = SYNONYMS[self.taxonomy]
         self.currency = self._currency()
         self.sic = int(submissions["sic"]) if submissions and str(submissions.get("sic") or "").isdigit() else None
@@ -149,6 +149,9 @@ class Facts:
         fys = [r["fy"] for body in self.raw.values() for rows in body["units"].values() for r in rows
                if r.get("form") in FORMS_ANNUAL and r.get("fy")]
         self.first_fy = min(fys) if fys else None
+        # files a 20-F / 40-F: its US listing is probably an ADR, so the share count needs a confirmed ADS ratio
+        self.foreign_issuer = self.taxonomy == "ifrs-full" or any(
+            r.get("form") in ("20-F", "40-F") for body in self.raw.values() for rows in body["units"].values() for r in rows)
         latest = max(((r.get("filed", ""), r.get("accn")) for body in self.raw.values() for rows in body["units"].values()
                       for r in rows if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER), default=("", None))
         self.latest_accn = latest[1]  # the newest filing whose figures are in SEC's data
@@ -183,11 +186,47 @@ class Facts:
             return f"{self.currency}/shares"
         return self.currency
 
+    def _share_evidence(self) -> list[list]:
+        """The company's own share counts, one list per tag: (period end, filed, value)."""
+        out = []
+        for tag in list(self.syn["shares"]) + list(EVIDENCE_SHARES):
+            rows = [(r["end"], r.get("filed", ""), r["val"]) for r in self._rows(tag, "shares")
+                    if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER and r.get("val")]
+            if rows:
+                out.append(rows)
+        return out
+
+    def outstanding_shares(self) -> dict | None:
+        """The share count the company itself reports, newest first: the cover page of the latest filing (all classes added),
+        else the latest balance-sheet count. {value, as_of, filed, form, source}. Never the diluted weighted average."""
+        sources = [("dei:EntityCommonStockSharesOutstanding",
+                    self.dei.get("EntityCommonStockSharesOutstanding", {}).get("units", {}).get("shares", []))]
+        for tag in EVIDENCE_SHARES:
+            sources.append((f"{self.taxonomy}:{tag}", self._rows(tag, "shares")))
+        for name, rows in sources:
+            rows = [r for r in rows if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER and r.get("val") and "start" not in r]
+            if not rows:
+                continue
+            key = max((r.get("filed", ""), r["end"]) for r in rows)
+            group = [r for r in rows if (r.get("filed", ""), r["end"]) == key]
+            if len({r.get("accn") for r in group}) > 1:
+                group = [r for r in group if r.get("accn") == group[0].get("accn")]
+            return {"value": float(sum(r["val"] for r in group)), "as_of": key[1], "filed": key[0],
+                    "form": group[0].get("form"), "source": name, "classes": len(group)}
+        return None
+
+    def classify_events(self, events) -> dict:
+        """{day: "split" | "distribution" | "unverified"} for Yahoo's split events, judged by the issuer's share counts."""
+        series = self._share_evidence()
+        return {day: events_mod.classify_event(series, day, ratio) for day, ratio in events or ()}
+
     def share_splits(self, events):
-        """Exclude only verified distributions from share math. Preserve the original price history."""
+        """Drop the events that are verified distributions. Unverified events stay: the share math then withholds the
+        figures they would change. The price history itself is never touched."""
         if not events:
             return events
-        return [(day, ratio) for day, ratio in events if SPINOFFS.get((self.cik, day)) != ratio]
+        classes = self.classify_events(events)
+        return [(day, ratio) for day, ratio in events if classes.get(day) != "distribution"]
 
     def _rows(self, tag: str, unit: str) -> list[dict]:
         return self.raw.get(tag, {}).get("units", {}).get(unit, [])

@@ -20,7 +20,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from shared import clock
-from shared.prices import inflation, mof, yahoo
+from shared.prices import corrections, inflation, mof, validate, yahoo
 
 YEARLY = ["XU100.IS", "BTC-USD"]  # the January block (F1 + F2): BIST 100 in TL (shown in $ with TRY=X) and bitcoin
 # The January block needs last year's closing day: these get 2 years whenever they have no close on or before last year's
@@ -58,39 +58,59 @@ def job_symbols(conn) -> list[str]:
     return list(dict.fromkeys(symbols))
 
 
-def _closed(day: str, tz: str | None, now: datetime | None = None) -> bool:
+def _closed(day: str, tz: str | None, now: datetime | None = None, symbol: str | None = None) -> bool:
+    """A day is final once the exchange is past 17:00 on it. A currency pair, a future or crypto has no closing bell: its
+    bar keeps moving until the calendar day is over there, so only an earlier day counts."""
     zone = ZoneInfo(tz or "America/New_York")
     local = (now or clock.now_utc()).astimezone(zone)
     today = local.date().isoformat()
+    if symbol and validate.round_the_clock(symbol):
+        return day < today
     return day < today or (day == today and local.hour >= CLOSE_HOUR)
 
 
-def store(conn, symbol: str, raw_chart: dict, now: datetime | None = None) -> int:
-    """Insert the closed days that are not stored yet; returns how many were new. Never overwrites a stored day."""
+def parse_answer(conn, symbol: str, raw_chart: dict):
+    """Yahoo's answer after the checks: (rows, dividends, splits, rejects); nothing invalid goes further."""
     parsed = yahoo.parse_chart(raw_chart)
+    first = min((r[0] for r in parsed["rows"]), default=None)
+    last = conn.execute("SELECT close FROM prices_effective WHERE symbol = ? AND close IS NOT NULL AND date < ? "
+                        "ORDER BY date DESC LIMIT 1", (symbol, first or "9999")).fetchone()
+    cur = conn.execute("SELECT currency FROM prices WHERE symbol = ? AND currency IS NOT NULL ORDER BY date DESC LIMIT 1",
+                       (symbol,)).fetchone()
+    rows, divs, splits, rejects = validate.clean(symbol, parsed, last[0] if last else None, cur[0] if cur else None)
+    return rows, divs, splits, rejects, parsed["currency"]
+
+
+def store(conn, symbol: str, raw_chart: dict, now: datetime | None = None, report: list | None = None) -> int:
+    """Insert the closed days that are not stored yet; returns how many were new. Never overwrites a stored day: a stored
+    day that Yahoo now gives differently goes through `corrections` (late fills at once, revisions after confirmation).
+    Rows that fail the checks are not stored; their reasons are added to `report`."""
     tz = (raw_chart.get("meta") or {}).get("exchangeTimezoneName")
-    divs, splits = dict(parsed["dividends"]), dict(parsed["splits"])
-    new = 0
-    created = clock.utc_iso(now)
-    rows = {day: (close, adj) for day, close, adj in parsed["rows"]}
+    rows, divs, splits, rejects, currency = parse_answer(conn, symbol, raw_chart)
+    if report is not None:
+        report.extend(f"{symbol} {r}" for r in rejects)
+    rows = dict(rows)
     for day in set(divs) | set(splits):  # an event on a day without a close in this answer keeps its own row
         rows.setdefault(day, (None, None))
-    for day in sorted(rows):
-        close, adj = rows[day]
-        if not _closed(day, tz, now):
-            continue
+    new = 0
+    created = clock.utc_iso(now)
+    final = {d: v for d, v in rows.items() if _closed(d, tz, now, symbol)}
+    for day in sorted(final):
+        close, adj = final[day]
         cur = conn.execute(
             "INSERT OR IGNORE INTO prices (symbol, date, close, adj_close, currency, source, dividend, split_ratio, "
             "created_at) VALUES (?, ?, ?, ?, ?, 'yahoo', ?, ?, ?)",
-            (symbol, day, close, adj, parsed["currency"], divs.get(day), splits.get(day), created))
+            (symbol, day, close, adj, currency, divs.get(day), splits.get(day), created))
         new += cur.rowcount
     conn.commit()
+    corrections.reconcile(conn, symbol, {d: v for d, v in final.items() if v[0] is not None},
+                          {d: v for d, v in divs.items() if d in final}, {d: v for d, v in splits.items() if d in final}, now)
     return new
 
 
-def fetch(conn, symbol: str, range_: str = "5d", source=None) -> int:
+def fetch(conn, symbol: str, range_: str = "5d", source=None, report: list | None = None) -> int:
     """`source` is anything with `.chart(symbol, range_, interval)` (Yahoo by default; saved data in tests)."""
-    return store(conn, symbol, (source or yahoo).chart(symbol, range_, "1d"))
+    return store(conn, symbol, (source or yahoo).chart(symbol, range_, "1d"), report=report)
 
 
 def ensure_history(conn, symbol: str, source=None) -> int:
@@ -98,18 +118,22 @@ def ensure_history(conn, symbol: str, source=None) -> int:
     # "known" = we already have the long history (a row older than a year), not just the nightly rows
     since = date.fromordinal(date.fromisoformat(clock.today_local()).toordinal() - 365).isoformat()
     known = conn.execute("SELECT 1 FROM prices WHERE symbol = ? AND date < ? LIMIT 1", (symbol, since)).fetchone()
-    return fetch(conn, symbol, "1mo" if known else "10y", source)
+    newest = conn.execute("SELECT max(date) FROM prices WHERE symbol = ?", (symbol,)).fetchone()[0]
+    gap = (date.fromisoformat(clock.today_local()) - date.fromisoformat(newest)).days if newest else 0
+    # a stored history with a hole (a job outage) asks for the missing stretch, not just the last month
+    range_ = "10y" if not known else ("1mo" if gap <= 25 else ("2y" if gap <= 650 else "10y"))
+    return fetch(conn, symbol, range_, source)
 
 
 def latest_close(conn, symbol: str) -> tuple[str, float] | None:
-    row = conn.execute("SELECT date, close FROM prices WHERE symbol = ? AND close IS NOT NULL ORDER BY date DESC LIMIT 1",
-                       (symbol,)).fetchone()
+    row = conn.execute("SELECT date, close FROM prices_effective WHERE symbol = ? AND close IS NOT NULL "
+                       "ORDER BY date DESC LIMIT 1", (symbol,)).fetchone()
     return (row[0], row[1]) if row else None
 
 
-def splits(conn, symbol: str) -> list[tuple[str, float]]:
-    return [(d, r) for d, r in conn.execute(
-        "SELECT date, split_ratio FROM prices WHERE symbol = ? AND split_ratio IS NOT NULL ORDER BY date", (symbol,))]
+def splits(conn, symbol: str, with_distributions: bool = False) -> list[tuple[str, float]]:
+    """Split events as the readers see them (a distribution the analysis has recognised is left out)."""
+    return corrections.effective_splits(conn, symbol, with_distributions)
 
 
 def fx_symbol(currency: str) -> str | None:
@@ -129,9 +153,12 @@ def run_job(conn, source=None, mof_get_text=None, inflation_get=None) -> str | N
             "SELECT 1 FROM prices WHERE symbol = ? AND date <= ? LIMIT 1", (symbol, last_year_end)).fetchone()
         range_ = "2y" if no_year_end else ("3mo" if first and symbol in market else "5d")  # yearly block: 2 year ends
         try:
-            fetch(conn, symbol, range_, source)
+            fetch(conn, symbol, range_, source, report=failed)
         except yahoo.YahooError as exc:
             failed.append(f"{symbol}: {exc}")
+        except Exception as exc:  # noqa: BLE001 — one bad answer never stops the other symbols
+            conn.rollback()
+            failed.append(f"{symbol}: unexpected {type(exc).__name__}: {exc}")
     try:
         mof.update(conn, mof_get_text)
     except mof.MofError as exc:
