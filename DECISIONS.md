@@ -2,6 +2,18 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Matched local archive backup and explicit consumption
+
+Status: active scope decision; same unmerged source-archive review branch.
+
+Owner requested a simple archive backup/restore path and a correction separating successful observation from actual analysis use. Preserve the existing nightly DB backup and its existing destination/retention; add only a manual offline-local DB-plus-referenced-objects bundle, validated before restore to a new local data directory. No new cloud destination, automatic upload, schedule or production run is approved. Successful `record()` and verified `read()` are not consumption; `source_uses` is appended explicitly at calculation, quote-validation and AI-input handoff boundaries. Reuse links original observation IDs without inventing fresh fetches. No financial, price validation, prompt, UI, export or schema change. Network-bound legacy tests remain blocked if no already-permitted environment exists; do not relax the host policy or add infrastructure. Details and recovery limitations: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
+
+## 2026-12-19 | Local SEC/Yahoo source provenance
+
+Status: active scope decision; implementation stays on a review branch until the owner approves merge.
+
+Owner approved a one-time isolated development exception on the Air and a separate branch push, not a main merge or production migration. Retain only inputs the existing SEC/Yahoo flows actually receive, compressed under local DATA_DIR, with content deduplication and separate observation/use metadata linked to runs and Git revision. Preserve the current financial/price/history tables and all financial formulas, grades, prompts and UI. Library data must not be labelled raw HTTP; database, injected and archive reuse must not be presented as fresh fetches. No extra provider requests, new server/service, paid verification calls, or archive/private fields in company export. Deployment and rollback require separate owner action. Details: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
+
 ## 2026-12-19 | Auditor scope matching and FCF period in Telegram
 
 Status: active.

@@ -16,6 +16,7 @@ from agents.analysis import ask, card, valuation
 from agents.analysis.comparison import comparison, displaced_year
 from agents.analysis.measures import Market, Result, analyse
 from shared import ai, auditor, clock, drive, notify, prices, sec, sell_questions
+from shared import source_archive, source_inputs
 from shared.prices import corrections, yahoo
 from shared.sec import FORMS, filing
 from shared.sec.facts import Facts
@@ -103,12 +104,17 @@ def _market(conn, ticker: str, currency: str, src, facts: Facts | None = None) -
         except yahoo.YahooError:
             pass
     fx, fx_day, fx_reason = valuation.fx_for(conn, currency, day)
-    try:
-        quote = src.quote(ticker) if hasattr(src, "quote") else None
-    except yahoo.YahooError:
-        quote = None
+    with source_archive.capture() as quote_inputs:
+        try:
+            quote = src.quote(ticker) if hasattr(src, "quote") else None
+        except yahoo.YahooError:
+            quote = None
     mv, _shares, shares_day, reasons = (valuation.market_value(conn, ticker, facts, last, quote, clock.today_local())
                                         if facts is not None else (None, None, None, ["no_shares"]))
+    # All other valuation reasons return before the quote cross-check (valuation.py).
+    if quote and (not reasons or reasons == ['shares_mismatch']):
+        source_inputs.used(quote_inputs, role='quote_cross_check')
+    source_inputs.valuation_shares(ticker, _shares, shares_day)
     if fx_reason:
         reasons.append(fx_reason)
     ten = prices.latest_close(conn, prices.TEN_YEAR)  # stored by the nightly price job (the bulletin's figures)
@@ -248,10 +254,15 @@ def _ai_part(conn, stock, ticker, company, cik, subs, source, r, src, run, model
     if not (accn and doc):
         return ai_parts.AIPart(notes=["AI skipped: the filing's main document was not found"]), ctx
     try:
-        text = src.filing_text(cik, accn, doc)
+        with source_archive.capture() as filing_inputs:
+            text = src.filing_text(cik, accn, doc)
     except sec.SecError as exc:
         return ai_parts.AIPart(notes=[f"AI skipped: the filing text could not be fetched ({exc})"]), ctx
-    annual, note = _annual_for_evidence(cik, subs, accn, src, ctx)
+    with source_archive.capture() as annual_inputs:
+        annual, note = _annual_for_evidence(cik, subs, accn, src, ctx)
+    source_inputs.used(filing_inputs, role='ai_filing_input')
+    if annual:
+        source_inputs.used(annual_inputs, role='ai_annual_evidence')
     part = ai_parts.run_ai(r, text, ctx, annual)
     if note:
         part.notes.append(note)
@@ -290,25 +301,38 @@ def _insert_stock(conn, cik, ticker, company, subs, r, day, now) -> dict:
     return find_stock(conn, ticker)
 
 
+@source_inputs.analysis_identity
 def analyze(conn, ticker: str, sources=None, today: str | None = None, raw_facts: dict | None = None, *,
             use_ai: bool = False, run=None, model: str | None = None, rng=None, news: list | None = None,
-            ask_missing: bool = False, full_audit: bool = False) -> Outcome:
+            ask_missing: bool = False, full_audit: bool = False, raw_source_records=None) -> Outcome:
     src = sources or LiveSources()
     day = today or clock.today_local()
     now = clock.utc_iso()
     ticker = ticker.upper()
-    stock, found = identify(conn, ticker, src)
-    if stock and stock["status"] == "archived":
-        raise Refused(f"{ticker} is archived: archived stocks are never analyzed (/unarchive {ticker} first).")
-    cik = stock["cik"] if stock else found["cik"]
-    # the slow part (SEC, Yahoo) runs before the write lock
-    subs = src.submissions(cik)
-    user_values = _user_values(conn, stock["id"]) if stock else {}
-    facts = Facts(raw_facts or src.facts(cik), subs, user_values=user_values)
+    with source_archive.capture() as statement_inputs:
+        stock, found = identify(conn, ticker, src)
+        if stock and stock["status"] == "archived":
+            raise Refused(f"{ticker} is archived: archived stocks are never analyzed (/unarchive {ticker} first).")
+        cik = stock["cik"] if stock else found["cik"]
+        # the slow part (SEC, Yahoo) runs before the write lock
+        subs = src.submissions(cik)
+        user_values = _user_values(conn, stock["id"]) if stock else {}
+        facts_input = raw_facts or src.facts(cik)
+        facts = Facts(facts_input, subs, user_values=user_values)
+        if not isinstance(src, LiveSources):
+            source_inputs.provided_sec(ticker, cik, facts_input, subs)
+        elif raw_facts and not raw_source_records:
+            source_inputs.provided_sec(ticker, cik, facts_input, None)
     market, market_notes = _market(conn, ticker, facts.currency, src, facts)
+    with source_archive.capture() as calculation_inputs:
+        source_inputs.valuation_inputs(conn, ticker, facts, market)
     r = analyse(facts, ticker, market)
     if not r.out_of_scope:
         r.comparison = comparison(facts, market)
+    source_inputs.used(statement_inputs)
+    if raw_facts:
+        source_inputs.used(raw_source_records or [])
+    source_inputs.used(calculation_inputs)
     r.notes.extend(market_notes)
     company = (subs.get("name") or facts.name or ticker).title()
     source = _source(facts, r, cik)
@@ -449,16 +473,19 @@ def weekly(conn, sources=None, today: str | None = None, *, use_ai: bool = False
     for sid, ticker, cik in watching:
         try:
             raw = None
+            raw_records = []
             if cik:
                 newest = latest_filing(src.submissions(cik))
                 last = conn.execute("SELECT filing FROM card_entries WHERE stock_id=? AND record='fundamental' "
                                     "ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
                 if last and newest and last[0] == newest:
                     continue
-                raw = src.facts(cik)
+                with source_archive.capture() as raw_records:
+                    raw = src.facts(cik)
                 if last and Facts(raw).latest_accn == last[0]:
                     continue  # a new filing is listed but its figures are not in SEC's data yet: next week again
-            out = analyze(conn, ticker, src, today, raw_facts=raw, use_ai=use_ai, run=run)
+            out = analyze(conn, ticker, src, today, raw_facts=raw, use_ai=use_ai, run=run,
+                          raw_source_records=raw_records)
             done.append(out.text)
         except Exception as exc:  # noqa: BLE001 — one stock's error must not stop the others
             errors.append(f"{ticker}: {type(exc).__name__}: {exc}")
