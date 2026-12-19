@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Yahoo final fixes (supplements the Yahoo data quality decision)
+
+Status: active.
+
+Owner approved after the independent verification. Reason: four gaps found where a wrong number could pass silently. Scope: (1) the price-correction command runs, `--dry` is read-only and refuses an old database instead of upgrading it, and a session that has not closed is never corrected, even if a row for it is stored; (2) the share count must be dated on or before the price day, else the ratios stay empty (`shares_after_price`); (3) a split or unverified event between the count's date and the price day withholds the ratios (`shares_before_split`), whatever Yahoo's quote says; a verified distribution does not; (4) a price or exchange rate without a currency is not assumed to be dollars (`price_currency_unknown`, `fx_currency_unknown`). No ticker is named. The count is never multiplied by a split ratio. Not done: historical valuation engine, new identity checks.
+
 ## 2026-12-19 | Yahoo data quality
 
 Status: active.
