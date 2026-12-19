@@ -7,7 +7,7 @@
 - A split or unverified event after the count's date withholds the ratios (`shares_before_split`); Yahoo's quote cannot switch this off. Distributions of other shares do not.
 - A price or rate without a currency is not treated as dollars (`price_currency_unknown`, `fx_currency_unknown`). NVO's 1:1 ADR ratio is verified against the 20-F.
 - Saved MU, NVO and GE inputs give the same ratios as before. Tests: `tests/test_yahoo_final_fixes.py` (24). Evidence: the Phase 2.1 report in the audit folder.
-- Next: production acceptance steps below, then the Air.
+- Next: production acceptance on the Air (backup, pull, database upgrade, dry-run review, reanalysis).
 
 # 2026-12-19 | Yahoo data-quality fixes
 
