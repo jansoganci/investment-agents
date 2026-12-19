@@ -4,21 +4,23 @@ Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-GC=F completed daily close: merged (`794ebf6`, 1441 tests pass). Past corrections live in production; the new write rule is not on the Air yet.
+Portfolio USD/TRY reads TCMB from 2026-09-01: merged (`79ccc46`). Combined with the GC=F work already on `main`; `uv run pytest -q` on the merge: 1451 passed. Gold, BES and BIST-in-$ use `USDTRY.TCMB` from that day; earlier days keep Yahoo `TRY=X`. A missing TCMB day carries the previous TCMB rate. After 2026-09-01 Yahoo is not a fallback. Raw `TRY=X` rows and stored `other_assets.usdtry` are unchanged.
+
+- Read-only check of this machine's database, 2026-12-19: schema 19, `integrity_check` ok, 78 `USDTRY.TCMB` rows (2026-09-01 … 2026-12-18) match the EVDS fixture, 524 `TRY=X` rows untouched. No database write in the reader change.
+- Owner report, 2026-12-19: the Hermes 08:00 TCMB job is already registered. This merge did not create a new job.
+
+GC=F completed daily close: merged (`794ebf6`). Past corrections live in production.
 
 - New: a US market holiday rule for GC=F (`shared/prices/us_holidays.py`, `prices.HOLIDAY_RULE`); a stored holiday bar from the nightly job is voided (`holiday_bar`). The completed-New-York-day rule and the weekend rule were already in code. `tests/test_gcf_close.py` (29).
 - COMEX check: the rule days are the days with no settlement (closed, or an early halt whose trades go to the next trade date). Shortened sessions that settle (day after Thanksgiving, 24/31 December, 3 July) stay trading days: Yahoo has a bar on all 25 of them 2017–2025. 2026-11-26 had an early halt and no settlement; its trades count for Friday 2026-11-27, which is kept.
-- On an isolated copy of the production database: `corrections --symbol GC=F --range 3mo --accept` corrected 42 closes to Yahoo's final value and voided 9 weekend bars and 2026-11-26; no row before 2026-10-07 was touched; `integrity_check` ok.
 - Production, 2026-12-19 22:07: backup `pre-gcf-corrections-20261219T190707Z` first, then `corrections --symbol GC=F --range 3mo --accept` from `main`: 42 closes now equal Yahoo's final value, 9 weekend bars and 2026-11-26 voided. Raw rows kept (2560, effective 2550); nothing before 2026-10-07 touched; other symbols unchanged; `integrity_check` ok.
-- Next: pull on the Air once the live copy is back on `main` (it is on `claude/tcmb-usdtry-read` with uncommitted work).
 
-USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in [#64](https://github.com/jansoganci/investment-agents/pull/64) and the follow-up (`35ace6d`, 1412 tests pass); not deployed. Nothing written to production; no job registered.
+USD/TRY from TCMB (`shared/prices/tcmb_fx.py`, symbol `USDTRY.TCMB`): merged in [#64](https://github.com/jansoganci/investment-agents/pull/64) and the follow-up (`35ace6d`). Fetch code is on `main`.
 
 - One real EVDS query for 1 September – 18 December: 78 days with a value. Each matches TCMB's daily table of the previous bulletin day, 77/77 with no difference. A gap longer than 10 days is filled whole.
-- Follow-up: each EVDS answer goes to the source archive and is linked to the rows it produced. A day that fails a check now holds later days and is asked again on the next run, instead of being skipped for ever. `tests/test_tcmb_fx.py` (28) passes; 8 of the new tests fail on the #64 code.
+- Follow-up: each EVDS answer goes to the source archive and is linked to the rows it produced. A day that fails a check now holds later days and is asked again on the next run, instead of being skipped for ever.
 - Open: a genuine move above 5% (for example a devaluation) holds the job until a person resolves it; there is no accept command yet.
-- Tested on a copy, 2026-12-19: the Air is on `ef60a0c`. `--backfill` ran against an isolated copy of the production database: 78 `USDTRY.TCMB` rows equal to the EVDS answer, one archived answer (`tcmb_evds`/`fx_series`, no key) linked to the run as `price_rows`, archive object hash verified, old rows byte-identical to production, `integrity_check` ok. Production unchanged.
-- Next, each step on owner approval: `--backfill` on production (backup first), then the Hermes job at 08:00.
+- This machine's database, read-only 2026-12-19: those 78 `USDTRY.TCMB` rows are present and match the fixture.
 
 Local SEC/Yahoo source archive ([#63](https://github.com/jansoganci/investment-agents/pull/63)): merged (`74cf9fd`); code on the Air; production database on schema 19. Scope and rollback: [SOURCE_ARCHIVE.md](docs/SOURCE_ARCHIVE.md).
 

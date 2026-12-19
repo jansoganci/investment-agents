@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-19 | Portfolio USD/TRY reads TCMB from 1 September 2026
+
+Status: active. Merged (`79ccc46`).
+
+Owner approved: from 2026-09-01, gold, BES and BIST-in-$ calculations read TCMB `USDTRY.TCMB` (TL per USD). Earlier days keep Yahoo `TRY=X`. A missing TCMB day uses the previous valid TCMB rate. After 2026-09-01 Yahoo is not used as a fallback; if no TCMB rate exists, the command refuses. Conversion direction is unchanged. Raw Yahoo rows, stored `other_assets.usdtry` and snapshots are not rewritten. Other FX series, TÜFE and gold `GC=F` prices are unchanged. Owner report the same day: the Hermes 08:00 TCMB job is already registered; this change did not add a job.
+
 ## 2026-12-19 | GC=F gold: completed daily close only
 
 Status: active. Merged (`794ebf6`).
@@ -10,9 +16,9 @@ Owner decided: Yahoo `GC=F` stays the source (no new API, no COMEX feed, no hour
 
 ## 2026-12-19 | USD/TRY from TCMB (EVDS TP.DK.USD.S)
 
-Status: active. Merged in #64 and the follow-up (`35ace6d`).
+Status: active. Merged in #64 and the follow-up (`35ace6d`). The later switch of portfolio, BES/gold and BIST-in-$ calculations is recorded above.
 
-Owner approved TCMB's indicative forex selling rate (`ForexSelling`, EVDS series `TP.DK.USD.S`) as the USD/TRY source, fetched with the existing EVDS key in one date-range query. Reason: Yahoo `TRY=X` had weekend-dated rows and missing Fridays in September–October 2026. Rows are dated by the day the rate is valid (EVDS' own dating: day D holds the table published on the previous bulletin day), not the publication day. Stored as a separate symbol `USDTRY.TCMB`; Yahoo `TRY=X` history stays untouched. History scope: 2026-09-01 … 2026-12-18. No row for weekends or holidays. Not decided: switching portfolio, BES/gold or BIST-in-$ calculations from `TRY=X`, and registering the 08:00 job.
+Owner approved TCMB's indicative forex selling rate (`ForexSelling`, EVDS series `TP.DK.USD.S`) as the USD/TRY source, fetched with the existing EVDS key in one date-range query. Reason: Yahoo `TRY=X` had weekend-dated rows and missing Fridays in September–October 2026. Rows are dated by the day the rate is valid (EVDS' own dating: day D holds the table published on the previous bulletin day), not the publication day. Stored as a separate symbol `USDTRY.TCMB`; Yahoo `TRY=X` history stays untouched. History scope: 2026-09-01 … 2026-12-18. No row for weekends or holidays. Not decided at the time: switching portfolio, BES/gold or BIST-in-$ calculations from `TRY=X`, and registering the 08:00 job.
 
 Follow-up, owner request the same day: each EVDS answer is kept in the source archive and linked to the rows it produced, and a day that fails validation must never be skipped for ever because later days were stored (later days wait until it passes).
 
