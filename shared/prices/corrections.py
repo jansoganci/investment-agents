@@ -15,6 +15,7 @@ Running the same answer twice writes nothing new.
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import date
 
 from shared import clock
@@ -56,9 +57,14 @@ def _seen(conn, symbol, day, field, value, tol, today):
 
 
 def reconcile(conn, symbol: str, rows: dict, divs: dict, splits: dict, now=None, dry: bool = False,
-              accept: bool = False) -> list[dict]:
-    """Compare a validated answer with what is stored. Returns every proposal with its action; writes unless `dry`."""
+              accept: bool = False, tz: str | None = None) -> list[dict]:
+    """Compare a validated answer with what is stored. Returns every proposal with its action; writes unless `dry`.
+    A day that has not closed yet (exchange time `tz`) is never touched, even if a row for it is already stored."""
+    from shared.prices import _closed
     today = clock.utc_iso(now)[:10]
+
+    def closed(day):
+        return _closed(day, tz, now, symbol)
     out: list[dict] = []
 
     def propose(day, field, old, new, reason, action, rel=None):
@@ -76,13 +82,14 @@ def reconcile(conn, symbol: str, rows: dict, divs: dict, splits: dict, now=None,
     # 1 weekend bars that are stored (rule: no bell on Saturday or Sunday, except crypto)
     if kind != "crypto":
         for day, b in sorted(base.items()):
-            if b["close"] is not None and date.fromisoformat(day).weekday() >= 5 and not _voided(conn, symbol, day):
+            if (b["close"] is not None and date.fromisoformat(day).weekday() >= 5 and closed(day)
+                    and not _voided(conn, symbol, day)):
                 propose(day, "void", b["close"], None, "weekend_bar", "applied")
                 write(day, "void", 1, "applied", "weekend_bar", b["close"], "weekend date")
     for day in sorted(set(rows) | set(divs) | set(splits)):
         b = base.get(day)
-        if b is None or _voided(conn, symbol, day):
-            continue  # a day that is not stored is inserted by `store`; a removed day stays removed
+        if b is None or not closed(day) or _voided(conn, symbol, day):
+            continue  # an open day is left alone; a day that is not stored is inserted by `store`; a removed day stays removed
         if day in rows:
             close, adj = rows[day]
             old = _current(conn, symbol, day, "close", b["close"])
@@ -185,7 +192,7 @@ def effective_splits(conn, symbol: str, with_distributions: bool = False) -> lis
 
 
 def main(argv=None) -> int:
-    from shared import config, db
+    from shared import db
     from shared.prices import parse_answer, store, yahoo
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--symbol", required=True)
@@ -193,15 +200,25 @@ def main(argv=None) -> int:
     ap.add_argument("--dry", action="store_true", help="print the proposals, write nothing")
     ap.add_argument("--accept", action="store_true", help="apply every pending difference now (my decision)")
     args = ap.parse_args(argv)
-    conn = db.connect(config.db_path())
+    if args.dry:  # read-only: no write, no database upgrade
+        conn = db.connect_readonly()
+        have, need = db.version(conn), db.migrations.latest()
+        if have < need:
+            conn.close()
+            print(f"The database is at version {have}, this code needs {need}. A dry run does not upgrade it. "
+                  "Upgrade first (any normal job does it, with a copy saved before) and run this again.", file=sys.stderr)
+            return 2
+    else:
+        conn = db.connect()
     try:
         raw = yahoo.chart(args.symbol, args.range, "1d")
+        tz = (raw.get("meta") or {}).get("exchangeTimezoneName")
         rows, divs, splits, rejects, _ = parse_answer(conn, args.symbol, raw)
         if args.dry:
-            proposals = reconcile(conn, args.symbol, rows, divs, splits, dry=True, accept=args.accept)
+            proposals = reconcile(conn, args.symbol, rows, divs, splits, dry=True, accept=args.accept, tz=tz)
         else:
             store(conn, args.symbol, raw)  # days that are missing are inserted, differences go through the rules
-            proposals = reconcile(conn, args.symbol, rows, divs, splits, accept=args.accept) if args.accept else []
+            proposals = reconcile(conn, args.symbol, rows, divs, splits, accept=args.accept, tz=tz) if args.accept else []
     finally:
         conn.close()
     counts: dict = {}

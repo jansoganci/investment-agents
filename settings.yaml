@@ -40,8 +40,8 @@ sector_overrides:
 finance_arm: [DE, CAT, F, GM, HOG, PCAR, CNH]
 
 # Ordinary shares per ADS for a foreign company listed in the US as an ADR (Yahoo audit F-09). Without an entry here the market
-# value of a 20-F filer is not computed. NVO: 1 ADS = 1 Class B share (Novo Nordisk's ADR programme; Yahoo's market cap and the
-# 20-F share count agree with 1; the 20-F itself does not state the ratio, so the owner confirms it).
+# value of a 20-F filer is not computed. NVO: 1 ADS = 1 Class B share (the 20-F for 2025, section "American Depositary Shares":
+# "Each ADR represents one deposited Novo Nordisk B share"; verified against the SEC filing on 2026-12-19).
 adr_ratios:
   NVO: 1
 

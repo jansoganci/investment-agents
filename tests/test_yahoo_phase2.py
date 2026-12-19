@@ -179,7 +179,7 @@ def test_a_stored_weekend_bar_is_removed_from_the_effective_view(db):
     put(db, "SPY", "2026-10-09", 500.0)    # Friday
     put(db, "SPY", "2026-10-11", 501.0)    # a Sunday: a copy of Monday's close
     put(db, "SPY", "2026-10-12", 501.0)    # Monday
-    corrections.reconcile(db, "SPY", {}, {}, {}, DAY1)
+    corrections.reconcile(db, "SPY", {}, {}, {}, datetime(2026, 10, 13, 23, 0, tzinfo=timezone.utc))
     assert prices.latest_close(db, "SPY") == ("2026-10-12", 501.0)
     assert effective(db, "SPY", "2026-10-11") is None and effective(db, "SPY", "2026-10-09")[0] == 500.0
     assert db.execute("SELECT count(*) FROM prices WHERE symbol='SPY'").fetchone()[0] == 3
@@ -276,7 +276,8 @@ def test_classes_are_added_and_the_adr_ratio_is_required_for_a_foreign_filer(db,
     f = Facts(raw)
     assert f.outstanding_shares()["value"] == 1_000_000_000 and f.outstanding_shares()["classes"] == 2
     put(db, "NVO", "2026-12-17", 40.0)
-    foreign = types.SimpleNamespace(outstanding_shares=lambda: {"value": 4.444e9, "as_of": "2026-12-17"}, foreign_issuer=True)
+    foreign = types.SimpleNamespace(outstanding_shares=lambda not_after=None: {"value": 4.444e9, "as_of": "2026-12-17"},
+                                    classify_events=lambda events: {}, foreign_issuer=True)
     quote = {"marketCap": 169.56e9, "regularMarketPrice": 38.51, "currency": "USD"}
     last = ("2026-12-17", 40.0)
     assert valuation.market_value(db, "NVO", foreign, last, quote, TODAY)[3] == []             # settings: NVO 1:1

@@ -12,6 +12,7 @@ from datetime import date
 from math import isfinite
 
 from shared import config, prices
+from shared.prices import corrections
 
 MAX_FX_AGE = 4        # calendar days
 MAX_PRICE_AGE = 7     # a stored close older than this is not a current valuation
@@ -25,6 +26,10 @@ REASONS = {
     "no_shares": "no share count in the company's filings",
     "shares_stale": "the filed share count is more than 400 days older than the price",
     "adr_ratio_unverified": "the ADR ratio is not confirmed (settings adr_ratios)",
+    "shares_after_price": "every filed share count is dated after the price day, so none belongs to it",
+    "shares_before_split": "a share split came after the filed share count's date; the count's scale is not verified",
+    "price_currency_unknown": "the stored price has no currency, so it is not treated as US dollars",
+    "fx_currency_unknown": "the stored exchange rate has no currency, so its direction is unknown",
     "shares_mismatch": "the filed share count and Yahoo's share count differ by more than 5%",
     "no_fx": "no exchange rate on or before the valuation day",
     "fx_stale": "the latest exchange rate is more than 4 days older than the valuation day",
@@ -56,7 +61,9 @@ def fx_for(conn, currency: str | None, valuation_day: str | None):
     day, close, quoted = row
     if close is None or not isfinite(close) or close <= 0:
         return None, None, "fx_invalid"
-    if quoted not in (None, "USD"):
+    if quoted is None:
+        return None, None, "fx_currency_unknown"
+    if quoted != "USD":
         return None, None, "fx_direction"
     if _days(day, valuation_day) > MAX_FX_AGE:
         return None, day, "fx_stale"
@@ -69,13 +76,23 @@ def market_value(conn, ticker: str, facts, last, quote, today: str):
         return None, None, None, ["no_price"]
     day, close = last
     cur = conn.execute("SELECT currency FROM prices WHERE symbol = ? AND date = ?", (ticker, day)).fetchone()
-    if cur and cur[0] not in (None, "USD"):
+    if not cur or cur[0] is None:
+        return None, None, None, ["price_currency_unknown"]
+    if cur[0] != "USD":
         return None, None, None, ["non_usd_price"]
     if _days(day, today) > MAX_PRICE_AGE:
         return None, None, None, ["stale_price"]
-    shares = facts.outstanding_shares()
+    shares = facts.outstanding_shares(not_after=day)  # a count dated after the price day does not belong to that price
     if not shares:
+        if facts.outstanding_shares():
+            return None, None, None, ["shares_after_price"]
         return None, None, None, ["no_shares"]
+    # a real split between the count's date and the price day: the stored price is on the new scale, the count may not be
+    # (a distribution of another company's shares does not change the count and is ignored)
+    events = [(d, r) for d, r in corrections.effective_splits(conn, ticker, with_distributions=True)
+              if shares["as_of"] < d <= day]
+    if events and any(c != "distribution" for c in facts.classify_events(events).values()):
+        return None, None, shares["as_of"], ["shares_before_split"]
     if _days(shares["as_of"], day) > MAX_SHARES_AGE:
         return None, None, shares["as_of"], ["shares_stale"]
     count = shares["value"]

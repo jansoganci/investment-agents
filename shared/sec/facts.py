@@ -196,15 +196,17 @@ class Facts:
                 out.append(rows)
         return out
 
-    def outstanding_shares(self) -> dict | None:
+    def outstanding_shares(self, not_after: str | None = None) -> dict | None:
         """The share count the company itself reports, newest first: the cover page of the latest filing (all classes added),
-        else the latest balance-sheet count. {value, as_of, filed, form, source}. Never the diluted weighted average."""
+        else the latest balance-sheet count. {value, as_of, filed, form, source}. Never the diluted weighted average.
+        `not_after`: only counts whose own date is on or before that day (the valuation day)."""
         sources = [("dei:EntityCommonStockSharesOutstanding",
                     self.dei.get("EntityCommonStockSharesOutstanding", {}).get("units", {}).get("shares", []))]
         for tag in EVIDENCE_SHARES:
             sources.append((f"{self.taxonomy}:{tag}", self._rows(tag, "shares")))
         for name, rows in sources:
-            rows = [r for r in rows if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER and r.get("val") and "start" not in r]
+            rows = [r for r in rows if r.get("form") in FORMS_ANNUAL | FORMS_QUARTER and r.get("val") and "start" not in r
+                    and (not_after is None or r["end"] <= not_after)]
             if not rows:
                 continue
             key = max((r.get("filed", ""), r["end"]) for r in rows)

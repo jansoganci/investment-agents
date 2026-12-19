@@ -1,6 +1,17 @@
+# 2026-12-19 | Yahoo final fixes
+
+**Merged to `main`, not deployed, not run on production data** | Branch `claude/yahoo-final-fixes` (Decision Desk reader merged first: four Turkish texts for the new reason codes).
+
+- `python -m shared.prices.corrections` runs (it crashed before). `--dry` writes nothing and does not upgrade the database (an old one gets a clear message). A session that has not closed is never corrected.
+- The share count must be dated on or before the price day, else no ratios (`shares_after_price`).
+- A split or unverified event after the count's date withholds the ratios (`shares_before_split`); Yahoo's quote cannot switch this off. Distributions of other shares do not.
+- A price or rate without a currency is not treated as dollars (`price_currency_unknown`, `fx_currency_unknown`). NVO's 1:1 ADR ratio is verified against the 20-F.
+- Saved MU, NVO and GE inputs give the same ratios as before. Tests: `tests/test_yahoo_final_fixes.py` (24). Evidence: the Phase 2.1 report in the audit folder.
+- Next: production acceptance steps below, then the Air.
+
 # 2026-12-19 | Yahoo data-quality fixes
 
-**Local implementation, pending review, merge and Air verification** | Branch `claude/yahoo-phase2`. Nothing is merged, deployed or run on production data.
+**Merged to `main`, not deployed** | Branch `claude/yahoo-phase2` (merged earlier today).
 
 - Valuation uses one session: the stored close of the latest completed day times the filed share count (SEC cover page, all classes). Yahoo's market cap is only a cross-check (5%). A foreign filer needs a confirmed ADR ratio in `settings.yaml` (`adr_ratios`, NVO set to 1: the owner confirms). FX is the latest valid rate on or before that day, at most 4 days old, with its date. Missing evidence leaves the ratios empty with a reason code.
 - Free cash flow yields: latest = last four quarters (else last fiscal year); average = three consecutive completed fiscal years. Quality measures and grades keep their own average.

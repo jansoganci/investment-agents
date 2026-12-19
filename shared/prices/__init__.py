@@ -104,7 +104,7 @@ def store(conn, symbol: str, raw_chart: dict, now: datetime | None = None, repor
         new += cur.rowcount
     conn.commit()
     corrections.reconcile(conn, symbol, {d: v for d, v in final.items() if v[0] is not None},
-                          {d: v for d, v in divs.items() if d in final}, {d: v for d, v in splits.items() if d in final}, now)
+                          {d: v for d, v in divs.items() if d in final}, {d: v for d, v in splits.items() if d in final}, now, tz=tz)
     return new
 
 
