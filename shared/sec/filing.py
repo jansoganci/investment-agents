@@ -106,6 +106,74 @@ def section_headings(text: str) -> dict[int, str]:
     return out
 
 
+_ITEM2 = re.compile(r"(?i)^item\s*2\b\.?\s*(.*)$")
+_ITEM3 = re.compile(r"(?i)^item\s*3\b\.?\s*(.*)$")
+_MDA_TITLE = re.compile(r"(?i)management.?s discussion")
+_MDA_MIN_CHARS = 2000  # a table-of-contents Item 2 is a few lines; the real MD&A is tens of thousands of characters
+
+
+def _item_title(lines: list[str], i: int, pattern: re.Pattern) -> str | None:
+    """The title on this Item line, or on the next line when the heading is only 'Item 2.'."""
+    m = pattern.match(lines[i].strip())
+    if not m:
+        return None
+    title = m.group(1).strip(" .:-")
+    if title:
+        return title
+    nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+    return nxt or None
+
+
+def item2_mda(text: str) -> str | None:
+    """The 10-Q Item 2 MD&A body, or None when it cannot be told apart from the table of contents.
+
+    A 10-Q lists Item 2 twice: once in the contents, once as the real section. The contents entry is short and is
+    followed quickly by Item 3. The real section runs until Item 3 (Quantitative and Qualitative Disclosures).
+    A 10-K uses Item 7, so this returns None and the caller falls back. Part II 'Item 2. Unregistered Sales' is ignored.
+    """
+    lines = text.split("\n")
+    starts = []
+    for i in range(len(lines)):
+        title = _item_title(lines, i, _ITEM2)
+        if title and _MDA_TITLE.search(title):
+            starts.append(i)
+    best = None
+    for start in starts:
+        end = None
+        for j in range(start + 1, len(lines)):
+            title = _item_title(lines, j, _ITEM3)
+            if title and "quantitative" in title.lower():
+                end = j
+                break
+        if end is None:
+            continue
+        body = "\n".join(lines[start:end]).strip()
+        if len(body) >= _MDA_MIN_CHARS and (best is None or len(body) > len(best)):
+            best = body
+    return best
+
+
+def quote_paragraphs(text: str, quotes: list[str]) -> list[str]:
+    """The filing lines that contain each verified quote, each with its section heading when it has one."""
+    lines = text.split("\n")
+    heads = section_headings(text)
+    norm_lines = [normalize(line) for line in lines]
+    picked: dict[int, str] = {}
+    for quote in quotes:
+        if not isinstance(quote, str) or not quote.strip():
+            continue
+        for part in re.split(r"\s\|\s|\n", quote):
+            q = normalize(part).strip(" .…\"'")
+            if len(q) < MIN_QUOTE:
+                continue
+            for i, line in enumerate(norm_lines):
+                if q in line:
+                    shown = lines[i]
+                    picked[i] = f"[{heads[i]}] {shown}" if i in heads else shown
+                    break
+    return [picked[i] for i in sorted(picked)]
+
+
 def excerpts(text: str, terms: list[str], max_chars: int = 12000, per_paragraph: int = 1500) -> list[str]:
     """The paragraphs that mention the terms most, in document order, up to `max_chars` in all. Each starts with its section
     heading in square brackets when it has one ("[Sam's Club U.S. Segment] Gross profit rate decreased …"); the heading is

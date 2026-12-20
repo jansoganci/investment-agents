@@ -5,7 +5,10 @@ TASK: check that each "why?" answer is really supported by its quote. You never 
 INPUT: items — an id, `what` (the question as we asked it, with OUR figures: computed by code from SEC data and checked
 separately by the figure audit), the claim (what the AI said), the quote it gave (one or two sentences separated by " | ",
 each already confirmed to be in the filing word for word by code), and the kind it claimed (`company_specific` or
-`general_risk`) — plus the excerpts.
+`general_risk`) — plus the filing evidence in this prompt. That evidence is: the paragraph of each verified quote, when
+the item has one; the 10-Q Item 2 MD&A when that section was found; otherwise the keyword excerpts; and, for thesis
+reasons and breaks, the annual-report excerpts. Copy every `quote` from that evidence. A sentence that is not in the
+filing word for word is not evidence, even if it sounds right.
 
 CHECKLIST, for each item:
 1. Does the quote support the claim, or does it say something else?
@@ -28,7 +31,7 @@ cannot judge.
 
 ON A FAIL: the card is marked unverified and I am told.
 
-For items with kind thesis_reason or thesis_break, find the supporting quote yourself in the filing.
+For items with kind thesis_reason or thesis_break, find the supporting quote yourself in the filing evidence.
 Check each reason for factual support, especially numbers, units, dates, scope (consolidated or a segment) and attribution. For each break,
 check whether its underlying measure is disclosed, consistent with the business and observable in a later filing.
 Treat future thresholds as proposed decision rules, never as reported facts or forecasts by management.
