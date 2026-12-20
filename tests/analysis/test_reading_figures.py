@@ -82,6 +82,56 @@ def test_figures_quote_must_be_copied_from_the_block(monkeypatch):
     assert empty.items[0]["verdict"] == "not_found"
 
 
+FIGURES = "\n".join([
+    "OUR FIGURES",
+    "Computed by code from SEC data for this analysis. Not a filing sentence. Not an independent raw-data audit.",
+    "operating_margin=0.0448 unit=ratio scope=consolidated period=ttm end=2026-10-31 method=operating_income/revenue",
+    "debt=64292000000 unit=USD scope=consolidated period=balance_sheet end=2026-10-31 method=sum of debt parts",
+    "fcf_margin=null unit=ratio scope=consolidated period=ttm end=2026-10-31 method=adjusted_fcf/revenue reason=not computed",
+])
+MARGIN_LINE = FIGURES.splitlines()[2]
+DEBT_LINE = FIGURES.splitlines()[3]
+NULL_LINE = FIGURES.splitlines()[4]
+FILING = "Walmart U.S. comparable sales increased 3.4% and 3.6% for the three and nine months ended October 31, 2026."
+
+
+def _verdict(monkeypatch, item, quote, text=FILING, figures=FIGURES):
+    FakeAI(lambda *_: [{"id": item["id"], "verdict": "pass", "quote": quote, "reason": "cited"}]).install(monkeypatch)
+    return auditor.audit("reading", [item], text, figures=figures).items[0]["verdict"]
+
+
+def test_a_figures_header_is_not_numeric_evidence(monkeypatch):
+    item = {"id": "thesis_check", "kind": "thesis_check", "claim": "operating margin is 4.5%", "quote": ""}
+    assert _verdict(monkeypatch, item, "OUR FIGURES") == "not_found"
+    assert _verdict(monkeypatch, item, FIGURES.splitlines()[1]) == "not_found"
+
+
+def test_a_null_figures_line_is_not_numeric_evidence(monkeypatch):
+    item = {"id": "thesis_reason:3", "kind": "thesis_reason", "claim": "free cash flow margin is positive", "quote": ""}
+    assert _verdict(monkeypatch, item, NULL_LINE) == "not_found"
+
+
+def test_an_unrelated_ratio_is_not_evidence_for_the_claim(monkeypatch):
+    item = {"id": "thesis_check", "kind": "thesis_check", "claim": "operating margin is 4.5%", "quote": ""}
+    assert _verdict(monkeypatch, item, DEBT_LINE) == "not_found"
+    assert _verdict(monkeypatch, item, MARGIN_LINE) == "pass"
+
+
+def test_a_qualitative_claim_still_needs_a_filing_quote(monkeypatch):
+    item = {"id": "U1", "kind": "company_specific", "claim": "comparable sales increased", "quote": ""}
+    assert _verdict(monkeypatch, item, MARGIN_LINE) == "not_found"
+    assert _verdict(monkeypatch, item, FILING) == "pass"
+
+
+def test_a_mixed_claim_needs_both_a_filing_quote_and_a_figures_line(monkeypatch):
+    item = {"id": "thesis_check", "kind": "thesis_check", "quote": "",
+            "claim": "operating margin is 4.5% and Walmart U.S. comparable sales stayed positive"}
+    assert _verdict(monkeypatch, item, MARGIN_LINE) == "not_found"
+    assert _verdict(monkeypatch, item, FILING) == "not_found"
+    assert _verdict(monkeypatch, item, FILING + " | " + MARGIN_LINE) == "pass"
+    assert _verdict(monkeypatch, item, FILING + " | " + DEBT_LINE) == "not_found"
+
+
 def test_an_invented_filing_quote_still_cannot_pass(monkeypatch):
     figures = "OUR FIGURES\noperating_margin=0.0448 unit=ratio scope=consolidated period=ttm end=2026-10-31 method=operating_income/revenue"
     item = [{"id": "U1", "claim": "stores grew", "quote": "", "kind": "company_specific"}]

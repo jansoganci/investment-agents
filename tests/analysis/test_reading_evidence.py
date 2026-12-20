@@ -220,8 +220,9 @@ def test_invented_short_and_missing_quotes_cannot_pass_a_reading_item(monkeypatc
 
 
 def test_reading_instructions_name_the_evidence_and_keep_the_word_for_word_rule():
-    assert "filing evidence in this prompt" in auditor.ENGINE
+    assert "evidence named in the rule card" in auditor.ENGINE
     assert "copied from the excerpts exactly" not in auditor.ENGINE
+    assert "filing evidence in this prompt" not in auditor.ENGINE
     card = auditor.card_text("reading")
     assert "Item 2 MD&A" in card and "word for word" in card
     assert "not_found" in card
