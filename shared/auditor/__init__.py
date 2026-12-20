@@ -123,8 +123,19 @@ def _without_duplicates(paragraphs: list[str], already: str) -> list[str]:
     return kept
 
 
+def _figures_quote_ok(figures: str, quote: str, minimum: int) -> bool:
+    """A figures quote is accepted only when that exact line, or sentence, is in the OUR FIGURES block."""
+    if not figures or not quote:
+        return False
+    parts = [p.strip() for p in re.split(r"\s\|\s|\n", quote) if p.strip()]
+    blob = filing.normalize(figures)
+    if not parts:
+        return False
+    return all(len(filing.normalize(p)) >= minimum and filing.normalize(p) in blob for p in parts)
+
+
 def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, model: str | None = None,
-          exclude_families: set | None = None, annual: dict | None = None) -> AuditResult:
+          exclude_families: set | None = None, annual: dict | None = None, figures: str | None = None) -> AuditResult:
     """`items`: [{"id", "claim", ...}]; `text`: the filing text the quotes must be found in."""
     if kind not in KINDS:
         raise ValueError(f"unknown audit '{kind}'")
@@ -166,6 +177,8 @@ def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, m
     if use_annual:
         extra = _annual_excerpts(annual["text"], thesis, annual_budget)
         prompt += f"\n\nANNUAL REPORT EXCERPTS ({annual['label']}, thesis items only):\n" + "\n---\n".join(extra)
+    if kind == "reading" and figures:
+        prompt += "\n\n" + figures.strip()
     try:
         reply = ai.call("auditor", prompt, system=ENGINE + card_text(kind), run=run, stock_id=stock_id, model=model,
                         exclude_families=exclude_families)
@@ -194,6 +207,19 @@ def audit(kind: str, items: list[dict], text: str, *, run=None, stock_id=None, m
             elif filing.quote_ok(annual["text"], quote, minimum):
                 verified = True
                 source = {"source": "annual", "filing": annual["filing"]}
+        if kind == "reading" and figures and verdict in ("pass", "fail") and not verified:
+            # A computed ratio need not appear in the filing. The quote must still be copied from OUR FIGURES.
+            if _figures_quote_ok(figures, quote, minimum):
+                verified = True
+                source = {"source": "figures"}
+            elif " | " in quote:
+                # A mixed claim may cite one filing sentence and one figures line. Each part must verify on its own.
+                bits = [p.strip() for p in quote.split(" | ") if p.strip()]
+                if bits and all(filing.quote_ok(text, p, minimum) or _figures_quote_ok(figures, p, minimum)
+                                or (use_annual and i in thesis and filing.quote_ok(annual["text"], p, minimum))
+                                for p in bits):
+                    verified = True
+                    source = {"source": "mixed"}
         if verdict in ("pass", "fail") and (needs_number or not verified):
             # a verdict that does not carry a real quote is not believed (a fail without evidence would be as bad as a pass)
             verdict, reason = "not_found", f"no verified quote ({reason})".strip()

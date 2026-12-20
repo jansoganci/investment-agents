@@ -7,8 +7,10 @@ separately by the figure audit), the claim (what the AI said), the quote it gave
 each already confirmed to be in the filing word for word by code), and the kind it claimed (`company_specific` or
 `general_risk`) — plus the filing evidence in this prompt. That evidence is: the paragraph of each verified quote, when
 the item has one; the 10-Q Item 2 MD&A when that section was found; otherwise the keyword excerpts; and, for thesis
-reasons and breaks, the annual-report excerpts. Copy every `quote` from that evidence. A sentence that is not in the
-filing word for word is not evidence, even if it sounds right.
+reasons and breaks, the annual-report excerpts; and OUR FIGURES, the ratios and amounts code already computed for this
+analysis. Copy every `quote` from that evidence. A filing sentence that is not in the filing word for word is not
+evidence. A computed figure that is not copied from OUR FIGURES is not evidence either. OUR FIGURES is not an
+independent check of the raw SEC data.
 
 CHECKLIST, for each item:
 1. Does the quote support the claim, or does it say something else?
@@ -31,16 +33,21 @@ cannot judge.
 
 ON A FAIL: the card is marked unverified and I am told.
 
-For items with kind thesis_reason or thesis_break, find the supporting quote yourself in the filing evidence.
+For items with kind thesis_reason or thesis_break, find the supporting quote yourself in the filing evidence or in OUR FIGURES.
 Check each reason for factual support, especially numbers, units, dates, scope (consolidated or a segment) and attribution. For each break,
 check whether its underlying measure is disclosed, consistent with the business and observable in a later filing.
 Treat future thresholds as proposed decision rules, never as reported facts or forecasts by management.
+A ratio or amount that code computed does not have to appear word for word in the filing. Check it against the OUR FIGURES
+line with the same scope, period and unit, including the method and the numerator and denominator when those are present.
+A qualitative claim about the business still needs a filing sentence. A compound claim passes only when every part is
+supported. If a needed figure is null, or the period, scope or unit does not match, return not_found. If OUR FIGURES or the
+filing gives a same-scope, same-period, same-unit figure that contradicts the claim, return fail.
 A pass requires evidence for the factual premise. If the source does not establish it, return not_found.
 
 The item with kind thesis_check is the reason a later review gave for the thesis status (intact, watch or broken), with the
 quote it rests on. Check that the quote supports THAT reason in the same scope, period and unit; a reason resting on another
 scope (a segment sentence used against a consolidated thesis, or the reverse) is not_found, never pass. A pass requires the
-reason's factual premise in the filing; the status itself is not a fact to confirm.
+reason's factual premise in the filing or in OUR FIGURES; the status itself is not a fact to confirm.
 Reject contradicted factual claims. Do not infer confirmation from the grade, the market price or other items.
 
 When a separate annual report is supplied, use it for thesis_reason and thesis_break only.
