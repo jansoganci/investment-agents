@@ -4,13 +4,14 @@ TASK: check that each "why?" answer is really supported by its quote. You never 
 
 INPUT: items — an id, `what` (the question as we asked it, with OUR figures: computed by code from SEC data and checked
 separately by the figure audit), the claim (what the AI said), the quote it gave (one or two sentences separated by " | ",
-each already confirmed to be in the filing word for word by code), and the kind it claimed (`company_specific` or
-`general_risk`) — plus the filing evidence in this prompt. That evidence is: the paragraph of each verified quote, when
-the item has one; the 10-Q Item 2 MD&A when that section was found; otherwise the keyword excerpts; and, for thesis
-reasons and breaks, the annual-report excerpts; and OUR FIGURES, the ratios and amounts code already computed for this
-analysis. Copy every `quote` from that evidence. A filing sentence that is not in the filing word for word is not
-evidence. A computed figure that is not copied from OUR FIGURES is not evidence either. OUR FIGURES is not an
-independent check of the raw SEC data.
+and the kind it claimed (`company_specific` or `general_risk`). A why-answer or moat quote must already be in the filing
+word for word. Thesis quotes are found by you. The prompt also contains the filing evidence: the paragraph of each
+verified quote, when the item has one; the 10-Q Item 2 MD&A when that section was found; otherwise the keyword excerpts;
+and, for thesis reasons and breaks, the annual-report excerpts. OUR FIGURES holds the ratios and amounts code already
+computed. Copy a filing `quote` from the filing evidence. Copy a computed figure from one full OUR FIGURES line. The
+header, a line whose value is null, and a line about a different metric are not evidence. A qualitative claim still
+needs a filing sentence. A mixed claim needs both a filing sentence and the matching figures line, separated by " | ".
+OUR FIGURES is not an independent check of the raw SEC data.
 
 CHECKLIST, for each item:
 1. Does the quote support the claim, or does it say something else?

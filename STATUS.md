@@ -8,6 +8,7 @@ Reading-audit figures (A2): tested on `fix/reading-audit-figures`, not merged, n
 
 - Offline WMT/MU replay, no AI call: WMT keeps the grading share-count window apart from the 5-year comparison window, FCF yield on fiscal year 2026-01-31 with `fcf_ttm_incomplete`, TTM operating margin and interest cover, and debt 64,292 million with finance-lease parts. MU keeps 3-year EPS growth null and latest FCF on TTM 2026-12-03. The block is about 4,000 characters, about $0.001 extra input per reading audit. This measures delivery, not an AI verdict.
 - Full suite in the isolated worktree: **1500 passed in 243.10 s**. No production write, merge, live AI run or publish.
+- Quote gate tightened on the same branch: a figures header, a null line and an unrelated ratio cannot pass; a qualitative claim still needs a filing quote; a mixed claim needs both. Full suite after that fix: **1505 passed in 223.65 s**. Not merged.
 
 Reading-audit evidence (A1): merged in PR #67 (`d969380`); not deployed. The reading auditor gets every claim word, the paragraph of each verified quote, and a 10-Q's Item 2 MD&A. If that section cannot be found, or the filing is a 10-K, it falls back to keyword excerpts without the old 60-word cut.
 
