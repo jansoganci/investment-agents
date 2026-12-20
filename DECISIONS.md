@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-20 | Reading audit receives computed figures
+
+Status: active scope decision; implementation on `fix/reading-audit-figures`, not merged.
+
+Owner approved A2. The reading auditor gets a compact OUR FIGURES block from figures already computed for the analysis. A code-computed ratio need not appear word for word in the filing; it is checked against the block line with the same scope, period and unit. Qualitative claims still need a filing quote. A compound claim passes only when every part is supported. Missing or mismatched figures are `not_found`; a same-scope contradiction is `fail`. A quote must be copied from the filing or from OUR FIGURES. OUR FIGURES is not an independent raw-data audit. Out of scope: formulas, figure audit, debt rules, thesis and sell gates, sampling, export, valuation and Decision Desk.
+
 ## 2026-12-20 | Git work stays off the production folder
 
 Status: active.

@@ -14,7 +14,7 @@ import random
 import re
 from dataclasses import dataclass, field
 
-from agents.analysis import sell
+from agents.analysis import our_figures, sell
 from shared import ai, auditor, config
 from shared.ai import parse_json  # noqa: F401 — moved to shared.ai in phase 4 (the Eye needs it too)
 from shared.sec import FORMS_QUARTER, filing
@@ -639,8 +639,10 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         if kind in done or not items:
             return done.get(kind)
         extra = {}
-        if kind == "reading" and claims and annual:
-            extra["annual"] = annual
+        if kind == "reading":
+            extra["figures"] = our_figures.block(r)
+            if claims and annual:
+                extra["annual"] = annual
         res = auditor.audit(kind, items, text, run=ctx.run, stock_id=ctx.stock_id, **extra)  # any family (my decision, 2026-10-09)
         part.audits.append(res)
         done[kind] = res
@@ -658,7 +660,8 @@ def run_ai(r, text: str, ctx: Context, annual: dict | None = None) -> AIPart:
         res = audit("reading", items)
         if from_annual and part.thesis["moat"]["status"] != "none":
             # the moat's quote is in the annual report: the auditor reads that text for it, in a call of its own
-            res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id)
+            res = auditor.audit("reading", reading_items([], part.thesis), annual["text"], run=ctx.run, stock_id=ctx.stock_id,
+                                figures=our_figures.block(r))
             part.annual_audit = res
             part.audits.append(res)
         failed_moat = [i for i in (res.failed() if res is not None else []) if i["id"] == "moat"]
