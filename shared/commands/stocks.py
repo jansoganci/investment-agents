@@ -296,7 +296,12 @@ def _analyze(conn, args):
                             if not data:
                                 raise ValueError("No saved analysis")
                             report = kpis.report(text, _stock(c, ticker), data, ticker)
-                            return f"ANALYSIS · {ticker}\n{report}" + ("\n\n" + result.notices.strip() if result.notices else "")
+                            try:
+                                cost = kpis.analysis_cost(c, r.id)
+                            except sqlite3.Error:
+                                cost = "💳 AI maliyeti · Kayıt okunamadı"
+                            return (f"ANALYSIS · {ticker}\n{report}\n\n{cost}"
+                                    + ("\n\n" + result.notices.strip() if result.notices else ""))
                         except (OSError, ValueError, yaml.YAMLError, sqlite3.Error, KeyError, TypeError, AttributeError, OverflowError):
                             return result.text + f"\nSaved, but KPI summary unavailable. Check card {ticker}."
                     finally:
