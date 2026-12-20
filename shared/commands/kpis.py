@@ -178,8 +178,13 @@ def _thesis(saved, data, verdicts=None):
             if check.get("verified") is True:
                 lines.append(check["reason"])
             else:  # the model's words stay on the card as the audit trail; here they are never a plain fact
-                kept = (f" Modelin önerisi ({THESIS_STATES.get(check.get('model_status'), MISSING)}) uygulanmadı."
-                        if check.get("kept") else "")
+                model, shown = check.get("model_status"), check.get("status")
+                if check.get("kept") and model and model != shown:   # the model wanted another status: say it was not applied
+                    kept = f" Modelin önerisi ({THESIS_STATES.get(model, MISSING)}) uygulanmadı."
+                elif check.get("kept"):                               # same status: nothing was refused (MU pilot, 2026-12-20)
+                    kept = " Durum son doğrulanmış hâliyle aynı."
+                else:
+                    kept = ""
                 lines.append(f"Gerekçe denetimde doğrulanmadı · ham metin kartta.{kept}")
     elif saved:
         lines.append("Son analizde tez kontrolü kaydı yok.")

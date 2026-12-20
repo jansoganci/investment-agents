@@ -231,3 +231,12 @@ def test_an_older_entry_without_checked_ids_is_read_by_what_it_lists():
     text = _report(dict(status="watch", reason="old reason"), audits)
     assert f"1. {THESIS['reasons'][0]}\n" in text and f"2. {THESIS['reasons'][1]} · doğrulanmadı" in text
     assert "old reason" not in text                                                 # no audit trail: never a plain fact
+
+
+def test_a_kept_check_that_proposed_the_same_status_does_not_say_not_applied():
+    # MU, 2026-12-20: the model said intact, the auditor did not confirm, the status stayed intact
+    check = dict(WATCH, status="intact", model_status="intact", audit="not_found", verified=False, kept=True)
+    text = _report(check, [{"audit": "reading", "result": "not_found", "checked": ["thesis_check"],
+                            "items": [{"id": "thesis_check", "verdict": "not_found", "reason": "no quote"}]}])
+    assert "Gerekçe denetimde doğrulanmadı · ham metin kartta. Durum son doğrulanmış hâliyle aynı." in text
+    assert "uygulanmadı" not in text and WATCH["reason"] not in text
