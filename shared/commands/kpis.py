@@ -83,7 +83,7 @@ def summary(data):
     if not iso_day(p.get("as_of")) or not valid_close(p.get("price")):
         p = {}
     if p or latest:
-        lines.extend([f"Değerleme · Fiyat tarihi {_day(p.get('as_of'))}",
+        lines.extend([f"\n💰 DEĞERLEME · Fiyat tarihi {_day(p.get('as_of'))}",
                       f"• F/K {_number(p.get('pe'), '×')}",
                       f"• Düzeltilmiş FCF getirisi {_number(p.get('fcf_yield_latest'))}{_fcf_period(p.get('fcf_window'))}"])
     return "\n".join(lines)
@@ -196,8 +196,24 @@ def _answer(item):
     return prefix + item["answer"]
 
 
+def _current_reading_verdicts(data):
+    """Only explicit verdicts/judged IDs from this entry, not a historical or assumed PASS."""
+    verdicts = {}
+    for a in data.get("audits") or []:
+        if a.get("audit") != "reading" or a.get("error"):
+            continue
+        bad = {i.get("id"): i.get("verdict") for i in a.get("items") or []}
+        for item_id in a.get("checked") or []:
+            verdicts.setdefault(item_id, "pass")
+        for item_id, verdict in bad.items():
+            if verdict != "pass" or item_id not in verdicts:
+                verdicts[item_id] = verdict
+    return verdicts
+
+
 def _warnings(text, data):
     closed = card.closed_warnings(text)
+    verdicts = _current_reading_verdicts(data)
     lines = []
     for w in data.get("warnings") or []:
         code = w.get("code")
@@ -205,11 +221,11 @@ def _warnings(text, data):
             continue
         lines.append(f"• {code or ''} {w.get('name', '')} · {w.get('detail') or MISSING}")
         if w.get("answer"):
-            lines.append(_answer(w))
+            lines.append(_answer(w) + _mark(verdicts, code))
     for name, item in (data.get("measures") or {}).items():
         why = item.get("why") or {}
         if why.get("answer"):
-            lines.append(f"• {name} · {_answer(why)}")
+            lines.append(f"• {name} · {_answer(why)}{_mark(verdicts, f'M:{name}')}")
     return "⚠️ UYARILAR VE VERİ KONTROLLERİ\n" + "\n".join(lines) if lines else ""
 
 
@@ -217,13 +233,55 @@ def _audit(data):
     lines = ["🛡 BAĞIMSIZ AI DENETİMİ", "Genel sonuç · " + AUDITS.get(data.get("company_audit"), "Kayıt yok")]
     if data.get("unverified") == "yes":
         lines.append("⚠️ Doğrulanmadı · Denetçi itirazı var.")
+    kinds = set()
     for a in data.get("audits") or []:
+        kinds.add(a.get("audit"))
         name = {"figure": "Rakamlar", "reading": "Tez ve okuma"}.get(a.get("audit"), a.get("audit"))
         lines.append(f"• {name} · " + ("Hata" if a.get("error") else AUDITS.get(a.get("result"), MISSING)))
         for item in a.get("items") or []:
             if item.get("verdict") == "fail":
                 lines.append(f"  {item.get('id')} · {item.get('reason') or MISSING}")
+    for kind, name in (("figure", "Rakamlar"), ("reading", "Tez ve okuma")):
+        if kind not in kinds:
+            lines.append(f"• {name} · " + ("Yapılmadı" if data.get("company_audit") == "skipped" or kinds else "Kayıt yok"))
     return "\n".join(lines)
+
+
+def _thesis_state(data):
+    return (data.get("thesis_check") or {}).get("status") or data.get("thesis_status")
+
+
+def _changes(entries, data):
+    """Compare stored fundamental entries only, never infer a change from a missing value."""
+    if len(entries) < 2:
+        return "🔄 ÖNCEKİ ANALİZE GÖRE\nİlk temel analiz."
+    previous = card._yaml_of(entries[-2]["body"])
+    lines = [f"🔄 ÖNCEKİ ANALİZE GÖRE · {_day(entries[-2]['date'])}"]
+    for label, before, after, names in (
+        ("Kalite", previous.get("grade"), data.get("grade"), GRADES),
+        ("Lynch tipi", previous.get("lynch_type"), data.get("lynch_type"), TYPES),
+        ("Tez durumu", _thesis_state(previous), _thesis_state(data), THESIS_STATES),
+    ):
+        if before in names and after in names:
+            lines.append(f"• {label} · {names[after]} (değişmedi)" if before == after else
+                         f"• {label} · {names[before]} → {names[after]}")
+        else:
+            lines.append(f"• {label} · Karşılaştırılabilir kayıt yok")
+    return "\n".join(lines)
+
+
+def analysis_cost(conn, run_id):
+    """Read the cost of this analysis alone, including billed rejected calls; never invent unknown prices."""
+    calls, priced, usd, estimated = conn.execute(
+        "SELECT count(*), count(cost_usd), sum(cost_usd), coalesce(sum(estimated), 0) "
+        "FROM ai_calls WHERE run_id = ?", (run_id,)
+    ).fetchone()
+    if not calls:
+        return "💳 AI maliyeti · Kayıt yok"
+    if priced != calls:
+        return f"💳 AI maliyeti · Tam tutar bilinmiyor ({calls} kayıtlı çağrı)"
+    return (f"💳 AI maliyeti · ${usd:.4f}".replace(".", ",")
+            + f" · {calls} kayıtlı çağrı" + (" · tahmini fiyat içerir" if estimated else " · kayıtlı token maliyeti"))
 
 
 def report(text, stock, data, ticker):
@@ -238,14 +296,16 @@ def report(text, stock, data, ticker):
     header = [f"🔍 {ticker} · {stock.get('company') or ''}".rstrip(),
               f"Kalite sınıfı · {GRADES.get(grade, MISSING)}" + (f" ({grade})" if grade else ""),
               f"Lynch tipi · {TYPES.get(kind, kind or MISSING)}",
-              f"Durum · {STATES.get(stock.get('status'), MISSING)}",
+              f"İzleme durumu · {STATES.get(stock.get('status'), MISSING)}",
+              f"Tez durumu · {THESIS_STATES.get(_thesis_state(data), MISSING)}",
+              f"Denetim · {AUDITS.get(data.get('company_audit'), 'Kayıt yok')}",
               f"Analiz · {_day(day)}",
               f"Finansal dönem · {_day(source.get('period_end'))}" + (f" · {source['report']}" if source.get("report") else "")]
     thesis, moat = _research(entries, data)
-    link = "🔗 Decision Desk"
+    link = "🔗 Decision Desk (son yayın)"
     if data.get("comparison"):
         link += " · 23 gösterge ve finansal geçmiş"
     verdicts = thesis_verdicts(entries, thesis[0] if thesis else None, data)
-    parts = ["\n".join(header), summary(data), _moat(moat), _thesis(thesis, data, verdicts),
-             _warnings(text, data), _audit(data), f"{link}\nhttps://karar.truecost.lol/#/hisse/{ticker}"]
+    parts = ["\n".join(header), summary(data), _warnings(text, data), _thesis(thesis, data, verdicts),
+             _moat(moat), _changes(entries, data), _audit(data), f"{link}\nhttps://karar.truecost.lol/#/hisse/{ticker}"]
     return "\n\n".join(p for p in parts if p)

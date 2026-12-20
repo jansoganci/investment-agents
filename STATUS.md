@@ -4,6 +4,8 @@ Last update: 2026-12-20. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Telegram company-card format: proposed. Structured /analyze and /card response with separate tracking/thesis/audit state, valuation, warnings, saved thesis and break conditions, previous-entry comparison, audit detail and Decision Desk link; /analyze adds cost from the current run. No data or calculation changes. Hermes must forward all numbered command-output parts as printed, without AI summarization. Local focused presentation checks only; full suite and Telegram delivery acceptance pending.
+
 WMT + MU live AI pilot, 2026-12-20: tested on the Air at `8c41e11` (A1, A2, B2, debt rule and P1–P4 deployed; schema 19). The owner ran `/analyze WMT --audit` (run 2175, entry 117, 0.1532 $) and `/analyze MU --audit` (run 2176, entry 118, 0.1738 $) through Hermes, one after the other.
 
 - Figure audit 8/8 pass in both, debt included. Reading audit: WMT 6 pass / 2 not found, MU 4 pass / 3 not found, no fail (before A1/A2: WMT 3/8, MU 0/7). Overall result partial for both, because of the not-found items.

@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-20 | Telegram analysis response
+
+Status: active scope decision; implementation proposed.
+
+Owner approved a structured company-card response: tracking status, thesis status and audit result separately; eight existing indicators with valuation separated, warnings, saved thesis and break conditions with their audit marks, moat, changes compared with the previous fundamental entry, source periods and Decision Desk link. A confirmed analyze reply also shows the current run's recorded AI cost (unknown or estimated if applicable). An AI warning explanation carries its own reading verdict if recorded, otherwise it is marked not audited. The reporting command must retain every section; Hermes forwards all its output verbatim, in numbered parts if needed, instead of replacing it with a summary. The code does not change calculations, saved cards, audits, models, exports or scheduling.
+
 ## 2026-12-20 | Reading audit receives computed figures
 
 Status: active scope decision; implementation on `fix/reading-audit-figures`, not merged.
