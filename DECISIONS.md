@@ -58,6 +58,12 @@ Status: active.
 
 Owner approved. Reason: the auditor mixed a Walmart consolidated margin (+44 bp) with the Sam's Club segment margin (−31 bp), and the Telegram reply showed the FCF yield without its period. Scope: the figure and reading rule cards require matching scope, period and unit; missing same-scope evidence is `not_found`, a same-scope contradiction is still `fail`. The Telegram `card` and `analyze` replies show the FCF yield period from `fcf_window.latest_basis` and `latest_end`. No change to formulas or the export schema.
 
+## 2026-12-20 | Public card schema 7: valuation and missing-data provenance
+
+Status: approved design; producer implemented, production acceptance pending.
+
+Deploy the backward-compatible Decision Desk reader first ([#81](https://github.com/jansoganci/decision-desk/pull/81)), then switch new card exports to schema 7. Preserve schemas 1–6 and all finalized weeks. Carry the exact PEG calculation's start/end dates, raw and capped growth, the selected FCF period and average fiscal-year endpoints, and closed missing-value reason codes where the calculation can establish them. Do not infer metadata for older cards. No formula, grade, audit gate, private portfolio or user-note changes. The producer and reader must validate the same synthetic fixture and reject unauthorized fields. Refresh and publish only after separate owner approval and live reader acceptance.
+
 ## 2026-12-19 | Yahoo final fixes (supplements the Yahoo data quality decision)
 
 Status: active.

@@ -541,16 +541,35 @@ def analyse(facts: Facts, ticker: str, market: Market | None = None) -> Result:
         elif last in r.figures["eps"] and r.figures["eps"][last].form != "user":
             del r.figures["eps"][last]
     first, final = r.figures["eps"].get(i3), r.figures["eps"].get(last)
-    growth = None
+    growth, peg_reason = None, None
+    if n3 <= 0:
+        peg_reason = "insufficient_history"
+    elif not first or not final:
+        peg_reason = "missing_eps"
     if (first and final and bases.get(i3) and bases.get(last)
             and first.accn == bases[i3].accn and final.accn == bases[last].accn):
         factor = share_factor(bases[i3], bases[last], splits)
         if factor:
             growth = _cagr(first.value / factor, final.value, n3)
+            if n3 > 0:
+                if first.value / factor <= 0:
+                    peg_reason = "non_positive_eps_base"
+                elif final.value < 0:
+                    peg_reason = "negative_eps_end"
+                elif final.value == 0 or (growth is not None and growth <= 0):
+                    peg_reason = "growth_not_positive"
+        elif n3 > 0:
+            peg_reason = "split_unverified"
     vf = valuation_fcf(facts)
     r.price = price_line(market, vf["average_3y"], vf["latest"], facts.common_income(last), divs.get(last), growth,
                          vf["reasons"])
     r.price["fcf_window"] = {"latest_end": vf["latest_end"], "latest_basis": vf["latest_basis"], "years": vf["years"]}
+    # Record the actual (not comparison-series) PEG inputs, without rounding or altering the existing formula.
+    r.price["peg_basis"] = (dict(growth_raw=growth, growth_used=min(growth, .25), start=i3, end=last)
+                            if r.price["peg"] is not None and growth is not None and growth > 0 else None)
+    if growth is not None and growth > 0 and r.price["pe"] is None and not market.reasons:
+        peg_reason = "no_positive_pe"
+    r.price["peg_reason"] = peg_reason if r.price["peg"] is None else None
 
     # --- the ledger: figures the measures needed and did not find ----------------------------------------------------------
     window = set(Y[-5:])

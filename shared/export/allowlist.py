@@ -112,7 +112,7 @@ def _check_analysis(data, backfilled: bool, schema: int) -> None:
     if schema >= 4:
         company.check_review(data["review"], data["financials"])
     if schema >= 5:
-        company.check_comparison(data["comparison"], data["financials"])
+        company.check_comparison(data["comparison"], data["financials"], schema)
     history = data["grade_history"]
     _need(isinstance(history, list) and history, "fundamental history")
     for row in history:
@@ -130,7 +130,7 @@ def check_cards(doc: dict) -> None:
     from agents.analysis.ask import HELP
 
     _need(tuple(doc) == CARDS_TOP, f"cards fields {list(doc)}")
-    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3, 4, 5, 6) and doc["sample"] is False
+    _need(type(doc["schema"]) is int and doc["schema"] in (1, 2, 3, 4, 5, 6, 7) and doc["sample"] is False
           and isinstance(doc["generated_at"], str), "cards schema / sample")
     _need(isinstance(doc["week"], str) and WEEK_RE.match(doc["week"]) is not None, f"cards week {doc['week']!r}")
     _need(isinstance(doc["final"], bool) and isinstance(doc["backfilled"], bool), "cards final / backfilled")

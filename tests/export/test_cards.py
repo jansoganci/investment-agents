@@ -38,7 +38,7 @@ def test_cards_follow_the_contract(db, env):
     run.sunday(SUNDAY_NOON)
     doc = json.loads(cards.path().read_text())
     assert cards.path() == env["drive"] / "Export" / "cards" / "latest.json"
-    assert doc["schema"] == 6 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
+    assert doc["schema"] == 7 and tuple(doc) == allowlist.CARDS_TOP and doc["sample"] is False
     assert (doc["week"], doc["final"], doc["backfilled"]) == ("2026-W49", False, False)
     assert doc == cards.read("2026-W49")                  # latest.json = the newest weekly card file
     assert doc["cards"] == [
@@ -322,10 +322,16 @@ def test_public_review_fails_closed(db, env, patch):
         allowlist.check_cards(doc)
 
 
-def test_v5_and_older_files_still_validate(db, env):
+def test_v6_and_older_files_still_validate(db, env):
     """Files already written (and frozen) before schema 6 have no `valuation` block and must still pass."""
     doc = analysis_doc(db)
-    assert doc["schema"] == 6 and set(doc["cards"][0]["analysis"]["financials"]["valuation"]) == {"as_of", "fx_as_of", "reasons"}
+    assert doc["schema"] == 7
+    valuation = doc["cards"][0]["analysis"]["financials"]["valuation"]
+    assert set(valuation) == {"as_of", "fx_as_of", "reasons", "peg_basis", "peg_reason", "fcf_window"}
+    for key in ("peg_basis", "peg_reason", "fcf_window"):
+        del valuation[key]
+    doc["schema"] = 6
+    allowlist.check_cards(doc)
     del doc["cards"][0]["analysis"]["financials"]["valuation"]
     doc["schema"] = 5
     allowlist.check_cards(doc)
@@ -362,7 +368,7 @@ def test_comparison_export_is_closed(db, env):
         allowlist.check_cards(doc)
 
 
-def test_schema_6_valuation_block_is_closed(db, env):
+def test_valuation_block_is_closed(db, env):
     doc = analysis_doc(db)
     v = doc["cards"][0]["analysis"]["financials"]["valuation"]
     v.update(as_of=doc["cards"][0]["analysis"]["price"]["as_of"], fx_as_of="2026-12-17", reasons=["fx_stale"])

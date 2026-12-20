@@ -109,7 +109,7 @@ def _analysis(conn, sid: int, ticker: str) -> dict | None:
         "AND moat_customer IS NOT NULL AND moat_kind IS NOT NULL ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
     if moat:
         review["moat_evidence"] = moat[4]
-    f = company.project(data, moat[:4] if moat else None, result["price"] is not None, analysis_card.closed_warnings(body))
+    f = company.project(data, moat[:4] if moat else None, result["price"] is not None, analysis_card.closed_warnings(body), schema=7)
     ci = company.obj(company.obj(data.get("measures")).get("capital_intensity"))
     if (f["capex_change_3y_points"] is not None and ci.get("comparison_end") == f["period_end"]
             and company.matched_period(ci.get("comparison_start"), f["period_end"], ci.get("comparison_basis"))):
@@ -159,7 +159,7 @@ def _backfill(conn, week: str) -> list[dict]:
 def build(conn, week: str, final: bool, backfilled: bool = False, now: datetime | None = None) -> dict:
     now = now or clock.now_utc()
     cards = _backfill(conn, week) if backfilled else _live(conn, now)
-    doc = {"schema": 1 if backfilled else 6, "sample": False, "week": week, "final": final, "backfilled": backfilled,
+    doc = {"schema": 1 if backfilled else 7, "sample": False, "week": week, "final": final, "backfilled": backfilled,
            "generated_at": clock.utc_iso(now), "cards": cards}
     allowlist.check_cards(doc)
     return doc
@@ -176,7 +176,7 @@ def write(doc: dict) -> bool:
     are the same as the file's (so `generated_at` alone never makes a new commit)."""
     allowlist.check_cards(doc)
     old = read(doc["week"])
-    if old is not None and (old.get("final") is True or (old.get("cards") == doc["cards"] and old.get("final") == doc["final"])):
+    if old is not None and (old.get("final") is True or (old.get("schema") == doc["schema"] and old.get("cards") == doc["cards"] and old.get("final") == doc["final"])):
         refresh()
         return False
     _put(path(doc["week"]), doc)

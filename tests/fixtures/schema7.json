@@ -1,0 +1,352 @@
+{
+  "schema": 7,
+  "sample": false,
+  "week": "2026-W51",
+  "final": false,
+  "backfilled": false,
+  "generated_at": "2026-12-19T12:00:00Z",
+  "cards": [
+    {
+      "ticker": "SYN-FY",
+      "company": "Synthetic Example",
+      "exchange": "NYSE",
+      "sector": null,
+      "status": "candidate",
+      "grade": "mid",
+      "lynch_type": null,
+      "thesis_status": null,
+      "last_entry": "2026-12-19",
+      "missing": [],
+      "analysis": {
+        "price": {
+          "value": 100,
+          "as_of": "2026-12-18"
+        },
+        "grade_history": [
+          {
+            "date": "2026-12-19",
+            "grade": "mid"
+          }
+        ],
+        "financials": {
+          "report": "10-Q",
+          "period_end": "2026-10-31",
+          "moat": null,
+          "metrics": {},
+          "capex_change_3y_points": null,
+          "cash": null,
+          "ratios": {
+            "pe": 42,
+            "peg": 2.5,
+            "lynch_dividend_ratio": null,
+            "fcf_yield": 0.0118,
+            "fcf_yield_latest": 0.0117
+          },
+          "warnings": [],
+          "valuation": {
+            "as_of": "2026-12-18",
+            "fx_as_of": null,
+            "reasons": [
+              "fcf_ttm_incomplete"
+            ],
+            "peg_basis": {
+              "growth_raw": 0.168,
+              "growth_used": 0.168,
+              "start": "2023-01-31",
+              "end": "2026-10-31"
+            },
+            "peg_reason": null,
+            "fcf_window": {
+              "latest_basis": "fy",
+              "latest_end": "2026-01-31",
+              "years": [
+                "2024-01-31",
+                "2025-01-31",
+                "2026-01-31"
+              ]
+            }
+          }
+        },
+        "review": {
+          "stage": "review",
+          "audit": "partial",
+          "moat_evidence": null,
+          "comparison_start": null,
+          "comparison_basis": null
+        },
+        "comparison": {
+          "annual": [
+            {
+              "end": "2024-01-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            },
+            {
+              "end": "2025-01-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            },
+            {
+              "end": "2026-01-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            }
+          ],
+          "ttm": {
+            "end": "2026-10-31",
+            "no_dividend": false,
+            "gross_margin": 0.1,
+            "operating_margin": 0.1,
+            "net_margin": 0.1,
+            "fcf_margin": null,
+            "capex_ocf": 0.1,
+            "interest_cover": 0.1,
+            "current_ratio": 0.1,
+            "capital_return": 0.1,
+            "capital_return_tangible": 0.1,
+            "dividend_payout": null,
+            "stock_comp_revenue": null,
+            "missing_reasons": {
+              "fcf_margin": "missing_stock_comp",
+              "stock_comp_revenue": "missing_stock_comp",
+              "dividend_payout": "missing_stock_comp"
+            }
+          },
+          "growth": [
+            {
+              "years": 1,
+              "start": "2025-10-31",
+              "revenue": 0.05,
+              "gross": 0.07,
+              "eps": 0.09,
+              "fcf_per_share": 0.12,
+              "shares": -0.015
+            },
+            {
+              "years": 3,
+              "start": "2023-10-31",
+              "revenue": 0.05,
+              "gross": 0.07,
+              "eps": 0.09,
+              "fcf_per_share": null,
+              "shares": -0.015,
+              "missing_reasons": {
+                "fcf_per_share": "missing_stock_comp"
+              }
+            },
+            {
+              "years": 5,
+              "start": "2021-10-31",
+              "revenue": 0.05,
+              "gross": 0.07,
+              "eps": 0.09,
+              "fcf_per_share": 0.12,
+              "shares": -0.015
+            }
+          ],
+          "conversion_3y": 0.6,
+          "conversion_ttm": null,
+          "debt_years": 4.46,
+          "debt_state": null,
+          "missing_reasons": {
+            "conversion_ttm": "missing_stock_comp"
+          }
+        }
+      }
+    },
+    {
+      "ticker": "SYN-TTM",
+      "company": "Synthetic Example",
+      "exchange": "NYSE",
+      "sector": null,
+      "status": "candidate",
+      "grade": "mid",
+      "lynch_type": null,
+      "thesis_status": null,
+      "last_entry": "2026-12-19",
+      "missing": [],
+      "analysis": {
+        "price": {
+          "value": 100,
+          "as_of": "2026-12-18"
+        },
+        "grade_history": [
+          {
+            "date": "2026-12-19",
+            "grade": "mid"
+          }
+        ],
+        "financials": {
+          "report": "10-Q",
+          "period_end": "2026-12-03",
+          "moat": null,
+          "metrics": {},
+          "capex_change_3y_points": null,
+          "cash": null,
+          "ratios": {
+            "pe": 7.18,
+            "peg": null,
+            "lynch_dividend_ratio": null,
+            "fcf_yield": 0.0211,
+            "fcf_yield_latest": 0.0981
+          },
+          "warnings": [],
+          "valuation": {
+            "as_of": "2026-12-18",
+            "fx_as_of": null,
+            "reasons": [],
+            "peg_basis": null,
+            "peg_reason": "non_positive_eps_base",
+            "fcf_window": {
+              "latest_basis": "ttm",
+              "latest_end": "2026-12-03",
+              "years": [
+                "2024-08-31",
+                "2025-08-31",
+                "2026-08-31"
+              ]
+            }
+          }
+        },
+        "review": {
+          "stage": "review",
+          "audit": "partial",
+          "moat_evidence": null,
+          "comparison_start": null,
+          "comparison_basis": null
+        },
+        "comparison": {
+          "annual": [
+            {
+              "end": "2024-08-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            },
+            {
+              "end": "2025-08-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            },
+            {
+              "end": "2026-08-31",
+              "no_dividend": false,
+              "gross_margin": 0.1,
+              "operating_margin": 0.1,
+              "net_margin": 0.1,
+              "fcf_margin": 0.1,
+              "capex_ocf": 0.1,
+              "interest_cover": 0.1,
+              "current_ratio": 0.1,
+              "capital_return": 0.1,
+              "capital_return_tangible": 0.1,
+              "dividend_payout": 0.1,
+              "stock_comp_revenue": 0.1
+            }
+          ],
+          "ttm": {
+            "end": "2026-12-03",
+            "no_dividend": false,
+            "gross_margin": 0.1,
+            "operating_margin": 0.1,
+            "net_margin": 0.1,
+            "fcf_margin": 0.1,
+            "capex_ocf": 0.1,
+            "interest_cover": 0.1,
+            "current_ratio": 0.1,
+            "capital_return": 0.1,
+            "capital_return_tangible": 0.1,
+            "dividend_payout": 0.1,
+            "stock_comp_revenue": 0.1
+          },
+          "growth": [
+            {
+              "years": 1,
+              "start": "2025-12-03",
+              "revenue": 0.05,
+              "gross": 0.07,
+              "eps": 0.09,
+              "fcf_per_share": 0.12,
+              "shares": -0.015
+            },
+            {
+              "years": 3,
+              "start": "2023-12-03",
+              "revenue": 0.05,
+              "gross": null,
+              "eps": null,
+              "fcf_per_share": 0.12,
+              "shares": -0.015,
+              "missing_reasons": {
+                "eps": "non_positive_base",
+                "gross": "non_positive_base"
+              }
+            },
+            {
+              "years": 5,
+              "start": "2021-12-03",
+              "revenue": 0.05,
+              "gross": 0.07,
+              "eps": 0.09,
+              "fcf_per_share": 0.12,
+              "shares": -0.015
+            }
+          ],
+          "conversion_3y": 0.6,
+          "conversion_ttm": 0.7,
+          "debt_years": null,
+          "debt_state": "net_cash"
+        }
+      }
+    }
+  ]
+}

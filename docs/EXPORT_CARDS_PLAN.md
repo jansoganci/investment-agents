@@ -1,6 +1,16 @@
 # EXPORT_CARDS_PLAN — weekly card files and missing figures for Decision Desk
 
-## Current contract · 2026-12-15 · schema 3
+## Current contract · 2026-12-20 · schema 7 (producer acceptance pending)
+
+Decision Desk's schema 7 reader was merged in [#81](https://github.com/jansoganci/decision-desk/pull/81); its repository checks pass. Verify the deployed reader separately before publishing. This producer uses the same synthetic fixture at `tests/fixtures/schema7.json`.
+
+- `financials.valuation.peg_basis`: the growth actually used, before and after the existing cap (decimal fractions), with its start and end dates. `peg_reason`: a fixed reason code when PEG is unavailable.
+- `financials.valuation.fcf_window`: latest basis (`ttm` or `fy`), latest period end, and ordered fiscal-year endpoints for the existing average.
+- `comparison` period/growth rows may carry `missing_reasons` with fixed codes for missing metrics; populated metrics cannot have missing-value reasons. Do not invent a reason for a legacy null.
+- Schema 1–6 documents remain valid. A new weekly snapshot uses 7; backfilled schema 1 and finalized weeks remain unchanged. The new fields are closed, validated, and company-only. Existing financial calculations are unchanged. Export is not a reanalysis, and older card metadata unavailable at calculation time remains null.
+- No archived report body, raw card, user notes, portfolio or additional audit data is exposed. No database migration is needed.
+
+## Historical contract · 2026-12-15 · schema 3
 
 The owner enabled structured company analysis for all existing and future companies. Deploy the schema 3 reader before the writer. Keep schemas 1 and 2 readable. Finalized files stay unchanged. The Markdown header `publish` is untouched and no longer gates this company-only projection. It never authorizes raw cards.
 
