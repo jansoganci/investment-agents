@@ -27,14 +27,14 @@ The user always makes the decision and places the trades.
 - Before any code change (code, tests, `settings.yaml`, rule cards, prompts), explain in plain words what changes and for which stocks, and wait for the user's "yes". On 2026-11-01 a synonym fix was merged without asking, and that is why. Recording a decision the user already made does not need approval.
 - Start a new feature only when the user says so. Build and try one piece at a time, and keep half-built work out of the system running on the Air.
 - Do only what was asked and keep the scope narrow. If unsure, ask. If there is a choice, give a recommendation and leave the decision to the user. Prefer the simpler option.
-- Merging: only a change the user approved may be merged. When it is finished and tests pass, push the branch, merge into `main` locally with `--no-ff`, rerun the tests, and push `main`. `gh` is not installed, so there are no PRs. A phase counts as done after its own audit session.
+- Git: the production folder stays on `main`. Development happens in a separate worktree and branch. Work on the Air only with explicit permission. When the tests pass, open a pull request. Merge only after the user approves. After the merge, rerun the tests and remove the branch and worktree. Hermes updates production. If `gh` is not installed, open the pull request on GitHub or give the pull request link. A phase counts as done after its own audit session.
 - When progress changes, update STATUS.md in the same batch and keep it short. Separate proposed, merged, tested and live, and link evidence. Record approved decisions in DECISIONS.md with date, reason and scope, and mark superseded ones. Change PRODUCT.md only when scope changes. Never copy private data, raw reports or secrets into these files.
 
 ## Environment
 
-- Development is on the main Mac. The system runs on the backup MacBook Air (Hermes). GitHub is the bridge, and no code is written on the Air.
+- Development is on the main Mac. The system runs on the backup MacBook Air (Hermes). GitHub is the bridge. Code is not written on the Air unless the user explicitly allows that piece of work.
 - SQLite lives on the Air's disk (`~/investment-agents-data/`), never in the Drive folder, because sync can corrupt it. A nightly backup is copied to Drive. The Mac has its own development database, and the two never mix.
-- The Air's `~/Downloads/investment-agents` is the production copy and stays on `main`. Tests and trials run in an isolated worktree with throwaway data, never there.
+- The production folder `~/Downloads/investment-agents` stays on `main`. Development uses a separate worktree and branch. Tests and trials use throwaway data, never the production database.
 - On Telegram the user's only counterpart is Hermes. It runs only the defined command list and does not change code or rules.
 - Secrets live in `.env` and are never committed. Do not read, copy, print or rename any `.env` file; if one is needed, stop and ask.
 - Model and budget settings live only in `settings.yaml`. The AI budget is at most 25–30 $ per month.

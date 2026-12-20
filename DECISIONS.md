@@ -2,6 +2,12 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-20 | Git work stays off the production folder
+
+Status: active.
+
+Owner approved. The production folder stays on `main`. Development uses a separate worktree and branch. Air development needs explicit permission. A finished change is offered as a pull request; merge waits for the user's approval. After merge, tests are rerun and the branch and worktree are removed. Hermes updates production. If `gh` is missing, the pull request is opened on GitHub or its link is given. This replaces the earlier local `--no-ff` merge and the "no pull requests" rule.
+
 ## 2026-12-20 | Reading audit receives the filing evidence
 
 Status: active scope decision; implementation on `fix/reading-audit-evidence`, not merged.
