@@ -18,6 +18,7 @@ def test_analyze_and_read_only_card_show_the_same_kpis(db, monkeypatch):
     code, reply = commands.run(["analyze", "NVDA", "--yes"])
     assert code == 0 and "DONE · change #" in reply and "ANALYSIS · NVDA" in reply, reply[:300]
     assert len(reply) <= notify.MAX_LEN
+    assert "AI maliyeti ·" in reply
     path = drive.find_card("NVDA")
     before = (len(fake.calls), len(src.calls), path.read_bytes(), db.execute("SELECT count(*) FROM runs").fetchone())
     code, saved = commands.run(["card", "NVDA"])
