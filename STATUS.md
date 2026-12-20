@@ -4,13 +4,21 @@ Last update: 2026-12-20. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Reading-audit figures (A2): tested on `fix/reading-audit-figures`, not merged, not deployed. The reading auditor now receives a compact OUR FIGURES block: value, unit, consolidated scope, period, method, and numerator or denominator when already stored. A missing value stays null with a known reason. A computed ratio may be checked against that block; a qualitative claim still needs a filing quote; an invented quote cannot pass. A1 evidence selection, figure audit, formulas and export are unchanged.
+WMT + MU live AI pilot, 2026-12-20: tested on the Air at `8c41e11` (A1, A2, B2, debt rule and P1–P4 deployed; schema 19). The owner ran `/analyze WMT --audit` (run 2175, entry 117, 0.1532 $) and `/analyze MU --audit` (run 2176, entry 118, 0.1738 $) through Hermes, one after the other.
+
+- Figure audit 8/8 pass in both, debt included. Reading audit: WMT 6 pass / 2 not found, MU 4 pass / 3 not found, no fail (before A1/A2: WMT 3/8, MU 0/7). Overall result partial for both, because of the not-found items.
+- Thesis check: WMT reason confirmed (status intact, verified); MU reason not confirmed, status kept at the last audited intact. The +44 / −31 bp scope mix-up did not return.
+- Sources: 9 records each, hashes verified, 7 use links each. `/card WMT` and `/card MU` mark every not-found thesis claim and hide the unconfirmed MU check reason; FCF periods correct (WMT FY 2026-01-31, MU TTM 2026-12-03). AI spend December: 4.47 / 30 $.
+- Fixed after the pilot: a kept check whose model proposed the same status said "Modelin önerisi (Sağlam) uygulanmadı"; it now says the status is unchanged (`shared/commands/kpis.py`, one new test).
+- Open: the Telegram client view itself; Decision Desk UI work (part C) in the decision-desk repository.
+
+Reading-audit figures (A2): merged (`c11d9dd`, fix `8c41e11`) and deployed on the Air 2026-12-20; full suite on the merge 1528 passed, 2 optional archive-replay tests skipped. The reading auditor now receives a compact OUR FIGURES block: value, unit, consolidated scope, period, method, and numerator or denominator when already stored. A missing value stays null with a known reason. A computed ratio may be checked against that block; a qualitative claim still needs a filing quote; an invented quote cannot pass. A1 evidence selection, figure audit, formulas and export are unchanged.
 
 - Offline WMT/MU replay, no AI call: WMT keeps the grading share-count window apart from the 5-year comparison window, FCF yield on fiscal year 2026-01-31 with `fcf_ttm_incomplete`, TTM operating margin and interest cover, and debt 64,292 million with finance-lease parts. MU keeps 3-year EPS growth null and latest FCF on TTM 2026-12-03. The block is about 4,000 characters, about $0.001 extra input per reading audit. This measures delivery, not an AI verdict.
 - Full suite in the isolated worktree: **1500 passed in 243.10 s**. No production write, merge, live AI run or publish.
 - Quote gate tightened on the same branch: a figures header, a null line and an unrelated ratio cannot pass; a qualitative claim still needs a filing quote; a mixed claim needs both. Full suite after that fix: **1505 passed in 223.65 s**. Not merged.
 
-Reading-audit evidence (A1): merged in PR #67 (`d969380`); not deployed. The reading auditor gets every claim word, the paragraph of each verified quote, and a 10-Q's Item 2 MD&A. If that section cannot be found, or the filing is a 10-K, it falls back to keyword excerpts without the old 60-word cut.
+Reading-audit evidence (A1): merged in PR #67 (`d969380`); deployed on the Air 2026-12-20. The reading auditor gets every claim word, the paragraph of each verified quote, and a 10-Q's Item 2 MD&A. If that section cannot be found, or the filing is a 10-K, it falls back to keyword excerpts without the old 60-word cut.
 
 - Offline rebuild from the local archive, no AI call: WMT run 2146 evidence delivery 0/6 before, 6/6 after. The +44 bp and −31 bp sentences keep their own scope headings. MU run 2148: two MD&A facts missing before, both present after. Reading input grows by about 5–11 thousand tokens; extra input cost about $0.01 per reading audit at the DeepSeek V4 Pro input price. This measures delivery, not an AI verdict.
 - Targeted tests: `tests/analysis/test_reading_evidence.py` plus the existing auditor, thesis, annual-evidence, debt and filing tests. Full suite in the isolated worktree: **1494 passed in 236.49 s**. No production write, merge, live AI run or publish.
