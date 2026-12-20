@@ -10,6 +10,30 @@ SERIES = ("gross_margin", "operating_margin", "net_margin", "fcf_margin",
           "capex_ocf", "interest_cover", "current_ratio", "capital_return",
           "capital_return_tangible", "dividend_payout", "stock_comp_revenue")
 CHANGES = ("revenue", "gross", "eps", "fcf_per_share", "shares")
+MISSING_REASONS = ("missing_input", "missing_stock_comp", "non_positive_base", "negative_end",
+                   "non_positive_denominator", "insufficient_history", "split_unverified")
+
+
+def _reason(row, key, code):
+    """Only explain a missing value from its actual calculation inputs; never replace the value."""
+    if row[key] is None and code is not None:
+        row.setdefault("missing_reasons", {})[key] = code
+
+
+def _fcf_reason(data):
+    if data.get("fcf") is not None:
+        return None
+    if data.get("sbc") is None and data.get("ocf") is not None and data.get("capex") is not None:
+        return "missing_stock_comp"
+    return "missing_input"
+
+
+def _ratio_reason(a, b):
+    if a is None or b is None:
+        return "missing_input"
+    if b <= 0:
+        return "non_positive_denominator"
+    return None
 
 
 def ratio(a, b):
@@ -67,7 +91,7 @@ def _returns(op, get, liquid, profit):
     assets, due = get("assets"), get("current_liabilities")
     tax = get("tax")
     if None in (op, assets, due, liquid, profit) or (profit > 0 and tax is None):
-        return None, None
+        return None, None, ("missing_input", "missing_input")
     # Same tax bounds and intangible hierarchy as measures.tangible_return.
     rate = min(max(tax / profit, 0), .35) if profit > 0 else .21
     capital = assets - due - liquid
@@ -76,7 +100,7 @@ def _returns(op, get, liquid, profit):
         intangible = (get("intangibles_indefinite") or 0) + (get("intangibles_finite") or 0)
     tangible = capital - (get("goodwill") or 0) - intangible
     after_tax = op * (1 - rate)
-    return ratio(after_tax, capital), ratio(after_tax, tangible)
+    return ratio(after_tax, capital), ratio(after_tax, tangible), (_ratio_reason(after_tax, capital), _ratio_reason(after_tax, tangible))
 
 
 def _period(v, end, data):
@@ -91,7 +115,7 @@ def _period(v, end, data):
     returns = _returns(op, get, liquid.value if liquid else None, v.comparison_pretax(end))
     tag = "AssetsCurrent" if v.taxonomy == "us-gaap" else "CurrentAssets"
     current = v._best(tag, v.currency, end, FORMS_QUARTER if end == v.ttm_end else FORMS_ANNUAL)
-    return dict(end=end, gross_margin=ratio(data["gross"], rev),
+    row = dict(end=end, gross_margin=ratio(data["gross"], rev),
                 operating_margin=ratio(op, rev), net_margin=ratio(data["net"], rev),
                 fcf_margin=ratio(fcf, rev), capex_ocf=ratio(data["capex"], data["ocf"]),
                 interest_cover=ratio(op, interest),
@@ -99,6 +123,18 @@ def _period(v, end, data):
                 capital_return=returns[0], capital_return_tangible=returns[1],
                 dividend_payout=ratio(div, fcf), no_dividend=None if div is None else div == 0,
                 stock_comp_revenue=ratio(data["sbc"], rev))
+    fcf_reason = _fcf_reason(data)
+    for key, a, b in (("gross_margin", data["gross"], rev), ("operating_margin", op, rev),
+                      ("net_margin", data["net"], rev), ("fcf_margin", fcf, rev),
+                      ("capex_ocf", data["capex"], data["ocf"]), ("interest_cover", op, interest),
+                      ("current_ratio", current.value if current else None, get("current_liabilities")),
+                      ("dividend_payout", div, fcf), ("stock_comp_revenue", data["sbc"], rev)):
+        cause = (fcf_reason if key in ("fcf_margin", "dividend_payout") and fcf is None else
+                 "missing_stock_comp" if key == "stock_comp_revenue" and data["sbc"] is None else _ratio_reason(a, b))
+        _reason(row, key, cause)
+    for key, cause in zip(("capital_return", "capital_return_tangible"), returns[2]):
+        _reason(row, key, cause)
+    return row
 
 
 def _history(facts, years, splits):
@@ -123,6 +159,8 @@ def _growth(rows, end, n, restructured=()):
     out = dict.fromkeys(CHANGES)
     out.update(years=n, start=start)
     if not start or end not in rows:
+        for key in CHANGES:
+            _reason(out, key, "insufficient_history")
         return out
     a, b = rows[start], rows[end]
     # F-07: the base year was last filed before a spin-off (or an event the share counts cannot explain) and the end year after
@@ -136,8 +174,24 @@ def _growth(rows, end, n, restructured=()):
         old, new = a.get(key), b.get(key)
         if old is not None and old > 0 and new is not None and new >= 0:
             out[key] = (new / old)**(1/n) - 1
+        elif old is not None and old <= 0:
+            _reason(out, key, "non_positive_base")
+        elif new is not None and new < 0:
+            _reason(out, key, "negative_end")
+        else:
+            causes = []
+            for r in (a, b):
+                if r.get(key) is not None:
+                    continue
+                if key in ("eps", "fcf_per_share") and (key == "eps" and r.get("_eps_split") or key == "fcf_per_share" and r.get("_shares_split")):
+                    causes.append("split_unverified")
+                elif key == "fcf_per_share" and _fcf_reason(r) == "missing_stock_comp":
+                    causes.append("missing_stock_comp")
+            _reason(out, key, causes[0] if causes else "missing_input")
     if a["shares"] and b["shares"]:
         out["shares"] = b["shares"] / a["shares"] - 1
+    else:
+        _reason(out, "shares", "split_unverified" if a.get("_shares_split") or b.get("_shares_split") else "missing_input")
     return out
 
 
@@ -150,6 +204,10 @@ def _align(rows, splits):
         for e in ends[:i+1]:
             r = rows[e]
             if factor is None:
+                if r["shares"] is not None:
+                    r["_shares_split"] = True
+                if r["eps"] is not None:
+                    r["_eps_split"] = True
                 r["shares"] = r["eps"] = None
             elif r["shares"]:
                 r["shares"] *= factor
@@ -193,9 +251,23 @@ def comparison(facts: Facts, market):
             state = "negative_fcf"
         elif fcf:
             duration = ratio(net, fcf / 3)
-    return dict(annual=annual, ttm=ttm, growth=growth, conversion_3y=ratio(fcf, total("net")),
-                conversion_ttm=ratio(data[end]["fcf"], data[end]["net"]) if ttm else None,
-                debt_years=duration, debt_state=state)
+    out = dict(annual=annual, ttm=ttm, growth=growth, conversion_3y=ratio(fcf, total("net")),
+               conversion_ttm=ratio(data[end]["fcf"], data[end]["net"]) if ttm else None,
+               debt_years=duration, debt_state=state)
+    if None in three:
+        fcf_cause = "insufficient_history"
+    elif fcf is None:
+        fcf_cause = ("missing_stock_comp" if any(_fcf_reason(data[y]) == "missing_stock_comp" for y in three)
+                     else "missing_input")
+    else:
+        fcf_cause = None
+    _reason(out, "conversion_3y", fcf_cause or _ratio_reason(fcf, total("net")))
+    if ttm:
+        _reason(out, "conversion_ttm", _fcf_reason(data[end]) or _ratio_reason(data[end]["fcf"], data[end]["net"]))
+    if state is None:
+        _reason(out, "debt_years", "missing_input" if not debt or not cash else
+                fcf_cause or _ratio_reason(debt.value - cash.value, fcf / 3 if fcf is not None else None))
+    return out
 
 
 def displaced_year(facts, figures):

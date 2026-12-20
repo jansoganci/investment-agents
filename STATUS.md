@@ -92,3 +92,12 @@ The figure and reading rule cards now tell the auditor to match scope (consolida
 With a trusted sibling Decision Desk checkout and Node 22+, run `DECISION_DESK_DIR=../decision-desk uv run pytest -q tests/analysis/test_comparison.py tests/export/test_comparison_bridge.py`. Without that variable only the Python side is tested.
 
 Decisions: [DECISIONS.md](DECISIONS.md) · Decision Desk: [its STATUS.md](https://github.com/jansoganci/decision-desk/blob/main/STATUS.md) · Older entries: `docs/archive/STATUS_HISTORY.md`
+
+## Schema 7 producer (B2) and offline contract acceptance (20 December)
+
+Tested in isolation from A2 and production, based on main `d969380` (A1 merged). The schema 7 reader is merged in [decision-desk #81](https://github.com/jansoganci/decision-desk/pull/81), commit `cfa97a4`, with the full repository `kapi` check passing. Live Cloudflare reader version is still unverified.
+
+- Store the actual PEG growth inputs, cap and period, project the stored FCF window and emit fixed missing-value reasons only where known at calculation time. Legacy unknown metadata stays unknown. New exports use schema 7; historical finalized weeks and formulas are unchanged.
+- Archived WMT/MU replay without AI: all previous numerical results, scores and warnings exactly match the baseline. WMT PEG 2.6109 uses growth 0.17690508 from 2023-01-31 to 2026-10-31; latest FCF uses FY ending 2026-01-31. MU PEG is unavailable (non-positive EPS base); latest FCF uses TTM ending 2026-12-03. Both Python and the merged JS validator accepted the replay; both rejected malformed or private fields. Isolated Decision Desk validation and build accepted the replay plus legacy documents.
+- Initial suite: 1516 passed, 2 source-archive identity tests failed because the snapshot had no Git metadata (235.66 s). After adding an isolated Git checkout, both failed tests and an additional finalized-week regression passed (3/3). Total distinct tests verified: 1519; a single clean full run in the final integrated checkout is still required.
+- No production database/card write, AI call, deployment or publication. A2 is separate; recheck the complete suite after integration. Verify the live reader before deploying/publishing schema 7, then run controlled WMT/MU acceptance.

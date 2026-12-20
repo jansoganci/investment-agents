@@ -33,7 +33,7 @@ def test_company_periods_round_trip(db, env):
         doc = cards.build(conn, "2026-W51", False, now=datetime(2026, 12, 16, tzinfo=timezone.utc))
     finally:
         conn.close()
-    assert doc["schema"] == 6
+    assert doc["schema"] == 7
     assert cards.write(doc)
     assert not cards.write(doc)
     loaded = json.loads(cards.path().read_text())

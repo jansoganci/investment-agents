@@ -282,7 +282,8 @@ def data_block(r: Result, source: dict, part=None) -> dict:
                      "lynch_dividend_ratio": _num(p.get("lynch_dividend_ratio")),
                      "fcf_yield": _num(p.get("fcf_yield")), "fcf_yield_latest": _num(p.get("fcf_yield_latest")),
                      "valuation_as_of": p.get("valuation_as_of"), "fx_as_of": p.get("fx_as_of"),
-                     "reasons": list(p.get("reasons") or []), "fcf_window": p.get("fcf_window") or {}}
+                     "reasons": list(p.get("reasons") or []), "fcf_window": p.get("fcf_window") or {},
+                     "peg_basis": p.get("peg_basis"), "peg_reason": p.get("peg_reason")}
     v = verdicts(p)
     data["price"]["verdict"] = {k: (x or NOT_COMPUTED) for k, x in v.items()}
     t = fcf_thresholds(p.get("ten_year"))
