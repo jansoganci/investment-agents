@@ -2,6 +2,18 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-20 | Git work stays off the production folder
+
+Status: active.
+
+Owner approved. The production folder stays on `main`. Development uses a separate worktree and branch. Air development needs explicit permission. A finished change is offered as a pull request; merge waits for the user's approval. After merge, tests are rerun and the branch and worktree are removed. Hermes updates production. If `gh` is missing, the pull request is opened on GitHub or its link is given. This replaces the earlier local `--no-ff` merge and the "no pull requests" rule.
+
+## 2026-12-20 | Reading audit receives the filing evidence
+
+Status: active scope decision; implementation on `fix/reading-audit-evidence`, not merged.
+
+Owner approved A1 after the WMT run 2146 review: six facts that are in the 10-Q never reached the reading auditor, because claim words were cut to the alphabetical first 60, every item shared one excerpt budget, and a verified quote's own paragraph was not always included. Scope: reading audit only. Remove the 60-word cut; always send the paragraph of each verified quote with its section heading; for a 10-Q send Item 2 MD&A once, without treating the table of contents as the section; if MD&A cannot be found, or the filing is a 10-K, fall back to keyword excerpts. Do not send a full 10-K. Keep the word-for-word quote check, the AI call count, figure audit, debt rules, thesis and sell gates, sampling, formulas and export. Out of scope: A2, passing computed KPIs to the auditor.
+
 ## 2026-12-19 | Thesis check: shared scope rule, audited reason, unconfirmed claims marked
 
 Status: active scope decision; implementation on a review branch, not merged.

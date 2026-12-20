@@ -1,8 +1,14 @@
 # Status
 
-Last update: 2026-12-19. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-20. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 ## Active work
+
+Reading-audit evidence (A1): tested on `fix/reading-audit-evidence`, not merged, not deployed. The production folder is back on `main` (`725813b`). Further work is in the worktree `~/investment-agents-wt/reading-audit-evidence`. The reading auditor now gets every claim word, the paragraph of each verified quote, and a 10-Q's Item 2 MD&A. If that section cannot be told from the table of contents, or the filing is a 10-K, it falls back to keyword excerpts without the old 60-word cut. Figure audit, quote checks, thesis and sell gates, formulas and export are unchanged. A2 is not started.
+
+- Offline rebuild from the local archive, no AI call: WMT run 2146 evidence delivery 0/6 before, 6/6 after. The +44 bp and −31 bp sentences keep their own scope headings. MU run 2148: two MD&A facts missing before, both present after. Reading input grows by about 5–11 thousand tokens; extra input cost about $0.01 per reading audit at the DeepSeek V4 Pro input price. This measures delivery, not an AI verdict.
+- Targeted tests: `tests/analysis/test_reading_evidence.py` plus the existing auditor, thesis, annual-evidence, debt and filing tests. Full suite in the isolated worktree: **1494 passed in 236.49 s**. No production write, merge, live AI run or publish.
+
 
 Debt figure audit: tested on `fix/debt-auditor-finance-leases`. WMT run 2145 (code `cb85f60`, entry 104) had a false debt FAIL because the figure rule omitted the finance leases approved in DECISIONS on 2026-12-18.
 
