@@ -1,10 +1,17 @@
 # Status
 
-Last update: 2026-12-20. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-21. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 ## Active work
 
-Telegram company-card format: proposed. Structured /analyze and /card response with separate tracking/thesis/audit state, valuation, warnings, saved thesis and break conditions, previous-entry comparison, audit detail and Decision Desk link; /analyze adds cost from the current run. No data or calculation changes. Hermes must forward all numbered command-output parts as printed, without AI summarization. Local focused presentation checks only; full suite and Telegram delivery acceptance pending.
+Yahoo index validation: proposed fix. The 2026-12-21 03:00 price job (run 2200, ok with partial rejects) refused all five recent rows of both ^GSPC and ^IXIC because every caret-prefixed symbol was classified as a rate. Only known Treasury yield symbols now receive rate checks; other index levels use existing equity-style checks. Five focused unit tests and two isolated in-memory storage regressions passed; the ten old rejects were reproduced. Full repository suite, merge, deployment and next live run pending. No production writes.
+
+2026-12-21 operational acceptance (owner's Hermes read-only report, not independently re-run here):
+- TCMB: run 2208 ok, 21 December 51.3241, archive hash and source/use link correct, no duplicate. Reader uses TCMB from 1 September and falls back to the previous TCMB observation, never Yahoo after that boundary. Live TCMB collection accepted; actual gold/BES transaction sample not tested.
+- GC=F: effective 18 December close 3677.89990234375, Sunday row rejected and no 19/20 December raw row. First newly completed trading day's close remains to be accepted.
+- Export-final: export run 2195 ok; publish run 2197 failed because the Decision Desk publishing clone was on a data branch, not main. Owner/Hermes to restore clean main safely, then separately accept schema 7 before publishing.
+
+Telegram company-card format: merged in [#70](https://github.com/jansoganci/investment-agents/pull/70) (`eeca86e`). Structured /analyze and /card response with separate tracking/thesis/audit state, valuation, warnings, saved thesis and break conditions, previous-entry comparison, audit detail and Decision Desk link; /analyze adds cost from the current run. No data or calculation changes. Hermes must forward all numbered command-output parts as printed, without AI summarization. Local focused presentation checks only; full suite and Telegram delivery acceptance pending.
 
 WMT + MU live AI pilot, 2026-12-20: tested on the Air at `8c41e11` (A1, A2, B2, debt rule and P1–P4 deployed; schema 19). The owner ran `/analyze WMT --audit` (run 2175, entry 117, 0.1532 $) and `/analyze MU --audit` (run 2176, entry 118, 0.1738 $) through Hermes, one after the other.
 
