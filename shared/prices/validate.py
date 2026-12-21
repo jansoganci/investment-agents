@@ -1,7 +1,7 @@
 """Checks on a Yahoo answer before any row is stored (Yahoo audit, F-02 / F-03 / F-07).
 
-A row that fails is not stored and is reported with a short reason; the rest of the answer is kept. No check knows a ticker:
-the rules depend on the kind of symbol (stock / fund, currency pair, future, crypto, rate) only.
+A row that fails is not stored and is reported with a short reason; the rest of the answer is kept.
+Validation rules depend on the kind of symbol (stock / fund / index, currency pair, future, crypto, rate).
 """
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from math import isfinite
 
 MAX_SPLIT = 200.0          # a split ratio outside 1/200 … 200 is not a real split
 FX_DAILY_MOVE = 0.25       # a currency pair that moves more than 25 % in one day is a bad row
-PRICE_JUMP = 10.0          # a stock / future close 10x above or below the last stored close (no split nearby) is a bad row
+PRICE_JUMP = 10.0          # a stock / index / future close 10x above or below the last stored close (no split nearby) is a bad row
 FX_RANGE = (1e-5, 1e5)
+# Yahoo uses a caret for both index levels and Treasury yields. Only known yield symbols get the rate checks.
+RATE_SYMBOLS = frozenset({"^IRX", "^FVX", "^TNX", "^TYX"})
 
 
 def kind(symbol: str) -> str:
@@ -20,11 +22,11 @@ def kind(symbol: str) -> str:
         return "fx"
     if s.endswith("=F"):
         return "future"
-    if s.startswith("^"):
+    if s in RATE_SYMBOLS:
         return "rate"
     if s.endswith("-USD") or s.endswith("-EUR"):
         return "crypto"
-    return "equity"  # stocks, funds, indexes written like XU100.IS
+    return "equity"  # stocks, funds and index levels (e.g. ^GSPC, ^IXIC, XU100.IS)
 
 
 def round_the_clock(symbol: str) -> bool:

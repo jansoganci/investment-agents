@@ -87,6 +87,23 @@ def test_a_day_that_has_not_closed_is_not_stored(db):
     assert prices.latest_close(db, "KO") == ("2026-10-01", 61.0)
 
 
+@pytest.mark.parametrize("symbol, friday, thursday", [
+    ("^GSPC", 7301.330078125, 7196.60009765625),
+    ("^IXIC", 24888.1796875, 24420.1796875),
+])
+def test_index_store_allows_high_closed_levels_and_keeps_history(db, symbol, friday, thursday):
+    raw = chart(["2026-12-17", "2026-12-18", "2026-12-20", "2026-12-21"],
+                [thursday, friday, friday, friday * 1.01], symbol=symbol)
+    before_monday_close = datetime(2026, 12, 21, 16, 0, tzinfo=timezone.utc)
+    report = []
+    assert prices.store(db, symbol, raw, now=before_monday_close, report=report) == 2
+    assert prices.latest_close(db, symbol) == ("2026-12-18", friday)
+    assert report == [f"{symbol} 2026-12-20 close: weekend bar"]
+    assert prices.store(db, symbol, raw, now=before_monday_close) == 0
+    assert db.execute("SELECT date, close FROM prices WHERE symbol=? ORDER BY date", (symbol,)).fetchall() == [
+        ("2026-12-17", thursday), ("2026-12-18", friday)]
+
+
 def test_history_is_kept_never_overwritten(db):
     prices.store(db, "KO", chart(["2026-10-01"], [61.0]), now=AFTER_CLOSE)
     assert prices.store(db, "KO", chart(["2026-10-01"], [99.0]), now=AFTER_CLOSE) == 0
