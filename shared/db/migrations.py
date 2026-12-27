@@ -851,18 +851,31 @@ CREATE TABLE radar_translations (
     PRIMARY KEY (input_hash, lang)
 );
 
--- One row per step of a translation attempt. A 'started' row is committed before the model is asked: a second run skips the
--- sentence and a killed run still used the try. Attempts used = 'started' rows minus 'not_sent' rows.
+-- One row per step of a translation attempt. A 'started' row is committed before the model is asked. One run translates at a
+-- time (a file lock), so a 'started' row with nothing after it was left by a run that died: the next run closes it as
+-- 'interrupted'. Tries used = 'started' minus 'not_sent' minus 'interrupted'.
 CREATE TABLE radar_translation_log (
     id         INTEGER PRIMARY KEY,
     input_hash TEXT NOT NULL,
-    status     TEXT NOT NULL CHECK (status IN ('started', 'succeeded', 'failed', 'not_sent')),
+    status     TEXT NOT NULL CHECK (status IN ('started', 'succeeded', 'failed', 'not_sent', 'interrupted')),
     reason     TEXT,
     run_id     INTEGER REFERENCES runs (id),
     created_at TEXT NOT NULL
 );
 CREATE INDEX radar_translation_log_hash ON radar_translation_log (input_hash, id);
 CREATE INDEX radar_translation_log_time ON radar_translation_log (created_at);
+
+-- Radar's money, the number its monthly ceiling is checked against. Before a call its worst case is added ('reserved'); when
+-- the real cost is known the difference is added ('settled', usually negative). A call whose cost is never learnt (a killed
+-- run, an outage) stays at its worst case, in that month only. `created_at` of both rows is the reservation's.
+CREATE TABLE radar_ai_spend (
+    id         INTEGER PRIMARY KEY,
+    run_id     INTEGER REFERENCES runs (id),
+    kind       TEXT NOT NULL CHECK (kind IN ('reserved', 'settled')),
+    usd        REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX radar_ai_spend_time ON radar_ai_spend (created_at);
 
 -- What a receiver has acknowledged. The newest row of (target, kind, key) is what it holds; the difference between that and
 -- the current view is the next batch. Nothing writes here until a delivery is acknowledged.
@@ -888,6 +901,10 @@ CREATE TRIGGER radar_translation_log_no_delete BEFORE DELETE ON radar_translatio
 BEGIN SELECT RAISE(ABORT, 'radar_translation_log is append-only: rows are never deleted'); END;
 CREATE TRIGGER radar_translation_log_no_update BEFORE UPDATE ON radar_translation_log
 BEGIN SELECT RAISE(ABORT, 'radar_translation_log is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_ai_spend_no_delete BEFORE DELETE ON radar_ai_spend
+BEGIN SELECT RAISE(ABORT, 'radar_ai_spend is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_ai_spend_no_update BEFORE UPDATE ON radar_ai_spend
+BEGIN SELECT RAISE(ABORT, 'radar_ai_spend is append-only: rows are never changed'); END;
 CREATE TRIGGER radar_deliveries_no_delete BEFORE DELETE ON radar_deliveries
 BEGIN SELECT RAISE(ABORT, 'radar_deliveries is append-only: rows are never deleted'); END;
 CREATE TRIGGER radar_deliveries_no_update BEFORE UPDATE ON radar_deliveries

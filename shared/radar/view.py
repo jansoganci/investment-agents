@@ -26,6 +26,7 @@ READS = {
 }
 
 DEFAULTS = {"window_days": 90, "batch_size": 50}
+TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a translation log row changes the tries used
 TRANSLATION_DEFAULTS = {"enabled": False, "monthly_max_usd": 0, "per_day_max": 600, "per_run_max": 200, "batch_size": 10,
                         "max_tokens": 16000, "max_attempts": 3, "hours_between": 20}
 
@@ -155,7 +156,7 @@ def build(conn: sqlite3.Connection, now: datetime | None = None) -> View:
     turkish = dict(conn.execute("SELECT input_hash, text FROM radar_translations WHERE lang = 'tr'"))
     tries: Counter = Counter()
     for digest, status in conn.execute("SELECT input_hash, status FROM radar_translation_log"):
-        tries[digest] += 1 if status == "started" else -1 if status == "not_sent" else 0
+        tries[digest] += TRY_WEIGHT.get(status, 0)
 
     rows, item_days = [], {}
     for (url, site, title, published, tags, sentence, companies, missing, created) in conn.execute(

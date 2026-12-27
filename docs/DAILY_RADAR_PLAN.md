@@ -355,8 +355,8 @@ Requirements:
 
 ### P2.1 as built
 
-Code: `shared/radar/`. Database step 22 adds three tables and changes nothing existing: `radar_translations`,
-`radar_translation_log`, `radar_deliveries`. The Eye, its recovery, the bulletin, the weekly export and the schedule are not
+Code: `shared/radar/`. Database step 22 adds four tables and changes nothing existing: `radar_translations`,
+`radar_translation_log`, `radar_ai_spend`, `radar_deliveries`. The Eye, its recovery, the bulletin, the weekly export and the schedule are not
 changed, and nothing calls Radar by itself.
 
 | Command | Does |
@@ -369,16 +369,30 @@ changed, and nothing calls Radar by itself.
 is asked once; a later model or prompt change does not ask it again. An answer with different numbers, advice, or no usable
 text is not stored. At most 3 tries, 20 hours apart, a retry on its own.
 
-**AI limits** (`settings.yaml`, `radar.translation`): off by default · Radar's own ceiling $10 a month, checked before every
-call against the worst case of that call · 600 sentences a day, 200 a run · the program-wide monthly limit on top. Two runs
-at the same moment cannot take the same sentence; they can each pass the ceiling check, so it can be passed by one call.
+**AI limits** (`settings.yaml`, `radar.translation`): off by default · Radar's own ceiling $10 a month · 600 sentences a day,
+200 a run · the program-wide monthly limit on top, unchanged.
+
+- **One run at a time.** A file lock (`radar-translate.lock`, beside the database) is held for the whole run and released by
+  the system when the process ends. A second run asks nothing and says why. So two runs cannot pass the daily limit or the
+  ceiling together.
+- **Money is set aside first.** Before each call its worst case is written to `radar_ai_spend`; the call is made only if it
+  fits under the ceiling. Afterwards the figure is corrected to the recorded cost.
+- **Worst case:** one request (no fallback model, no automatic resend) × the prices in `settings.yaml`; input tokens counted as
+  bytes of text plus 1,000, output as `max_tokens`. It holds as long as the listed prices do.
+- **No bound, no call:** a model without a listed price, or one through OpenRouter. So translation has no fallback: when the
+  first `cheap` model is down, it waits.
+- **Unknown cost stays counted.** A call with no token count (timeout, provider error, missing key, killed run) keeps its worst
+  case until the month ends.
+- **A killed run** leaves no lock and no stuck sentence: the next run closes its `started` rows as `interrupted` and gives the
+  try back. Its place in that day's limit is not given back, because the model may have been asked.
 
 **Cost, estimate, not measured:** about $1 a month at today's volume (606 posts a week), about $9 at ten times; the first fill
 of 90 days about $2–3 once, over about two weeks at 600 a day.
 
 **Known limits.**
-- The daily limit is read when a run starts: two runs at the same moment can pass it by up to one run's limit (200).
-- A run killed between the model's answer and the save pays for that call again after 20 hours.
+- A run killed between the model's answer and the save pays for that call again; the ceiling counts both.
+- The lock is for one machine and a local disk, which is where the database already has to be.
+- A long outage can use up part of the month's ceiling with calls that were probably never billed (about $0.02 each).
 - `build` and `status` read all articles each time; fine at today's size.
 - The view does not know whether a post's body was empty, because it may not read bodies: such a post shows `summary_status:
   none`.

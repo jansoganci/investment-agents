@@ -12,6 +12,9 @@ a frontend deploy, and incrementally. Scope: the Daily Radar feed only; the week
 - The Cloudflare budget is permanently $0 a month: no paid plan, no paid feature.
 - No portfolio data and no article body leaves the database. A Turkish sentence is made once and stored.
 - P2.1 is local code and tests with a stand-in model. P2.2 and P2.3 each need a separate go-ahead.
+- Confirmed after the independent review: the Turkish text is a translation of the Eye's English sentence; a model or prompt
+  change does not translate stored sentences again; Radar's AI ceiling is $10 a month and the program-wide budget is unchanged;
+  translation stays off by default.
 
 ## 2026-12-27 | P1.1 recovery of incomplete and failed processing
 

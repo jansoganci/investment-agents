@@ -194,10 +194,12 @@ def parse_json(text: str):
 
 def call(job: str, prompt: str, *, system: str = "", max_tokens: int | None = None, run=None, stock_id=None,
          model: str | None = None, conn=None, exclude_families: set | None = None, only_first: bool = False,
-         web_search: int | None = None) -> Reply:
+         web_search: int | None = None, retries: int | None = None) -> Reply:
     """`exclude_families`: models of these makers are skipped (the auditor never uses the writer's family).
     `only_first`: no fallback to the next provider (the strong-model test must know which model answered).
-    `web_search`: the most searches the model may run (Anthropic's web search tool); a provider that cannot search is skipped."""
+    `web_search`: the most searches the model may run (Anthropic's web search tool); a provider that cannot search is skipped.
+    `retries`: how often the provider library sends a failed request again on its own (None = its default, 2). A caller with a
+    hard money ceiling passes 0, so that one call is one request."""
     s = config.settings()
     own = conn is None
     conn = conn or dbmod.connect()
@@ -223,7 +225,8 @@ def call(job: str, prompt: str, *, system: str = "", max_tokens: int | None = No
                 outcomes.append("unknown")
                 continue
             try:
-                reply = backend(dict(entry, job=job, web_search=web_search), system, prompt, tokens)
+                extra = {} if retries is None else {"retries": retries}
+                reply = backend(dict(entry, job=job, web_search=web_search, **extra), system, prompt, tokens)
             except ProviderError as exc:
                 errors.append(f"{entry['provider']} {entry['model']}: {exc}")
                 outcomes.append(exc.outcome)

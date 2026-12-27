@@ -111,16 +111,6 @@ def test_a_failed_sentence_is_retried_later_on_its_own_and_given_up_after_three_
     assert statuses(NOW + timedelta(days=4)) == ["failed", "failed"]
 
 
-def test_a_sentence_someone_else_is_asking_is_left_alone_until_that_run_is_dead(db, on):
-    article(db, 1)
-    digest = view.sentence_hash("Copper output rose 3.6% in Chile.")
-    translate._log(db, None, digest, "started", None, NOW)
-    db.commit()
-    run(db, NOW + timedelta(hours=1))
-    assert on.calls == []
-    assert run(db, NOW + timedelta(hours=21)).translated == 1
-
-
 def test_radar_stops_at_its_own_monthly_ceiling(db, monkeypatch, on):
     radar_settings(monkeypatch, enabled=True, monthly_max_usd=0.001)
     article(db, 1)
@@ -135,7 +125,7 @@ def test_radars_ceiling_counts_only_radars_calls(db, monkeypatch, on):
         ai.log_reply(db, other, ai.Reply("", "deepseek", "deepseek-v4-flash", 1, 1, 5.0, "cheap"))
     article(db, 1)
     assert run(db).translated == 1
-    assert 0 < translate.month_spend(db) < 0.01
+    assert 0 < translate.month_spend(db, NOW) < 0.01
 
 
 def test_the_program_wide_limit_asks_nothing_and_costs_no_try(db, on):
