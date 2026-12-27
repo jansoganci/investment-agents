@@ -329,6 +329,11 @@ the page in P2.2.
 | P2.2 | **synchronization only**: sync command, ingest Worker, D1 schema, a development database first, then activation | anonymous requests are refused on every route; duplicate, out-of-order and interrupted deliveries end right; writes are measured against the limits; rollback written; sync scheduled in Hermes and watched for a week |
 | P2.3 | read API in Pages Functions and the page in Decision Desk ([design](RADAR_READ_API.md)) | read limits designed and measured; live check on phone and desktop; a stopped sync shows as stale, not as empty; the existing "Piyasa Radarı" page is not broken |
 
+**Still to build on the daily screens** (shown as "—" until then; each needs its own design and approval;
+[data and cost](RADAR_READ_API.md#missing-backend-capabilities)): event clustering with repeats and conflicts · directional
+analysis per topic and horizon, with evidence · macro · themes · daily sector and company views (the entities exist; only
+companies appear on post cards and in search) · Turkish summaries (built, off) · scan slot and retry times.
+
 P2.2 is built in five packages, A to E ([RADAR_SYNC.md](RADAR_SYNC.md#packages)): local code and tests · resources ·
 credentials · controlled first sync · activation. Each phase and each package starts only when the owner says so.
 

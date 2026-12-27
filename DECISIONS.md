@@ -2,6 +2,16 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2.3: build the read API and the daily screens
+
+Status: active (approved; pull request open, not merged). Reason: the design is approved and the screens can be built and
+tested while the first fill runs. Scope: P2.3b and P2.3c. [Design](docs/RADAR_READ_API.md).
+
+- **Screens** the approved prototype's layout; a field nothing produces yet shows "—".
+- **Backfill** the remaining first fill uses 5 records per batch.
+- **Roadmap** event grouping, direction, macro, themes, Turkish summaries and scan slots stay listed until each is built.
+- **Not included** deploy, merge, the production D1 binding, scheduled sync and paid AI: each needs its own go-ahead.
+
 ## 2026-12-27 | P2.2: dev switched off, production prepared on the Air
 
 Status: active (approved). Reason: I want Radar running on the Air, not a second environment. Scope: P2.2.

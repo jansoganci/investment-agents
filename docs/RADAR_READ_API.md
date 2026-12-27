@@ -1,6 +1,7 @@
 # Radar read API and page (P2.3a, technical design)
 
-2026-12-27 · Design only, nothing built. Design reference: the approved prototype `Piyasa-Radari-Gunluk.html` (private; not in
+2026-12-27 · Approved; P2.3b and P2.3c built in [decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95) (open, not
+merged, no D1 binding, never run on real data). Design reference: the approved prototype `Piyasa-Radari-Gunluk.html` (private; not in
 Git, it holds article text). Data: [RADAR_CONTRACT.md](RADAR_CONTRACT.md) · cloud copy: [RADAR_SYNC.md](RADAR_SYNC.md) · plan:
 [DAILY_RADAR_PLAN.md](DAILY_RADAR_PLAN.md).
 
@@ -93,20 +94,20 @@ completed sync; `null` until the first fill is done. `incomplete` is true while 
 
 | Route | Parameters | Returns | D1 rows read |
 |---|---|---|---|
-| `status` | none | `latest_days` (two newest days with posts), `window`, `sources` (last scan per source), `pending_translations` | about 10 |
+| `status` | none | `latest_days` (two newest days with posts), `window`, `sources` (last scan per source), `undated`, `pending_translations` | about 10 |
 | `posts` | `from`, `to` (at most 7 days), or `day=unknown`; `cursor`; `limit` (at most 200) | `posts`, `next` | one per post |
 | `days` | `from`, `to` (at most 90 days; default 14) | the stored day records | one per day |
 
 A post is the `radar.v1` item with nothing added: `id, source, url, title, published_at, first_seen_at, day, text_status,
 summary_status, summary_en, summary_tr, tags, entities`. Order: `day`, `sort_at`, `id`, newest first (index `items_day`).
 
-Errors: `400 bad_request` · `401 unauthorized` · `404 not_found` · `503 unavailable` (no database, unknown schema version, a
+Errors: `400 bad_request` · `401 unauthorized` · `404 not_found` · `405 method_not_allowed` · `503 unavailable` (a setting or the database missing, unknown schema version, a
 quota). A non-JSON answer means an expired Access session or an exhausted free limit; the page says so and keeps no half data.
 
 Later fields (event, direction) are added, never renamed; absent means unknown. A breaking change is `radar.read.v2`.
 
-**Security.** The function checks the Access token (signature, audience of the `karar` application, issuer, expiry) and
-refuses when it cannot. No CORS. `Cache-Control: private, max-age=60`. The D1 binding (`radar-prod`) exists on production
+**Security.** The function checks the Access token (signature, audience of the `karar` application, issuer, expiry, a
+signed-in e-mail) and refuses when it cannot. No CORS. `Cache-Control: private, max-age=60`. The D1 binding (`radar-prod`) exists on production
 only; D1 has no read-only binding, so a test keeps the code free of writes. Previews have no database and use a made-up sample.
 
 ## Free-limit budget ($0)
@@ -152,4 +153,9 @@ design and approval.
 | P2.3d | live check on phone and desktop, stale warning, rows and CPU measured |
 | later | Turkish summaries · events and direction · macro and themes · scan slots, each on its own approval |
 
-`/agents/` would open on Günlük radar, as in the prototype; `#/trend`, `#/kesif` and `#/saglik` keep working.
+`/agents/` opens on Günlük radar when the daily data answers and holds a day; otherwise on Trendler, as before. `#/trend`,
+`#/kesif` and `#/saglik` keep working.
+
+**As built, beyond the design:** the newest day is chosen on opening (the prototype chose the first); the code is in
+`sunucu/radar-api.js`, `functions/api/radar/` and `site/agents/gunluk.js`, with `analiz.js` routing to it. The settings the
+function needs: D1 binding `RADAR_DB`, variables `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`.
