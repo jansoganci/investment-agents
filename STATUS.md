@@ -4,14 +4,13 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (host name detached, token disabled,
-nothing deleted). Production: database, Worker, Access application (only the `radar-prod` token) and
-`radar-ingest.truecost.lol` set up and read back 2026-12-27; anonymous request refused by Access (owner's check), **token not
-yet tried**. `token_expires` for
-`settings.yaml`: 2027-12-27, to be set when sync is enabled. The Air runs code older than Radar (owner's check); sync is off. [What exists](docs/RADAR_SYNC.md#what-exists).
+Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
+side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
+Next: the owner runs the first send, one batch of ten records. Sync and translation stay off, nothing is scheduled.
+`token_expires` for `settings.yaml`: 2027-12-27, to be set when sync is enabled. [What exists](docs/RADAR_SYNC.md#what-exists).
 
-Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), not
-deployed on the Air. [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
+Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), on the
+Air since 2026-12-27 (5345 posts in the window, no Turkish sentence yet). [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
 P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 

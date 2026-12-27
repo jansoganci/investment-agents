@@ -5,7 +5,7 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
 **State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
-anonymous request is refused by Access. The token has not been tried: the Air still runs code older than Radar. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+anonymous request is refused by Access and the Air's token reaches it. Nothing has been sent yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
@@ -13,8 +13,8 @@ anonymous request is refused by Access. The token has not been tried: the Air st
 |---|---|---|---|
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
-| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod set up, token not yet tried |
-| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | not started |
+| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod done |
+| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | prepared: one batch of ten records, then stop |
 | E | Hermes job, one week of watching | D | not started |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
@@ -34,7 +34,9 @@ Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
 | Host name `radar-ingest.truecost.lol` | custom domain, attached after the three above read back correctly; no route, `workers.dev`, preview URL or cron |
 
 Checked by me on 2026-12-27: an anonymous `GET /v1/state` answered 401 with Access's own page, so it did not reach the
-Worker. Not yet checked: that the token's request reaches `GET /v1/state` (the Air has no `shared.radar` yet).
+Worker. Later the same day I updated the Air (`665a3d9`, database step 22) and `GET /v1/state` with its token answered: not
+initialised, not paused, no row written. `worker_version` reads `unknown` only because the Worker has no `WORKER_VERSION`
+variable; which code runs is shown by the module hashes.
 
 **Dev, switched off**
 
@@ -56,6 +58,13 @@ spend the account's daily requests.
 
 Because there is no rehearsal, these are first seen on production: the real D1's row counts, CPU time against the free 10 ms,
 the triggers, and Access's token fields for a service token.
+
+## First send
+
+One batch of ten records, run once by hand on the Air. The client has no option for that, so the run sets
+`daily_request_limit: 1`, `batch_size: 10` and `enabled: true` in its own memory only; `settings.yaml` stays off and nothing is
+scheduled. It runs `--init`, one ordinary sync (committed as not complete) and `--verify`. Tried beforehand against the Worker
+on Node with made-up records. The full first fill is a separate decision.
 
 ## Flow
 
