@@ -68,3 +68,26 @@ Prototype pitfalls: IDs and dates inferred from row order, single-topic lines an
 ### Owner preferences awaiting confirmation
 
 Private single-reader site with title, link, short summary and tags only plus approved derived metadata. Direction across all five domains with explicit metric. Separate price-only observations. Aim for refresh after each of three scans. Code checks for every record, second model for highlights. Proposed Radar ceiling USD 10/month within existing total budget, measure before approval and preserve collection if exhausted. Dragonomi target 2027-01-05 subject to access tests, no automatic enablement. Keep Sunday Research running until replacement is live and accepted. No change to these settings in this PR.
+
+## P1 handoff
+
+Owner decisions recorded 2026-12-27. These six choices govern P1 and its downstream consumers. Other preferences above remain proposals.
+
+| Choice | P1 evidence | Operational rule |
+|---|---|---|
+| 1B | Per-pass issue summary plus Istanbul daily totals | Routine success stays quiet. Evening digest later. |
+| 2A | Preserve transient failure and subsequent attempt separately | Retry only during the next scheduled pass. No extra timer, bypass or automatic login retry. |
+| 3A | One aggregate warning payload for the whole pass, including source, counts and reasons | One unreadable article is enough. Include partial text. Preserve existing safety warnings. No per-item spam. |
+| 4A | Retain sanitized attempts and item history indefinitely | No expiry or duplicate article bodies. |
+| 5 | Read-only daily, seven-day and unresolved issue queries | Later Hermes commands: /tarama, /tarama 7, /tarama_hata. No /tara. |
+| 6A | Track text_missing as unresolved and recoverable even when already seen | Only after session recovery. No active refetch in P1. Preserve original evidence and link later resolution. |
+
+### Claude implementation prompt
+
+Implement only P1 scan observability in jansoganci/investment-agents after owner dispatch. Read AGENTS.md, the approved decisions and section 5A of this plan at the supplied documentation commit. If the planning PR is open, read it separately and base the implementation branch on current main in an isolated worktree. Do not modify or merge the documentation branch. Report the proposed schema, file list, risks and test strategy before coding, respecting repository approval rules. No stock-specific behavior changes.
+
+1. Persist per-source attempts and item outcomes using existing run IDs and migration conventions. Keep timestamps UTC and report days in Europe/Istanbul. Preserve source identity, retry lineage and first discovery. Do not infer scheduled slots from time alone. Mark unknown trigger, missing evidence or incomplete discovery explicitly. No invented historical scans.
+2. Follow the reconciliation and failure paths in section 5A. Commit progress atomically with item writes. Preserve completed work on abort. Account for the current popped item and unattempted queue. Never turn an unknown total into zero. Derive daily distinct candidates separately from attempts. Keep acquisition, summaries and tagging separate. Treat unavailable processing evidence as unknown.
+3. Provide local read-only queries for today, seven Istanbul calendar days including today, and unresolved items. Produce a sanitized, testable aggregate warning result for one or more unreadable items across sources. Preserve historical failures after resolution. Use the existing transient retry path. Do not change scheduling, login behavior, outbound notification delivery or fetch volume.
+4. Include isolated migration, rollback and repeat-run tests plus all section 5A fixtures. Demonstrate one failed URL recovered next pass (two attempts, one distinct URL, zero open failures), one text_missing still visible after a later quiet pass, and one unreadable item triggering exactly one aggregate warning. Test two sources failing together, interrupted work, cross-midnight activity and absence of secrets. Confirm no additional model calls.
+5. Run focused tests and the full suite on disposable data. Provide a redacted reconciliation example, actual test results, migration and rollback notes, known limits, branch and head SHA. Open one implementation PR after checks pass and stop for independent review. Do not merge, deploy, operate the Air, touch live data or credentials, change model settings, add Telegram commands, build UI, publish data, run historical backfill or alter Sunday Research.
