@@ -181,8 +181,8 @@ def _problem(english: str, turkish) -> str | None:
 
 
 def translate_pending(conn, run, now: datetime | None = None) -> Stats:
-    """Translate what has no Turkish text yet, within the limits. A model or budget problem never raises."""
-    now = now or clock.now_utc()
+    """Translate what has no Turkish text yet, within the limits. A model or budget problem never raises.
+    `now` fixes the time for a test; without it the clock is read again before every call."""
     settings = cfg()["translation"]
     stats = Stats()
     if not settings["enabled"]:
@@ -196,8 +196,9 @@ def translate_pending(conn, run, now: datetime | None = None) -> Stats:
         return _translate(conn, run, now, settings, stats)
 
 
-def _translate(conn, run, now: datetime, settings: dict, stats: Stats) -> Stats:
+def _translate(conn, run, fixed: datetime | None, settings: dict, stats: Stats) -> Stats:
     """The work of the one run that holds the lock."""
+    now = fixed or clock.now_utc()
     _close_dead_runs(conn, run.id, now)
     todo = pending(conn, now)
     room = max(0, min(settings["per_run_max"], settings["per_day_max"] - _asked_today(conn, now)))
@@ -208,8 +209,12 @@ def _translate(conn, run, now: datetime, settings: dict, stats: Stats) -> Stats:
     batches += [[row] for row in [r for r in todo if r[2]][: room - len(taken)]]      # a failed sentence is asked again on its own
 
     for batch in batches:
+        at = fixed or clock.now_utc()     # a run can cross midnight or a month's end: each call is booked at its own time
+        if _asked_today(conn, at) + len(batch) > settings["per_day_max"]:
+            stats.note = f"the daily translation limit is reached ({settings['per_day_max']}); nothing more was asked"
+            break
         payload = json.dumps({str(n): row[1] for n, row in enumerate(batch)}, ensure_ascii=False)
-        spent = month_spend(conn, now)
+        spent = month_spend(conn, at)
         try:
             most = _worst_case(payload, settings["max_tokens"], conn)
         except (ai.AIError, CostUnknown) as error:            # for example a model chosen with /model that has no price
@@ -218,11 +223,11 @@ def _translate(conn, run, now: datetime, settings: dict, stats: Stats) -> Stats:
         if spent + most > settings["monthly_max_usd"]:
             stats.note = f"Radar's monthly AI limit is reached (${spent:.2f} of ${settings['monthly_max_usd']}); nothing more was asked"
             break
-        claimed = _claim(conn, run.id, batch, now)
+        claimed = _claim(conn, run.id, batch, at)
         if not claimed:
             continue
         payload = json.dumps({str(n): row[1] for n, row in enumerate(claimed)}, ensure_ascii=False)
-        stamp = clock.utc_iso(now)
+        stamp = clock.utc_iso(at)
         calls_before = conn.execute("SELECT coalesce(max(id), 0) FROM ai_calls").fetchone()[0]
         _charge(conn, run.id, "reserved", most, stamp)
         conn.commit()                    # set aside before the model is asked: a killed run leaves it counted
@@ -234,7 +239,7 @@ def _translate(conn, run, now: datetime, settings: dict, stats: Stats) -> Stats:
             _settle(conn, run.id, most, calls_before, stamp, sent=sent)
             status, reason = ("failed", "all_models_cut" if error.only_cut else "model_unavailable") if sent else ("not_sent", "not_sent")
             for digest, _, _ in claimed:
-                _log(conn, run.id, digest, status, reason, now)
+                _log(conn, run.id, digest, status, reason, at)
             conn.commit()
             stats.failed += len(claimed) if sent else 0
             if error.only_cut:
@@ -255,11 +260,11 @@ def _translate(conn, run, now: datetime, settings: dict, stats: Stats) -> Stats:
                 conn.execute("INSERT OR IGNORE INTO radar_translations (input_hash, lang, text, model, prompt_version, run_id, "
                              "created_at) VALUES (?, 'tr', ?, ?, ?, ?, ?)",
                              (digest, " ".join(text.split()), f"{reply.provider}:{reply.model}", PROMPT_VERSION, run.id,
-                              clock.utc_iso(now)))
+                              clock.utc_iso(at)))
                 stats.translated += 1
             else:
                 stats.failed += 1
-            _log(conn, run.id, digest, "succeeded" if problem is None else "failed", problem, now)
+            _log(conn, run.id, digest, "succeeded" if problem is None else "failed", problem, at)
         conn.commit()
 
     stats.waiting = sum(1 for digest, _, _ in todo

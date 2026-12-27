@@ -2,12 +2,12 @@
 
 import subprocess
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-from shared import ai, runlog
+from shared import ai, clock, runlog
 from shared.ai import ProviderError, backends
 from shared.ai.fake import FakeAI
 from shared.radar import translate, view
@@ -120,6 +120,65 @@ def test_a_radar_call_is_one_request(db, monkeypatch):
     article(db, 1)
     run(db)
     assert options == [{"max_retries": 0}]
+
+
+# --- a run that crosses midnight ------------------------------------------------------------------------------------------
+
+def crossing(monkeypatch, start, after_first_call, **limits):
+    """A run with one sentence a call, whose clock moves to `after_first_call` while the first call is out."""
+    radar_settings(monkeypatch, enabled=True, batch_size=1, **limits)
+    now = [start]
+    monkeypatch.setattr(clock, "now_utc", lambda: now[0])
+
+    def model(job, system, prompt):
+        now[0] = after_first_call
+        return turkish(job, system, prompt)
+    return FakeAI(model, output_tokens=16000).install(monkeypatch), now
+
+
+def run_on_the_clock(db):
+    with runlog.run(translate.JOB) as r:
+        return translate.translate_pending(db, r)
+
+
+def logged(db, table, column, value):
+    return [r[0] for r in db.execute(f"SELECT created_at FROM {table} WHERE {column} = ? ORDER BY id", (value,))]
+
+
+def test_a_call_after_the_utc_month_ends_is_counted_in_the_new_month(db, monkeypatch):
+    before = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    after = datetime(2027, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
+    fake, _ = crossing(monkeypatch, before, after, monthly_max_usd=0.03)     # each month has room for one call, not two
+    article(db, 1, sentence="Output rose 1%.")
+    article(db, 2, sentence="Output rose 2%.")
+    assert run_on_the_clock(db).translated == 2 and len(fake.calls) == 2
+    assert logged(db, "radar_ai_spend", "kind", "reserved") == ["2026-12-31T23:59:59Z", "2027-01-01T00:00:01Z"]
+    one_call = db.execute("SELECT cost_usd FROM ai_calls ORDER BY id LIMIT 1").fetchone()[0]
+    december = db.execute("SELECT sum(usd) FROM radar_ai_spend WHERE created_at < '2027-01-01'").fetchone()[0]
+    assert december == pytest.approx(one_call) and translate.month_spend(db, after) == pytest.approx(one_call)
+
+
+def test_the_new_months_ceiling_still_holds_after_the_boundary(db, monkeypatch):
+    before = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    after = datetime(2027, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
+    fake, _ = crossing(monkeypatch, before, after, monthly_max_usd=0.03)
+    for n in (1, 2, 3):
+        article(db, n, sentence=f"Output rose {n}%.")
+    stats = run_on_the_clock(db)
+    assert len(fake.calls) == 2 and "monthly AI limit" in stats.note and translate.month_spend(db, after) <= 0.03
+
+
+def test_a_call_after_istanbul_midnight_counts_toward_the_new_day(db, monkeypatch):
+    before = datetime(2026, 12, 27, 20, 59, 59, tzinfo=timezone.utc)         # 23:59:59 in Istanbul
+    after = datetime(2026, 12, 27, 21, 0, 1, tzinfo=timezone.utc)            # 00:00:01 the next day
+    fake, _ = crossing(monkeypatch, before, after, per_day_max=2)
+    article(db, 1, sentence="Output rose 1%.")
+    article(db, 2, sentence="Output rose 2%.")
+    run_on_the_clock(db)
+    assert logged(db, "radar_translation_log", "status", "started") == ["2026-12-27T20:59:59Z", "2026-12-27T21:00:01Z"]
+    article(db, 3, sentence="Output rose 3%.")
+    article(db, 4, sentence="Output rose 4%.")
+    assert run_on_the_clock(db).translated == 1 and len(fake.calls) == 3      # the new day had one place left
 
 
 # --- a run that dies ------------------------------------------------------------------------------------------------------

@@ -375,6 +375,9 @@ text is not stored. At most 3 tries, 20 hours apart, a retry on its own.
 - **One run at a time.** A file lock (`radar-translate.lock`, beside the database) is held for the whole run and released by
   the system when the process ends. A second run asks nothing and says why. So two runs cannot pass the daily limit or the
   ceiling together.
+- **Each call has its own time.** A run can cross midnight or a month's end, so the clock is read again before every call:
+  the money goes to the UTC month and the sentences to the Istanbul day in which it was set aside, and both limits are checked
+  against those.
 - **Money is set aside first.** Before each call its worst case is written to `radar_ai_spend`; the call is made only if it
   fits under the ceiling. Afterwards the figure is corrected to the recorded cost.
 - **Worst case:** one request (no fallback model, no automatic resend) × the prices in `settings.yaml`; input tokens counted as
