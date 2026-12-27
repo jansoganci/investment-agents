@@ -2,13 +2,23 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2.2: dev switched off, production prepared on the Air
+
+Status: active (approved). Reason: I want Radar running on the Air, not a second environment. Scope: P2.2.
+[What exists](docs/RADAR_SYNC.md#what-exists).
+
+- **Dev** host name detached and token disabled; database, Worker and Access application kept idle. Nothing deleted.
+- **No rehearsal** the first real run is on production; the D1 copy can be rebuilt from the Air.
+- **Production order** database and Worker without an address, then my token on the Air, then Access, then the host name.
+- **Not included** updating the Air, turning sync on and the first fill: each needs its own go-ahead.
+
 ## 2026-12-27 | P2.2 package B: Workers Free confirmed, dev resources only, no address before Access
 
 Status: active (approved; dev resources made). Reason: nothing should be reachable before something guards it, and nothing is
 made before it is needed. Scope: P2.2 package B. [What exists](docs/RADAR_SYNC.md#what-exists).
 
 - **Plan** Workers Free, read by the owner in the dashboard. Replaces "Plan unknown" below.
-- **Dev first** `radar-dev` and `radar-ingest-dev` only; production resources later, each with its own go-ahead.
+- **Dev first** (superseded by the entry above) `radar-dev` and `radar-ingest-dev` only; production resources later.
 - **No address yet** the host name moves from package B to package C and is attached after the Access application.
 
 ## 2026-12-27 | P2.2 synchronization: design, phase boundaries and limits

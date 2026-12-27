@@ -4,37 +4,53 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture). Decisions:
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
-**State: package A merged; of package B only the dev database and the dev Worker exist, the Worker without an address. No
-Access application or token exists, nothing is scheduled, and sync is off (`radar.sync.enabled: false`).**
+**State: package A merged. Dev is switched off. The production database and Worker exist, the Worker without an address;
+production has no Access application or token yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
 | | Content | Needs | State |
 |---|---|---|---|
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
-| B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | dev done; prod not started |
-| C | two Access applications (Service Auth only), then the two host names, two service tokens, `.env` on the Mac (dev) and the Air (prod) | B; I enter the secrets | not started |
-| D | rehearsal on dev, then the first fill | C, P2.1 deployed on the Air | not started |
+| B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
+| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod waits for its token |
+| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | not started |
 | E | Hermes job, one week of watching | D | not started |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
 
 ## What exists
 
-Made on 2026-12-27 by hand through the Cloudflare connector:
+Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
+
+**Production**
 
 | Resource | State |
 |---|---|
-| D1 `radar-dev` (`629c6363-be05-43b1-972d-996ea8283725`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; no record. Its schema has the same fingerprint as the file applied to a local SQLite |
-| Worker `radar-ingest-dev` | the four modules of `src/` as at `e0e4ef3` (same hashes), bound to `radar-dev`; the three `ACCESS_*` values empty |
+| D1 `radar-prod` (`574dbf99-484c-4be9-80f6-93fd1a21471f`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; schema fingerprint equals the file; no record |
+| Worker `radar-ingest` | the four modules of `src/`, same hashes as `main`; bound to `radar-prod`; the three `ACCESS_*` values empty |
+| Address, Access application, token | none yet. Order: token `radar-prod` (made by me, entered on the Air by me), Access application that admits only it, the Worker's `ACCESS_*` values, and the host name only after those read back correctly |
 
-The Worker has no address: `workers.dev` and preview URLs off, no route, no custom domain, no DNS record, no cron. It has
-not received a request. The triggers exist in D1 but have not been exercised there.
+**Dev, switched off**
 
-A host name waits for its Access application (package C): without one, every anonymous request would reach the Worker and
-spend the account's daily requests, even though the answer is a refusal.
+| Resource | State |
+|---|---|
+| Host name | detached: no custom domain, DNS record, route, `workers.dev`, preview URL or cron |
+| Service token `radar-dev` | disabled, never used; its secret is on the Mac and no longer accepted |
+| D1 `radar-dev`, Worker `radar-ingest-dev`, Access application | kept, idle; no record in the database |
 
-To undo: delete the Worker, then the database (it holds only the schema), and put the placeholder back in `wrangler.jsonc`.
+Idle resources cost no request and no row; they count only against the free limits on how many may exist. To use dev again:
+enable the token, then attach the host name (the Access application is still in place). Removing dev for good is a separate
+decision.
+
+**To undo production:** detach the host name, disable the token, delete the Access application, the Worker and the database
+(it can be rebuilt from the Air), and put the placeholder back in `wrangler.jsonc`.
+
+A host name is never attached before its Access application: without one, every anonymous request would reach the Worker and
+spend the account's daily requests.
+
+Because there is no rehearsal, these are first seen on production: the real D1's row counts, CPU time against the free 10 ms,
+the triggers, and Access's token fields for a service token.
 
 ## Flow
 
@@ -170,7 +186,7 @@ sent three times at once counted once; a completed sync refused a new batch and 
 once, one passed. D1's own row counts never exceeded the charge: 253 of 253 for 25 new items, 653 of 753 and 328 of 603 when
 entities were added and removed, 24 of 54 for a repair.
 
-Package D still has to measure or confirm on the development resources:
+Package D still has to measure or confirm, on production since dev is off:
 
 - the real D1's `rows_written` and size;
 - CPU time per request against the free 10 ms (the emulator does not limit it);

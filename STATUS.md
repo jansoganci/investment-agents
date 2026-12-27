@@ -4,11 +4,10 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar P2.2 (synchronization): package A **merged** ([#77](https://github.com/jansoganci/investment-agents/pull/77),
-1828 passed, 7 skipped), not deployed on the Air. Package B, dev only: `radar-dev` database and `radar-ingest-dev` Worker
-exist, without an address and not yet called (read back 2026-12-27). Workers plan: Free, read by the owner. No production
-resource, Access application, token or schedule; sync is off. Next, on the owner's go-ahead: package C.
-[What exists](docs/RADAR_SYNC.md#what-exists).
+Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (host name detached, token disabled,
+nothing deleted). Production: `radar-prod` database and `radar-ingest` Worker exist, without an address (read back
+2026-12-27). Waiting for the owner's `radar-prod` token on the Air; then Access, then the host name (approved). The Air is
+not updated and its state is not confirmed; sync is off. [What exists](docs/RADAR_SYNC.md#what-exists).
 
 Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), not
 deployed on the Air. [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
