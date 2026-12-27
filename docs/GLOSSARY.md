@@ -550,3 +550,13 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | günün tekil yeni adresleri | `distinct` · `occurrences` · `attempts` · `collected` · `outstanding` · `final` · `unexplained` | `report.reconcile` |
 | birleşik uyarı | `WARNING` bloğu (`Result.warning`) | tur mesajı |
 
+## Kod ve veritabanı adları (P1.1 kurtarma, 2026-12-27)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| yarım kalanı yeniden deneme | `recovery` · `stage`: `text` / `summary` / `companies` / `tags` / `inbox` | `agents/eye/recovery.py` |
+| deneme kaydı | `eye_recovery` · `attempt` · `status`: `started` / `succeeded` / `failed` / `closed` / `not_sent` / `exhausted` | veritabanı adımı 21 |
+| hakkı bitti | `exhausted` · raporda `Given up on` | |
+| makalenin ilk hali | `eye_originals` | |
+| deneme sınırları | `eye.recovery`: `max_attempts` · `hours_between` · `per_pass` | `settings.yaml` |
+

@@ -485,16 +485,16 @@ def test_a_switched_off_step_is_not_attempted(db, started, monkeypatch):
     assert states(db, "companies") == [("not_attempted", "stage_disabled", None)]
 
 
-def test_an_unusable_summary_is_a_failure_that_is_not_retried(db, started, monkeypatch):
+def test_an_unusable_summary_is_a_failure_that_will_be_retried(db, started, monkeypatch):
     model(monkeypatch, line="")
     one_post(started)
     result = ai_pass(db, started)
-    assert states(db, "summary")[-1] == ("failed", "unusable_answer", 0)
+    assert states(db, "summary")[-1] == ("failed", "unusable_answer", 1)
     assert states(db, "inbox") == [("not_attempted", "no_summary", None)]
     assert "Processing failures: 1 (summary 1)" in result.message()
 
 
-def test_every_model_cut_is_a_failure_even_where_an_empty_answer_is_stored(db, started, monkeypatch):
+def test_every_model_cut_is_a_failure_and_stores_no_empty_company_list(db, started, monkeypatch):
     companies_on(monkeypatch)
 
     def every_model_cut(*args, **kwargs):
@@ -503,9 +503,9 @@ def test_every_model_cut_is_a_failure_even_where_an_empty_answer_is_stored(db, s
     monkeypatch.setattr(ai, "call", every_model_cut)
     one_post(started)
     ai_pass(db, started)
-    assert states(db, "summary")[-1] == ("failed", "all_models_cut", 0)
-    assert states(db, "companies")[-1] == ("failed", "all_models_cut", 0)
-    assert q(db, "SELECT companies FROM articles") == [("[]",)]          # stored as before
+    assert states(db, "summary")[-1] == ("failed", "all_models_cut", 1)
+    assert states(db, "companies")[-1] == ("failed", "all_models_cut", 1)
+    assert q(db, "SELECT companies FROM articles") == [(None,)]          # not "asked, none found"
 
 
 def test_an_unusable_company_answer_is_a_failure_that_is_retried(db, started, monkeypatch):
@@ -520,7 +520,7 @@ def test_with_no_model_the_one_asked_fails_and_the_rest_stay_pending(db, started
     listing(started, "a", "b")
 
     def down(*args, **kwargs):
-        raise ai.AIError("no key")
+        raise ai.AIError("no key", outcomes=("refused",))
 
     monkeypatch.setattr(ai, "call", down)
     ai_pass(db, started)
@@ -569,7 +569,7 @@ def test_an_inbox_that_cannot_be_written_is_a_failure_and_still_an_error(db, sta
     result = run.Result()
     with pytest.raises(OSError):
         go(db, started, ai_stage=True, seclist=tags.SecList(lambda: []), result=result)
-    assert states(db, "inbox")[-1] == ("failed", "write_error", 0) and result.failures == {"inbox": 1}
+    assert states(db, "inbox")[-1] == ("failed", "write_error", 1) and result.failures == {"inbox": 1}
     assert "Processing failures: 1 (inbox 1)" in "\n".join(result.warning())
 
 
@@ -612,13 +612,13 @@ def test_step_20_adds_tables_and_leaves_every_old_row(env):
         conn.execute("INSERT INTO eye_seen (url, site, seen_at, how) VALUES ('https://x.invalid/a', 'emtia', 'x', 'read')")
         conn.commit()
         before = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in dbmod.tables(conn)}
-        assert dbmod.upgrade(conn) == [20]
+        assert dbmod.upgrade(conn, [(n, sql) for n, sql in migrations.STEPS if n <= 20]) == [20]
         for name, old in before.items():
             assert conn.execute(f"SELECT * FROM {name}").fetchall() == old
         new = {"eye_candidate_sets", "eye_scans", "eye_urls", "eye_items", "eye_processing"}
         assert set(dbmod.tables(conn)) - set(before) == new
         assert all(conn.execute(f"SELECT count(*) FROM {name}").fetchone() == (0,) for name in new)      # nothing invented
-        assert conn.execute("PRAGMA foreign_key_check").fetchall() == [] and dbmod.upgrade(conn) == []
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         # the previous program on the upgraded database: its upgrade finds nothing, its writes still work
         assert dbmod.upgrade(conn, [(n, sql) for n, sql in migrations.STEPS if n <= 19]) == []
         conn.execute("INSERT OR IGNORE INTO articles (url, site, title, created_at) VALUES ('https://x.invalid/b', 'emtia', 't', 'x')")

@@ -13,7 +13,7 @@ import random
 import time
 from dataclasses import dataclass, field
 
-from agents.eye import companies, http, inbox, scanlog, sentence, sitemap, store, tags
+from agents.eye import companies, http, inbox, recovery, scanlog, sentence, sitemap, store, tags
 from agents.eye.extract import is_glossary, parse_post
 from agents.eye.sites import SITES, Site
 from shared import ai, config, notify
@@ -60,6 +60,8 @@ class Result:
     tags_classified: int = 0
     tags_waiting: int = 0
     failures: dict = field(default_factory=dict)   # stage → processing failures of this pass
+    recovered: int = 0                             # cut or empty articles whose full text was read now
+    gave_up: dict = field(default_factory=dict)    # stage → items that used up their retries in this pass
 
     def warning(self) -> list[str]:
         """One block for everything this pass could not read or process. Empty when nothing was lost."""
@@ -78,6 +80,9 @@ class Result:
         if self.failures:
             parts = ", ".join(f"{stage} {n}" for stage, n in sorted(self.failures.items()))
             lines.append(f"Processing failures: {sum(self.failures.values())} ({parts}).")
+        if self.gave_up:
+            parts = ", ".join(f"{stage} {n}" for stage, n in sorted(self.gave_up.items()))
+            lines.append(f"Retries used up, not tried again: {sum(self.gave_up.values())} ({parts}).")
         if not lines:
             return []
         return [f"WARNING — {lost} article(s) not readable in this pass:" if lost else "WARNING — processing problems in this pass:",
@@ -122,9 +127,10 @@ def run_pass(conn, *, sites: dict | None = None, cookies: dict | None = None, fe
     result.tally = {key: Tally() for key in sites}
     run_id = getattr(run, "id", None)
     log = scanlog.ScanLog(conn, sites, run_id=run_id, triggered_by=triggered_by, slot=slot, accept_many=accept_many)
-    mark = scanlog.last_processing_id(conn)
+    mark, recovery_mark = scanlog.last_processing_id(conn), recovery.last_id(conn)
+    book, pacer = recovery.Book(conn, run_id), _Pacer(sleep, pause)
     try:
-        _collect(conn, log, result, sites, cookies, fetch, _Pacer(sleep, pause), cap, guard, accept_many, run_id)
+        taken = _collect(conn, log, result, sites, cookies, fetch, pacer, cap, guard, accept_many, run_id)
     except BaseException as error:
         stopped = getattr(error, "reason", "internal_error" if isinstance(error, Exception) else "interrupted")
         log.close_after_error(stopped, getattr(error, "site", None))
@@ -132,17 +138,34 @@ def run_pass(conn, *, sites: dict | None = None, cookies: dict | None = None, fe
             scanlog.stages_not_run(conn, run_id, "pass_stopped")
         raise
     log.close()
-    if ai_stage:
+    try:
         try:
-            after_reading(conn, result, run=run, seclist=seclist)
-        finally:
-            result.failures = scanlog.failures_since(conn, mark, run_id)
+            # cut and empty articles of earlier passes, within what is left of this pass's page limit
+            result.recovered = recovery.read_again(book, sites, cookies, fetch, pacer, room=cap - taken,
+                                                   scan_ids=list(log.ids.values()), companies_on=_companies_on())
+        except recovery.Blocked as error:
+            if ai_stage:
+                scanlog.stages_not_run(conn, run_id, "pass_stopped")
+            raise PassStopped(f"{sites[error.site].name} blocked us while a cut article was read again: {error}. Nothing more was "
+                              "asked. Wait, then run it again.", "blocked", error.site) from None
+        if ai_stage:
+            try:
+                after_reading(conn, result, run=run, seclist=seclist, book=book)
+            finally:
+                result.failures = scanlog.failures_since(conn, mark, run_id)
+    finally:
+        if not conn.in_transaction:
+            result.gave_up = recovery.exhausted_since(conn, recovery_mark)
     return result
 
 
-def _collect(conn, log, result: Result, sites, cookies, fetch, pacer, cap, guard, accept_many, run_id) -> None:
-    """The sitemaps, then the slow reading."""
-    companies_on = bool((config.settings().get("eye") or {}).get("extract_companies"))
+def _companies_on() -> bool:
+    return bool((config.settings().get("eye") or {}).get("extract_companies"))
+
+
+def _collect(conn, log, result: Result, sites, cookies, fetch, pacer, cap, guard, accept_many, run_id) -> int:
+    """The sitemaps, then the slow reading. Returns how many pages were asked."""
+    companies_on = _companies_on()
     queues: dict[str, list[str]] = {}
     for key, site in sites.items():
         pacer.wait()
@@ -269,6 +292,7 @@ def _collect(conn, log, result: Result, sites, cookies, fetch, pacer, cap, guard
         if cookies.get(key) and result.tally[key].text_missing and _cookie_looks_expired(conn, key):
             result.notes.append(f"{site.name}: the last {COOKIE_WARN_AFTER} pages in a row were cut by the paywall. The login cookie has "
                                 f"probably expired and needs renewing (python -m agents.eye.set_cookie {key}).")
+    return taken
 
 
 def _cookie_looks_expired(conn, key: str) -> bool:
@@ -278,25 +302,41 @@ def _cookie_looks_expired(conn, key: str) -> bool:
     return len(rows) == COOKIE_WARN_AFTER and all(row[0] == "text_missing" for row in rows)
 
 
-def after_reading(conn, result: Result, *, run=None, seclist: tags.SecList | None = None) -> None:
+def after_reading(conn, result: Result, *, run=None, seclist: tags.SecList | None = None, book: recovery.Book | None = None) -> None:
     """The AI stage, after the slow reading: the sentences, then the new tags, then the Inbox list. An AI problem never loses a page:
-    the post is already saved, and the missing sentence or tag is tried again in the next pass."""
+    the post is already saved. New work goes first; what failed before is retried a bounded number of times (`recovery.py`)."""
     run_id = getattr(run, "id", None)
+    book = book or recovery.Book(conn, run_id)
     written = []
-    rows = conn.execute("SELECT id, site, title, url, full_text FROM articles WHERE sentence IS NULL AND text_missing = 0 "
-                        "AND length(full_text) > 0 ORDER BY id LIMIT ?", (SENTENCES_PER_PASS,)).fetchall()
-    for article_id, site, title, url, text in rows:
+    failed_before, busy = recovery.unfinished(conn, "summary", run_id)
+    wanted = "SELECT id, site, title, url, full_text FROM articles WHERE {} AND text_missing = 0 AND length(full_text) > 0 ORDER BY id {}"
+    fresh = [row for row in conn.execute(wanted.format("sentence IS NULL", ""))
+             if row[0] not in failed_before and row[0] not in busy][:SENTENCES_PER_PASS]
+    # '' = given up on: retried only where a record says it failed; an older '' says nothing and is left alone
+    again = {row[0]: row for row in conn.execute(wanted.format("coalesce(sentence, '') = ''", "DESC")) if row[0] in failed_before}
+    retries = book.due("summary", list(again))[:book.limits.per_pass]
+    for article_id, site, title, url, text in fresh + [again[i] for i in retries]:
         def state(stage: str, status: str, reason: str | None = None, will_retry: bool | None = None, commit: bool = False) -> None:
             scanlog.processing(conn, run_id, stage, status, article_id=article_id, reason=reason, will_retry=will_retry, commit=commit)
 
+        attempt = None
+        if article_id in again:
+            attempt = book.claim("summary", article_id)
+            if attempt is None:
+                continue
         state("summary", "started", commit=True)        # before the model is asked: no write is open across the call
         problem = None
         try:
             line = sentence.write(title, text, run=run, conn=conn)
         except ai.AIError as error:
             if not error.only_cut:
-                state("summary", "failed", "model_unavailable", True)
-                scanlog.processing(conn, run_id, "summary", "not_attempted", reason="model_unavailable")
+                reason = "model_unavailable" if error.outcomes else recovery.NOTHING_SENT
+                if attempt is not None:
+                    left = book.finish("summary", article_id, attempt, "failed" if error.outcomes else "not_sent", reason)
+                else:
+                    left = not error.outcomes or book.first_try_left()
+                state("summary", "failed", reason, left)
+                scanlog.processing(conn, run_id, "summary", "not_attempted", reason=reason)
                 result.notes.append(f"Sentences stopped: {error}. They are written in the next pass.")
                 break
             line, problem = "", "all_models_cut"   # every model was cut on this one post (audit 2026-10-14, #1): give up on it, do not stop the others
@@ -304,39 +344,52 @@ def after_reading(conn, result: Result, *, run=None, seclist: tags.SecList | Non
             line, problem = "", "unusable_answer"  # two unusable answers: given up on this post ('' is not NULL, so it is not asked again)
         conn.execute("UPDATE articles SET sentence = ? WHERE id = ?", (line, article_id))
         if line:
+            if attempt is not None:
+                book.finish("summary", article_id, attempt, "succeeded")
             state("summary", "succeeded")
             state("inbox", "pending")
             written.append({"site": site, "title": title, "sentence": line, "url": url, "article_id": article_id})
         else:
-            state("summary", "failed", problem, False)
+            left = book.finish("summary", article_id, attempt, "failed", problem) if attempt is not None else book.first_try_left()
+            state("summary", "failed", problem, left)
             state("inbox", "not_attempted", "no_summary")
         conn.commit()
     result.sentences = len(written)
     if (config.settings().get("eye") or {}).get("extract_companies"):      # off until I have read a trial (roadmap Agent 1 rule 20)
-        found = companies.fill(conn, run)
+        found = companies.fill(conn, run, book=book)
         result.companies_asked = found.asked
         if found.note:
             result.notes.append(found.note)
-    stats = tags.classify_new(conn, run, seclist=seclist)
+    stats = tags.classify_new(conn, run, seclist=seclist, book=book)
     result.tags_classified, result.tags_waiting = stats.classified, stats.waiting
     if stats.note:
         result.notes.append(stats.note)
-    deliver(conn, run_id, written)
+    deliver(conn, run_id, written, book=book)
 
 
-def deliver(conn, run_id, written: list[dict]) -> None:
-    """The Inbox list, and what became of each line. "Delivered" means written to the Drive folder on this machine."""
+def deliver(conn, run_id, written: list[dict], *, book: recovery.Book | None = None) -> None:
+    """The Inbox list, and what became of each line. "Delivered" means written to the Drive folder on this machine. Lines that
+    never got there are written with this pass's, unless a file already lists them."""
+    book = book or recovery.Book(conn, run_id)
+    again = recovery.redeliver(book, {item["article_id"] for item in written}, inbox.holds)
+    tries = {item["article_id"]: attempt for item, attempt in again}
+    lines = written + [item for item, _ in again]
     try:
-        inbox.append(written)
+        inbox.append(lines)
     except Exception:
-        for item in written:
-            scanlog.processing(conn, run_id, "inbox", "failed", article_id=item["article_id"], reason="write_error", will_retry=False,
+        for item in lines:
+            article_id = item["article_id"]
+            left = (book.finish("inbox", article_id, tries[article_id], "failed", "write_error") if article_id in tries
+                    else book.first_try_left())
+            scanlog.processing(conn, run_id, "inbox", "failed", article_id=article_id, reason="write_error", will_retry=left,
                                commit=False)
         conn.commit()
         raise
-    for item in written:
+    for item in lines:
+        if item["article_id"] in tries:
+            book.finish("inbox", item["article_id"], tries[item["article_id"]], "succeeded")
         scanlog.processing(conn, run_id, "inbox", "succeeded", article_id=item["article_id"], commit=False)
-    if not written:
+    if not lines:
         scanlog.processing(conn, run_id, "inbox", "succeeded_empty", reason="nothing_to_deliver", commit=False)
     conn.commit()
 

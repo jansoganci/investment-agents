@@ -34,6 +34,10 @@ asks no one. `week` is today and the 6 days before. To label a scheduled pass, i
 scheduled coverage, and the slot stays unknown. Remove the
 flags from Hermes before any rollback to an older program. Upgrade and rollback: [plan section 6](DAILY_RADAR_PLAN.md#6-p1-as-built).
 
+**Retries (database step 21).** The same Eye pass also takes up, at most three times each, what an earlier pass recorded as cut, empty or
+failed; no extra command or Hermes change. A cut article waits until the site gives a full page again, so renewing the cookie is enough.
+Limits and switch: `settings.yaml` `eye.recovery`. [Plan section 7](DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
+
 ## Before the first scheduled run (once)
 
 1. On the Air: `git pull`, then `uv run python -m shared.db upgrade` (the database must reach version 10).

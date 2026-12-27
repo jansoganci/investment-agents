@@ -792,6 +792,49 @@ CREATE TRIGGER eye_processing_no_update BEFORE UPDATE ON eye_processing
 BEGIN SELECT RAISE(ABORT, 'eye_processing is append-only: rows are never changed'); END;
 """
 
+STEP_21 = """
+-- Eye recovery (docs/DAILY_RADAR_PLAN.md "P1.1"). Only new tables: nothing existing changes and nothing is backfilled. No recorded
+-- outcome is rewritten: a later success is a new row here, beside the records of step 20.
+
+-- What an article held before a recovery replaced its text: the first evidence, kept for good.
+CREATE TABLE eye_originals (
+    article_id   INTEGER PRIMARY KEY REFERENCES articles (id),
+    title        TEXT,
+    published_at TEXT,
+    tags         TEXT,
+    full_text    TEXT,
+    text_missing INTEGER NOT NULL CHECK (text_missing IN (0, 1)),
+    run_id       INTEGER REFERENCES runs (id),
+    saved_at     TEXT NOT NULL
+);
+
+-- One row per step of a recovery attempt. A 'started' row is committed before the attempt, so a killed process still used it up.
+-- Attempts used = 'started' rows minus 'not_sent' rows (the monthly AI limit refused the call: nothing was asked).
+CREATE TABLE eye_recovery (
+    id         INTEGER PRIMARY KEY,
+    run_id     INTEGER REFERENCES runs (id),
+    stage      TEXT NOT NULL CHECK (stage IN ('text', 'summary', 'companies', 'tags', 'inbox')),
+    article_id INTEGER REFERENCES articles (id),
+    tag        TEXT,                            -- tags are classified by name, not by article
+    attempt    INTEGER NOT NULL CHECK (attempt >= 0),
+    status     TEXT NOT NULL CHECK (status IN ('started', 'succeeded', 'failed', 'closed', 'not_sent', 'exhausted')),
+    reason     TEXT,
+    created_at TEXT NOT NULL,
+    CHECK ((article_id IS NULL) != (tag IS NULL))
+);
+CREATE INDEX eye_recovery_article ON eye_recovery (stage, article_id, id);
+CREATE INDEX eye_recovery_tag ON eye_recovery (stage, tag, id);
+
+CREATE TRIGGER eye_originals_no_delete BEFORE DELETE ON eye_originals
+BEGIN SELECT RAISE(ABORT, 'eye_originals is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_originals_no_update BEFORE UPDATE ON eye_originals
+BEGIN SELECT RAISE(ABORT, 'eye_originals is append-only: rows are never changed'); END;
+CREATE TRIGGER eye_recovery_no_delete BEFORE DELETE ON eye_recovery
+BEGIN SELECT RAISE(ABORT, 'eye_recovery is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_recovery_no_update BEFORE UPDATE ON eye_recovery
+BEGIN SELECT RAISE(ABORT, 'eye_recovery is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -814,6 +857,7 @@ STEPS: list[tuple[int, str]] = [
     (18, STEP_18),
     (19, STEP_19),
     (20, STEP_20),
+    (21, STEP_21),
 ]
 
 
