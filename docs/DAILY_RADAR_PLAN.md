@@ -96,6 +96,9 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 
 Branch `feat/eye-scan-audit`. Not merged, not deployed. Names: [glossary](GLOSSARY.md). Command reference: [schedule](SCHEDULE.md).
 
+**Tested** on disposable data: full suite 1618 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
+production database and not run live.
+
 **Recorded (database step 20, new tables only).**
 
 | Table | One row per | Holds |
