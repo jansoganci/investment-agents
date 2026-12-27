@@ -18,6 +18,8 @@ Added at implementation approval, 2026-12-27. Reason: the records must never cla
 Added after the independent review, 2026-12-27. Reason: a report must not read as better coverage than was proven. Scope: P1 report.
 - An unlabelled pass never counts as scheduled coverage; confirmed, unlabelled and unknown are reported separately.
 - Each day counts a new address once across its scans, apart from how many scans saw it or how often it was tried.
+- Only a page read with its text is a success. `gone`, `glossary` and `skipped` close an address without collection. A later attempt
+  ending cut, empty or failed resolves nothing.
 
 ## 2026-12-27 | Make daily news coverage auditable before weekly discovery
 

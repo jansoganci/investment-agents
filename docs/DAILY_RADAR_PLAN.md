@@ -96,7 +96,7 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 
 Branch `feat/eye-scan-audit`. Not merged, not deployed. Names: [glossary](GLOSSARY.md). Command reference: [schedule](SCHEDULE.md).
 
-**Tested** on disposable data: full suite 1631 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
+**Tested** on disposable data: full suite 1650 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
 production database and not run live.
 
 **Recorded (database step 20, new tables only).**
@@ -121,10 +121,20 @@ that day; unlabelled passes (never counted as coverage); and slots whose coverag
 only when no pass could have been it.
 
 **The day's new addresses, each once.** From the exact sets above, per source and in total: occurrences across scans, distinct addresses,
-attempts, collected, outstanding (failed, never tried, cut, empty), other final (gone, glossary, skipped) and unexplained. An address takes
-the state of its last attempt among that day's scans; a success on a later day is noted and does not rewrite the day. The day is the scan's
+attempts, collected, outstanding (failed, never tried, cut, empty), other final (gone, glossary, skipped) and unexplained. The day is the scan's
 (its slot's day when known), so a pass running past midnight stays whole. A source whose sitemap no scan read is "unknown", and the total
 says "incomplete". Daily distinct counts are never added up into a week.
+
+**What counts as resolved** (one rule for the day's counts, the open list and the errors view):
+
+| State | Attempts ended in | Meaning |
+|---|---|---|
+| collected | `read`, at any time | the page was read with its text; the only success |
+| closed | else `gone`, `glossary` or `skipped` | no text was collected; not tried again |
+| outstanding | else never tried, `failed`, `text_missing` or `empty` | still open; a further attempt ending here resolves nothing |
+
+A day keeps the state its own scans ended with. What happened afterwards is added beside it ("Since then: collected, closed without
+collection, still outstanding") and never rewrites it.
 
 **Historical membership, and what it costs.** `eye_scans.candidate_set_id` names the exact set a scan saw; nothing is inferred from first or
 last sighting. Scans with the same set share one row, so a guard that stays tripped adds no rows (90 scans of the same 1,000 addresses: one set
