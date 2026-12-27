@@ -8,6 +8,7 @@ Daily Radar P2.1 (private feed, local part): **proposed** in [PR #76](https://gi
 not merged, not on the Air. First independent review round fixed (one run at a time, money set aside before each call);
 tested on `0494339`: 1778 passed, 7 skipped. P2.2 (Cloudflare) and P2.3 (activation) not started. Before P2.2 the owner
 checks the Cloudflare Workers plan (unverified).
+[Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
 P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 
