@@ -4,14 +4,17 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar P2.2 (synchronization): package A **merged** ([#77](https://github.com/jansoganci/investment-agents/pull/77),
-1828 passed, 7 skipped), not deployed on the Air. Package B, dev only: `radar-dev` database and `radar-ingest-dev` Worker
-exist, without an address and not yet called (read back 2026-12-27). Workers plan: Free, read by the owner. No production
-resource, Access application, token or schedule; sync is off. Next, on the owner's go-ahead: package C.
-[What exists](docs/RADAR_SYNC.md#what-exists).
+Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
+side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
+First fill running by hand: run 1 done, 1,940 records **live**, 3,482 waiting, copies match (owner's run, 2026-12-27);
+Worker CPU is over the 10 ms limit in part of the requests, so later runs use 5 per batch (approved). P2.3 [design](docs/RADAR_READ_API.md) approved; read API and daily screens
+**merged** ([decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95), `d1129da`) and deployed to production
+by that merge (2026-12-27), with no D1 binding: the daily tabs have no data yet. Tried on made-up data only; a protected
+preview is up for the owner's review. Sync and translation stay off, nothing is scheduled.
+`token_expires` for `settings.yaml`: 2027-12-27, to be set when sync is enabled. [What exists](docs/RADAR_SYNC.md#what-exists).
 
-Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), not
-deployed on the Air. [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
+Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), on the
+Air since 2026-12-27 (5345 posts in the window, no Turkish sentence yet). [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
 P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 

@@ -4,37 +4,92 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture). Decisions:
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
-**State: package A merged; of package B only the dev database and the dev Worker exist, the Worker without an address. No
-Access application or token exists, nothing is scheduled, and sync is off (`radar.sync.enabled: false`).**
+**State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
+anonymous request is refused by Access and the Air's token reaches it. One batch of ten records has been sent; the first
+fill has not been done. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
 | | Content | Needs | State |
 |---|---|---|---|
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
-| B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | dev done; prod not started |
-| C | two Access applications (Service Auth only), then the two host names, two service tokens, `.env` on the Mac (dev) and the Air (prod) | B; I enter the secrets | not started |
-| D | rehearsal on dev, then the first fill | C, P2.1 deployed on the Air | not started |
+| B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
+| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod done |
+| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | first batch of ten records sent; the first fill not started |
 | E | Hermes job, one week of watching | D | not started |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
 
 ## What exists
 
-Made on 2026-12-27 by hand through the Cloudflare connector:
+Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
+
+**Production**
 
 | Resource | State |
 |---|---|
-| D1 `radar-dev` (`629c6363-be05-43b1-972d-996ea8283725`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; no record. Its schema has the same fingerprint as the file applied to a local SQLite |
-| Worker `radar-ingest-dev` | the four modules of `src/` as at `e0e4ef3` (same hashes), bound to `radar-dev`; the three `ACCESS_*` values empty |
+| D1 `radar-prod` (`574dbf99-484c-4be9-80f6-93fd1a21471f`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; schema fingerprint equals the file; no record |
+| Worker `radar-ingest` | the four modules of `src/`, same hashes as `main`; bound to `radar-prod`; `ACCESS_*` set |
+| Service token `radar-prod` | made by me, entered on the Air by me; expires 2027-12-27; never used yet |
+| Access application `radar-ingest` | one Service Auth policy admitting only that token; no Allow or Bypass; 401 on failure |
+| Host name `radar-ingest.truecost.lol` | custom domain, attached after the three above read back correctly; no route, `workers.dev`, preview URL or cron |
 
-The Worker has no address: `workers.dev` and preview URLs off, no route, no custom domain, no DNS record, no cron. It has
-not received a request. The triggers exist in D1 but have not been exercised there.
+Checked by me on 2026-12-27: an anonymous `GET /v1/state` answered 401 with Access's own page, so it did not reach the
+Worker. Later the same day I updated the Air (`665a3d9`, database step 22) and `GET /v1/state` with its token answered: not
+initialised, not paused, no row written. `worker_version` reads `unknown` only because the Worker has no `WORKER_VERSION`
+variable; which code runs is shown by the module hashes.
 
-A host name waits for its Access application (package C): without one, every anonymous request would reach the Worker and
-spend the account's daily requests, even though the answer is a refusal.
+**Dev, switched off**
 
-To undo: delete the Worker, then the database (it holds only the schema), and put the placeholder back in `wrangler.jsonc`.
+| Resource | State |
+|---|---|
+| Host name | detached: no custom domain, DNS record, route, `workers.dev`, preview URL or cron |
+| Service token `radar-dev` | disabled, never used; its secret is on the Mac and no longer accepted |
+| D1 `radar-dev`, Worker `radar-ingest-dev`, Access application | kept, idle; no record in the database |
+
+Idle resources cost no request and no row; they count only against the free limits on how many may exist. To use dev again:
+enable the token, then attach the host name (the Access application is still in place). Removing dev for good is a separate
+decision.
+
+**To undo production:** detach the host name, disable the token, delete the Access application, the Worker and the database
+(it can be rebuilt from the Air), and put the placeholder back in `wrangler.jsonc`.
+
+A host name is never attached before its Access application: without one, every anonymous request would reach the Worker and
+spend the account's daily requests.
+
+Because there is no rehearsal, these are first seen on production: the real D1's row counts, CPU time against the free 10 ms,
+the triggers, and Access's token fields for a service token.
+
+## First send
+
+One batch of ten records, run once by hand on the Air. The client has no option for that, so the run sets
+`daily_request_limit: 1`, `batch_size: 10` and `enabled: true` in its own memory only; `settings.yaml` stays off and nothing is
+scheduled. It runs `--init`, one ordinary sync (committed as not complete) and `--verify`. Tried beforehand against the Worker
+on Node with made-up records. The full first fill is a separate decision.
+
+**Result (2026-12-27, run by the owner):** 10 records sent, 5412 waiting, the two copies match. Read back in D1: 10 items, 45
+entities, 0 days, one sync not completed. The receiver charged 133 rows (3 per batch, 4 per item, 2 per entity). D1's own
+`rows written` figure did not show the run yet.
+
+**Worker CPU (Cloudflare analytics):** 11 requests, no error. In the ten requests of the run the highest was 9.7 ms; one
+earlier single request, five minutes before the run, took 13.2 ms. The free plan's limit is 10 ms per request, and the fill's
+planned batches hold 25 records, not 10. So the fill should keep 10 records per batch, and CPU should be read again after its
+first day.
+
+## First fill
+
+Run 1 done 2026-12-27. By hand on the Air, one run per UTC day (the day turns at 03:00 Turkey time), outside the
+Eye's passes, about three runs. As in the first send, the run sets `enabled: true` and `batch_size: 10` in its own memory
+only; it runs one ordinary sync and `--verify`. It stops on its own if the fill is complete or the day's share is used. A
+receiver error (also a CPU limit, which answers 503) ends the run; accepted batches stay recorded and the rest is sent by a
+later run. CPU and D1's own count are read after the first run, before the second. Tried beforehand against the Worker on
+Node: full send, the receiver's daily cap, a 503 midway.
+
+**Run 1 (owner):** 1,940 delivered in all, 3,482 waiting, verification passed, not complete. Read back: 1,940 items, 7,488
+entities, 0 days (they go last), database 5.2 MB. The receiver charged 23,318 rows; D1's own count showed 23,129. Worker: 201
+requests since 19:08 UTC, no error, CPU median 6.1 ms, 90th percentile 9.7 ms, 99th 18.3 ms, highest 22.6 ms. Cloudflare
+tolerates only infrequent overruns of the 10 ms limit, so **runs 2 and 3 use 5 records per batch** (approved 2026-12-27) (about 380
+requests and 1,000 more rows a day).
 
 ## Flow
 
@@ -170,7 +225,7 @@ sent three times at once counted once; a completed sync refused a new batch and 
 once, one passed. D1's own row counts never exceeded the charge: 253 of 253 for 25 new items, 653 of 753 and 328 of 603 when
 entities were added and removed, 24 of 54 for a repair.
 
-Package D still has to measure or confirm on the development resources:
+Package D still has to measure or confirm, on production since dev is off:
 
 - the real D1's `rows_written` and size;
 - CPU time per request against the free 10 ms (the emulator does not limit it);

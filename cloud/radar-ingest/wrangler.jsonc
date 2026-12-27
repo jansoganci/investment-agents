@@ -1,7 +1,7 @@
-// The intended settings of the two Workers (docs/RADAR_SYNC.md, "What exists"). Only dev exists, uploaded by hand through the
-// Cloudflare connector, not from this file, and without an address: its host name is attached in package C, after the Access
-// application. `wrangler deploy` would attach it at once, so do not run it before then. The REPLACE and empty values are
-// filled in when their resource is made; a Worker with a missing value refuses every request.
+// The intended settings of the two Workers (docs/RADAR_SYNC.md, "What exists"). Both were uploaded by hand through the
+// Cloudflare connector, not from this file. `wrangler deploy` would attach a host name at once, before anything guards it, so
+// do not run it. Dev is switched off; production has no address until its Access application exists. The empty values are set
+// on the Worker itself; a Worker with a missing value refuses every request.
 {
   "name": "radar-ingest",
   "main": "src/index.js",
@@ -25,7 +25,8 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "radar-ingest.truecost.lol", "custom_domain": true }],
-      "d1_databases": [{ "binding": "DB", "database_name": "radar-prod", "database_id": "REPLACE_IN_PACKAGE_B",
+      "d1_databases": [{ "binding": "DB", "database_name": "radar-prod",
+                         "database_id": "574dbf99-484c-4be9-80f6-93fd1a21471f",
                          "migrations_dir": "migrations" }],
       "vars": { "ALLOWED_HOST": "radar-ingest.truecost.lol", "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "",
                 "ACCESS_CLIENT_ID": "" }

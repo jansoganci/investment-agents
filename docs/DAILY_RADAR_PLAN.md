@@ -327,7 +327,12 @@ the page in P2.2.
 |---|---|---|
 | P2.1 | local only: contract, view, change detection, 90-day window, stored Turkish sentences, AI limits, tests with a stand-in model | full suite passes; no body or portfolio field can be read or written; a sentence is asked once; an unchanged record is never resent; independent review done |
 | P2.2 | **synchronization only**: sync command, ingest Worker, D1 schema, a development database first, then activation | anonymous requests are refused on every route; duplicate, out-of-order and interrupted deliveries end right; writes are measured against the limits; rollback written; sync scheduled in Hermes and watched for a week |
-| P2.3 | read API in Pages Functions and the page in Decision Desk | read limits designed and measured; live check on phone and desktop; a stopped sync shows as stale, not as empty; the existing "Piyasa Radarı" page is not broken |
+| P2.3 | read API in Pages Functions and the page in Decision Desk ([design](RADAR_READ_API.md)) | read limits designed and measured; live check on phone and desktop; a stopped sync shows as stale, not as empty; the existing "Piyasa Radarı" page is not broken |
+
+**Still to build on the daily screens** (shown as "—" until then; each needs its own design and approval;
+[data and cost](RADAR_READ_API.md#missing-backend-capabilities)): event clustering with repeats and conflicts · directional
+analysis per topic and horizon, with evidence · macro · themes · daily sector and company views (the entities exist; only
+companies appear on post cards and in search) · Turkish summaries (built, off) · scan slot and retry times.
 
 P2.2 is built in five packages, A to E ([RADAR_SYNC.md](RADAR_SYNC.md#packages)): local code and tests · resources ·
 credentials · controlled first sync · activation. Each phase and each package starts only when the owner says so.
@@ -339,7 +344,7 @@ Known on 2026-12-27 from a read-only inspection:
 - The account's Workers plan is **UNKNOWN** (the billing API refused; usage hints at a paid plan but does not prove it). The
   design assumes the free limits. No resource is made before the owner confirms the plan. On a paid plan, going over a limit
   is billed instead of refused, so the caps are the only protection. **Since then:** the owner read Workers Free in the
-  dashboard the same day, and the dev resources were made ([what exists](RADAR_SYNC.md#what-exists)).
+  dashboard the same day, and the resources were made; dev was then switched off ([what exists](RADAR_SYNC.md#what-exists)).
 - Free limits: D1 5,000,000 rows read and 100,000 written a day for the **whole account**, 500 MB a database, 5 GB in all;
   Workers and Pages Functions 100,000 requests a day, 10 ms CPU a request; Pages 500 builds a month.
 - Other projects in the account already use about 45% of the daily D1 read quota on average and 63% at the peak seen.
