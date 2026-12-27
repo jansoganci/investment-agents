@@ -11,9 +11,9 @@ from shared import ai, clock, config
 from shared import db as dbmod
 from shared.db import migrations
 
-from .helpers import EMTIA_FULL, EMTIA_GATED, page
+from .helpers import DRAGONOMI_FULL, DRAGONOMI_TEASER, EMTIA_FULL, EMTIA_GATED, page
 from .test_report import at, day_block, day_counts, listing, local, started, u, web  # noqa: F401  (fixtures and helpers)
-from .test_run import EM, go
+from .test_run import DR, EM, go
 from .test_scanlog import LINE, ai_pass, companies_on, model
 
 EMPTY_PAGE = page('<article class="ghost-content"></article>')
@@ -153,6 +153,98 @@ def test_one_cut_answer_ends_that_sites_turn_for_the_pass(db, started, at):
     at("2026-12-27 07:00")
     go(db, started)
     assert requests(started, "a") + requests(started, "b") == 3               # one of the two was asked again, not both
+
+
+# --- a paywall answer locks the whole site until a newer full page -----------------------------------------------------------
+
+def passes_on(db, web, at, *days):
+    for day in days:
+        at(f"2026-12-{day} 12:00")
+        go(db, web)
+
+
+def test_an_empty_article_that_meets_the_paywall_waits_like_a_cut_one(db, started, at):
+    listing(started, "a")
+    started.pages[u("a")] = EMPTY_PAGE
+    at("2026-12-26 07:00")
+    go(db, started)
+    started.pages[u("a")] = EMTIA_GATED
+    passes_on(db, started, at, 27)
+    assert requests(started, "a") == 2 and tried(db, "text")[-1] == (1, "failed", "still_cut")
+    passes_on(db, started, at, 28, 29, 30)                                        # nothing says the login works again
+    assert requests(started, "a") == 2 and recovery.used(recovery.rows_of(db, "text", 1)) == 1
+    assert "1 of 3 retries used; waits for the site to give a full page" in report.build(db, "week")
+
+    started.pages[u("a")] = EMTIA_FULL
+    listing(started, "a", "n")
+    passes_on(db, started, at, 31)
+    assert requests(started, "a") == 3
+    assert "Soya fasulyesi" in article(db, "a", "full_text")
+
+
+def test_one_paywall_answer_holds_back_the_sites_other_cut_articles(db, started, at):
+    listing(started, "a", "b")
+    started.pages[u("a")] = started.pages[u("b")] = EMTIA_GATED
+    at("2026-12-26 07:00")
+    go(db, started)
+    listing(started, "a", "b", "n")
+    passes_on(db, started, at, 27)                                                # a full page, then one of the two is still cut
+    assert requests(started, "a") + requests(started, "b") == 3
+    passes_on(db, started, at, 28, 29, 30)                                        # the other must not be tried on the old evidence
+    assert requests(started, "a") + requests(started, "b") == 3
+    assert sum(recovery.used(recovery.rows_of(db, "text", i)) for i in (1, 2)) == 1
+
+    started.pages[u("a")] = started.pages[u("b")] = EMTIA_FULL               # the login is renewed: a new post comes in full
+    listing(started, "a", "b", "n", "m")
+    passes_on(db, started, at, 31)
+    assert article(db, "a", "text_missing") == 0 and article(db, "b", "text_missing") == 0
+
+
+def test_a_newly_cut_post_holds_back_recovery_too(db, started, at):
+    listing(started, "a")
+    started.pages[u("a")] = EMPTY_PAGE
+    at("2026-12-26 07:00")
+    go(db, started)
+    listing(started, "a", "locked")
+    started.pages[u("locked")] = EMTIA_GATED                                  # the login has expired: a new post comes cut
+    passes_on(db, started, at, 27, 28)
+    assert requests(started, "a") == 1 and requests(started, "locked") == 1 and tried(db, "text") == []
+
+    started.pages[u("a")] = started.pages[u("locked")] = EMTIA_FULL
+    listing(started, "a", "locked", "n")
+    passes_on(db, started, at, 29)
+    assert requests(started, "a") == 2 and requests(started, "locked") == 2
+    assert article(db, "locked", "text_missing") == 0 and "Soya fasulyesi" in article(db, "a", "full_text")
+
+
+@pytest.mark.parametrize("locked, open_", [(EM, DR), (DR, EM)], ids=["emtia locked", "dragonomi locked"])
+def test_one_sites_paywall_does_not_hold_back_the_other(db, started, at, locked, open_):
+    gated = {EM: EMTIA_GATED, DR: DRAGONOMI_TEASER}
+    full = {EM: EMTIA_FULL, DR: DRAGONOMI_FULL}
+    names = {EM: ["old-1"], DR: ["old-3"]}
+
+    def publish(site, name, answer):
+        names[site].append(name)
+        started.set_sitemap(site, names[site])
+        started.pages[u(name, site)] = answer
+
+    def asked(site, name):
+        return sum(url == u(name, site) for url, _ in started.calls)
+
+    for site in (locked, open_):
+        publish(site, "cut", gated[site])
+    at("2026-12-26 07:00")
+    go(db, started)
+    publish(open_, "new", full[open_])                                        # only one site shows a full page
+    started.pages[u("cut", open_)] = full[open_]
+    passes_on(db, started, at, 27)
+    assert asked(open_, "cut") == 2 and asked(locked, "cut") == 1
+
+    publish(locked, "new", full[locked])
+    started.pages[u("cut", locked)] = full[locked]
+    passes_on(db, started, at, 28)
+    assert asked(locked, "cut") == 2
+    assert q(db, "SELECT count(*) FROM articles WHERE text_missing = 1") == [(0,)]
 
 
 @pytest.mark.parametrize("answer, how", [(404, "gone"), (GLOSSARY_PAGE, "glossary")])

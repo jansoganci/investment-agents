@@ -198,13 +198,27 @@ def access_since(conn, site: str) -> str | None:
         " WHERE a.site = ? AND r.stage = 'text' AND r.status = 'succeeded')", (site, site)).fetchone()[0]
 
 
+def access_lost(conn, site: str) -> str | None:
+    """When this site last answered with the paywall: a new post cut, or an article read again and still cut."""
+    return conn.execute(
+        "SELECT max(t) FROM (SELECT i.recorded_at AS t FROM eye_items i JOIN eye_scans s ON s.id = i.scan_id"
+        " WHERE s.site = ? AND i.result = 'text_missing'"
+        " UNION ALL SELECT r.created_at FROM eye_recovery r JOIN articles a ON a.id = r.article_id"
+        " WHERE a.site = ? AND r.stage = 'text' AND r.status = 'failed' AND r.reason = 'still_cut')", (site, site)).fetchone()[0]
+
+
 def waits_for_access(conn, article: dict) -> bool:
-    """A cut page is asked again only if the site has given a full page since it was found cut, or since its last try."""
-    if not article["cut"]:
+    """Whether asking for this article now would be knocking on a locked door; a waiting article uses up no try.
+
+    While the site's latest paywall answer is not older than its latest full page, nothing of that site is asked again. An article
+    that has met the paywall (stored cut, or empty and cut when read again) also needs a full page newer than its own last try."""
+    seen, lost = access_since(conn, article["site"]), access_lost(conn, article["site"])
+    if lost is not None and (seen is None or seen <= lost):
+        return True
+    tries = rows_of(conn, "text", article["id"])
+    if not article["cut"] and not any(r[2] == "still_cut" for r in tries):
         return False
-    tries = [r[3] for r in rows_of(conn, "text", article["id"]) if r[1] == "started"]
-    seen = access_since(conn, article["site"])
-    return seen is None or seen <= max([article["since"], *tries])
+    return seen is None or seen <= max([article["since"], *(r[3] for r in tries if r[1] == "started")])
 
 
 class Blocked(RuntimeError):

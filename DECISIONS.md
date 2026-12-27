@@ -11,6 +11,7 @@ Inbox lines. [As built](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 - Original text is kept; recorded outcomes are never rewritten; a later success is added beside them.
 - At most three retries per item and stage, counted persistently, then marked exhausted.
 - Existing page limit, pauses, access blocks, models and the monthly AI limit apply.
+- Added after the independent review: a paywall answer pauses that site's recovery until a newer full page from it; waiting uses no try.
 
 ## 2026-12-27 | P1 Eye scan audit policy
 

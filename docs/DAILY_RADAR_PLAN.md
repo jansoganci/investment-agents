@@ -233,7 +233,7 @@ database is damaged: it loses everything collected since.
 
 Branch `feat/eye-recovery`. Approved by the owner 2026-12-27; not merged, not deployed. Code: `agents/eye/recovery.py`.
 
-**Tested** on disposable data: full suite 1682 passed, 7 skipped (1650 passed, 7 skipped on `main` before). Upgrade 20 → 21, a recovery and a run of the merged code on the upgraded database (as after a
+**Tested** on disposable data: full suite 1687 passed, 7 skipped (1650 passed, 7 skipped on `main` before). Upgrade 20 → 21, a recovery and a run of the merged code on the upgraded database (as after a
 rollback) were rehearsed on a throwaway database. Not tried on a copy of the production database and not run live.
 
 **What is taken up.** Only what step 20 recorded.
@@ -241,11 +241,15 @@ rollback) were rehearsed on a throwaway database. Not tried on a copy of the pro
 | Left open | Recovery |
 |---|---|
 | Cut article | asked again only after the same site has given a full page since it was found cut (and since its last try) |
-| Empty article | asked again; no condition on the login |
+| Empty article | asked again; once it has met the paywall, it follows the cut article's rule |
 | Summary failed or interrupted, also one given up as `''` | asked again |
 | Company extraction failed or interrupted, also `[]` stored after every model was cut | asked again; a failure no longer stores `[]` |
 | Tag or company name that failed or was left out | asked again on its own |
 | Inbox line not written, or interrupted | written once; an address already in an Inbox file is only recorded as delivered |
+
+**The paywall rule, per site.** The latest paywall answer counts, whether it came from a new post or from an article read again. Until the
+same site gives a full page newer than that answer, none of its cut or empty articles is asked and none uses up a try. The other site is
+not affected.
 
 A recovered article keeps its title, date and tags; only the text is filled in, and what was there first goes to `eye_originals`. It then
 gets its summary, companies and Inbox line like a new post, and Research can read it like any post.
@@ -272,6 +276,7 @@ collected". The report shows retries of the period, items given up on, and where
 **Known limits.**
 
 - A cut article waits until the same site publishes something that comes in full. No new post, no retry.
+- On a site where some posts are cut even with a valid login, each such answer pauses that site's recovery until the next full page.
 - A post cut even with a valid login (a higher tier) uses its three tries and is given up.
 - Given-up companies and names can still be asked by hand (`python -m agents.eye.companies --fill`, `--classify`). Given-up summaries, cut
   articles and Inbox lines have no command to try again.
