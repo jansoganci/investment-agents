@@ -4,8 +4,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture). Decisions:
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
-**State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; no
-request has been checked against it yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+**State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
+anonymous request is refused by Access. The token has not been tried: the Air still runs code older than Radar. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
@@ -13,7 +13,7 @@ request has been checked against it yet. Nothing is scheduled and sync is off (`
 |---|---|---|---|
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
-| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod set up, not yet checked from outside |
+| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod set up, token not yet tried |
 | D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | not started |
 | E | Hermes job, one week of watching | D | not started |
 
@@ -33,8 +33,8 @@ Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
 | Access application `radar-ingest` | one Service Auth policy admitting only that token; no Allow or Bypass; 401 on failure |
 | Host name `radar-ingest.truecost.lol` | custom domain, attached after the three above read back correctly; no route, `workers.dev`, preview URL or cron |
 
-Not yet checked: that an anonymous request is refused by Access (not by the Worker), and that the token's request reaches
-`GET /v1/state`.
+Checked by me on 2026-12-27: an anonymous `GET /v1/state` answered 401 with Access's own page, so it did not reach the
+Worker. Not yet checked: that the token's request reaches `GET /v1/state` (the Air has no `shared.radar` yet).
 
 **Dev, switched off**
 
