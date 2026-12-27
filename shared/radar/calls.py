@@ -4,6 +4,7 @@ through here, so there is one place where money or quota can be spent."""
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -32,7 +33,18 @@ class Asker:
         until = clock.parse_utc(row[0]) if row else None
         return until if until and until > now else None
 
-    def ask(self, conn, run, system: str, payload: str, max_tokens: int, now: datetime, started) -> Answer:
+    def _record(self, conn, run, purpose: str, articles: int, outcome: str, seconds: float, stamp: str, answer=None) -> None:
+        """What each call used: the measure of subscription consumption and throughput."""
+        used = (answer.input_tokens, answer.cached_input_tokens, answer.output_tokens, answer.reasoning_tokens) if answer else (None,) * 4
+        conn.execute("INSERT INTO radar_executor_calls (executor, model, purpose, articles, outcome, input_tokens, "
+                     "cached_input_tokens, output_tokens, reasoning_tokens, seconds, run_id, created_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (self.executor.name, answer.model if answer else None, purpose, articles, outcome, *used, round(seconds, 1),
+                      run.id, stamp))
+        conn.commit()
+
+    def ask(self, conn, run, system: str, payload: str, max_tokens: int, now: datetime, started, *, schema: dict,
+            purpose: str, articles: int = 1) -> Answer:
         """`started()` writes the caller's "about to ask" row; it runs only when the call may be made. Raises `Stop` (nothing
         was sent) or `executor.Failed` (something was sent, no usable answer)."""
         until = self.paused_until(conn, now)
@@ -56,13 +68,19 @@ class Asker:
             if paid:
                 budget.settle(conn, run.id, most, calls_before, stamp, sent=sent)
 
+        began = time.monotonic()
+
+        def record(outcome: str, answer=None) -> None:
+            self._record(conn, run, purpose, articles, outcome, time.monotonic() - began, stamp, answer)
+
         try:
-            answer = self.executor.ask(system, payload, max_tokens, run=run, conn=conn)
+            answer = self.executor.ask(system, payload, max_tokens, schema=schema, run=run, conn=conn)
         except NotSent as error:
             settle(False)
             raise Stop("not_sent", str(error)) from error
         except QuotaExhausted as error:
             settle(False)
+            record("quota")
             until = error.resume_at or now + timedelta(hours=self.quota_wait_hours)
             conn.execute("INSERT INTO radar_ai_pauses (executor, resume_at, reason, run_id, created_at) VALUES (?, ?, ?, ?, ?)",
                          (self.executor.name, clock.utc_iso(until), "quota", run.id, stamp))
@@ -70,6 +88,8 @@ class Asker:
             raise Stop("quota", f"the {self.executor.name} limit is reached; paused until {clock.utc_iso(until)}") from error
         except Failed:
             settle(True)
+            record("failed")
             raise
         settle(True)
+        record("ok", answer)
         return answer

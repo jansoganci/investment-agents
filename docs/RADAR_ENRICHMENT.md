@@ -5,7 +5,7 @@ published, no page reads it, and no stock score, card or rule of any agent chang
 
 ```text
 new article (full text on the Air)
-  -> one question per article: claims with verbatim quotes        extract.py
+  -> one question per batch: claims with verbatim quotes          extract.py
   -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py
   -> code: candidate events -> only then one small question        events.py
   -> code: drivers -> directional impacts, confidence            impacts.py (computed when read, not stored)
@@ -20,7 +20,7 @@ derives price pressure, sets confidence and counts.
 | `radar.enrich` | Meaning |
 |---|---|
 | `enabled: false` | nothing is asked |
-| `executor: none` | nothing is asked. `api` = the paid API (`models.extract`, one entry). Nothing else is built |
+| `executor: none` | nothing is asked. `codex` = the [ChatGPT subscription](RADAR_CODEX.md) (gated off); `api` = the paid API (`models.extract`, one entry) |
 | `since: null` | no article is taken by itself; only the ones named with `--ids` |
 
 All three must be set on purpose before anything is sent. A run never moves from one executor to another.
@@ -49,23 +49,25 @@ uv run python -m shared.radar enrich-eval --labels FILE
 
 - **Paid:** the worst case of a call is set aside against `radar.ai.monthly_max_usd` (10 $, one ceiling for all of Radar's AI,
   inside the program's 30 $) before the call, then corrected to the real cost. No price, no call. OpenRouter is refused.
-- **Subscription** (interface only, none built): no dollars are booked. When it raises `QuotaExhausted`, the try is given
+- **Subscription** ([Codex CLI](RADAR_CODEX.md), tested with mocks, gated off): no dollars are booked. When it raises `QuotaExhausted`, the try is given
   back, a row in `radar_ai_pauses` holds the executor until the reset time (or `quota_wait_hours`), and a later run takes the
   work up. It never turns into a paid call.
 
-## The extraction contract `extract.v1`
+## The extraction contract `extract.v2`
 
-Vocabularies and the prompt are in `shared/radar/extract.py`. One article, title and text up to `max_input_chars` (a longer one
-is cut and its claims flagged). A post with no readable text is recorded as `not_attempted`. An article with the same input is
-never asked twice; a new prompt or schema version takes it again only when named with `--ids`. A recovered article has a new
-input and is taken again. Three tries, 20 hours apart.
+Vocabularies, the prompt and the strict JSON schema are in `shared/radar/extract.py`. A batch of `batch_size` articles (and
+about `batch_max_chars`), each with title and text up to `max_input_chars` (a longer one is cut and its claims flagged). A post
+with no readable text is recorded as `not_attempted`. An article with the same input is never asked twice; a new prompt or
+schema version takes it again only when named with `--ids`. A recovered article has a new input and is taken again. Three
+tries, 20 hours apart, a failed article alone. Named articles stay in `radar_queue` until answered.
 
 ## Code checks
 
 | Reason | Test | Effect |
 |---|---|---|
-| `bad_json`, `bad_schema` | the answer is not the asked object | the article's try fails |
-| `bad_value` | a value outside its list | that claim rejected (the design said the whole answer; one bad word should not lose the rest) |
+| `bad_json`, `bad_schema` | the answer is not the asked object | every article of the batch fails its try |
+| `bad_schema` on one entry | a missing or extra field, a value outside its list | that article's try fails; the others are kept |
+| `not_answered` | the batch's answer has no entry for the article | that article's try fails |
 | `quote_missing`, `quote_length` | the quote is in the text, 20–300 characters | rejected |
 | `value_not_in_quote` | `value_text` and its numbers are in the quote | rejected |
 | `advice` | an order to trade in the quote | rejected |
@@ -121,7 +123,8 @@ unattributed, forecast, allegation, flagged, hypothesis.
 
 `radar_enrichments` (one row per step; `started`, `ok`, `failed`, `not_sent`, `interrupted`, `not_attempted`) ·
 `radar_claims` · `radar_events` · `radar_event_claims` · `radar_ai_pauses`. The published view cannot read them.
-`radar_reviews` from the design is not created: nothing writes it yet.
+Step 24 adds `radar_queue` and `radar_executor_calls`. `radar_reviews` from the design is not created: nothing writes it
+yet.
 
 ## Evaluation (E1b, needs its own approval)
 
@@ -136,4 +139,4 @@ has been made. The tests use a fake model.
 
 ## Rollback
 
-`enabled: false`. To remove the code, revert it but keep step 23 in `migrations.py`. Pulling is migrating.
+`enabled: false`. To remove the code, revert it but keep steps 23 and 24 in `migrations.py`. Pulling is migrating.

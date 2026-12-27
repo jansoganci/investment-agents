@@ -1019,6 +1019,47 @@ CREATE TRIGGER radar_ai_pauses_no_update BEFORE UPDATE ON radar_ai_pauses
 BEGIN SELECT RAISE(ABORT, 'radar_ai_pauses is append-only: rows are never changed'); END;
 """
 
+STEP_24 = """
+-- Daily Radar E1a, Codex adapter (docs/RADAR_CODEX.md). Only new tables.
+
+-- Articles I named: they stay in the queue until answered, so a run that stopped is taken up again without naming them.
+CREATE TABLE radar_queue (
+    id             INTEGER PRIMARY KEY,
+    article_id     INTEGER NOT NULL REFERENCES articles (id),
+    prompt_version INTEGER NOT NULL,
+    schema_version INTEGER NOT NULL,
+    run_id         INTEGER REFERENCES runs (id),
+    created_at     TEXT NOT NULL
+);
+
+-- What each call to an executor used: how subscription consumption and throughput are measured.
+CREATE TABLE radar_executor_calls (
+    id                  INTEGER PRIMARY KEY,
+    executor            TEXT NOT NULL,
+    model               TEXT,
+    purpose             TEXT NOT NULL CHECK (purpose IN ('extract', 'link')),
+    articles            INTEGER NOT NULL,
+    outcome             TEXT NOT NULL CHECK (outcome IN ('ok', 'failed', 'quota')),
+    input_tokens        INTEGER,
+    cached_input_tokens INTEGER,
+    output_tokens       INTEGER,
+    reasoning_tokens    INTEGER,
+    seconds             REAL NOT NULL,
+    run_id              INTEGER REFERENCES runs (id),
+    created_at          TEXT NOT NULL
+);
+CREATE INDEX radar_executor_calls_time ON radar_executor_calls (created_at);
+
+CREATE TRIGGER radar_queue_no_delete BEFORE DELETE ON radar_queue
+BEGIN SELECT RAISE(ABORT, 'radar_queue is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_queue_no_update BEFORE UPDATE ON radar_queue
+BEGIN SELECT RAISE(ABORT, 'radar_queue is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_executor_calls_no_delete BEFORE DELETE ON radar_executor_calls
+BEGIN SELECT RAISE(ABORT, 'radar_executor_calls is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_executor_calls_no_update BEFORE UPDATE ON radar_executor_calls
+BEGIN SELECT RAISE(ABORT, 'radar_executor_calls is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -1044,6 +1085,7 @@ STEPS: list[tuple[int, str]] = [
     (21, STEP_21),
     (22, STEP_22),
     (23, STEP_23),
+    (24, STEP_24),
 ]
 
 

@@ -8,6 +8,7 @@ uv run python -m shared.radar enrich [--dry] [--limit N | --ids FILE]
 uv run python -m shared.radar enrich-report [--days N | --article ID | --event ID]
 uv run python -m shared.radar enrich-eval --labels FILE
                                                   stored claims against my labels; no model is asked
+uv run python -m shared.radar codex-check         is the installed Codex CLI still isolated? Uses a local stand-in, no model
 uv run python -m shared.radar sync --target dev|prod [--quiet]
                                                   send what the cloud copy lacks, when radar.sync.enabled is true.
                                                   --quiet (for a schedule) first waits for a running Eye pass
@@ -27,14 +28,14 @@ from pathlib import Path
 
 from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
-from shared.radar import budget, changes, enrich, evaluate, extract, lock, report, sync, translate, view
+from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, report, sync, translate, view
 from shared.radar import executor as executors
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
          "enrich [--dry] [--limit N | --ids FILE] | enrich-report [--days N | --article ID | --event ID] | "
-         "enrich-eval --labels FILE | sync --target dev|prod [--quiet | --init | --verify | --repair]")
+         "enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
-ENRICH_STEP = 23         # … and the enrichment tables
+ENRICH_STEP = 24         # … and the enrichment tables, with the queue
 
 
 def _ready(step: int = FIRST_STEP) -> None:
@@ -109,41 +110,52 @@ def _enrich_lines(stats: enrich.Stats) -> list[str]:
 
 
 def _dry(ids: list[int] | None, limit: int | None) -> str:
-    """What a run would send now and the most it could cost on the paid API. Reads only."""
+    """What a run would send now. Reads only; no model is asked."""
     _ready(ENRICH_STEP)
     radar = view.cfg()
     settings = radar["enrich"]
+    executor = executors.chosen(settings)
     conn = dbmod.connect_readonly()
     try:
         todo = enrich.pending(conn, settings, clock.now_utc(), ids)
         taken = [item for item in todo if not item["missing"]]
         taken = taken[: min(limit if limit is not None else settings["per_run_max"], settings["per_run_max"])]
+        groups = enrich.batches(taken, max(1, settings["batch_size"]), settings["batch_max_chars"])
         try:
             paid = executors.ApiExecutor()
-            most = sum(paid.worst_case(extract.SYSTEM, item["payload"], settings["max_tokens"], conn) for item in taken)
-            cost = f"${most:.2f} at most on the paid API (event linking not included)"
+            most = sum(paid.worst_case(extract.SYSTEM, extract.payload([i["post"] for i in group]), settings["max_tokens"], conn)
+                       for group in groups)
+            cost = f"On the paid API: ${most:.2f} at most (event linking not included)."
         except (ai.AIError, budget.CostUnknown) as error:
-            cost = f"no worst case for the paid API: {error}"
+            cost = f"No worst case for the paid API: {error}"
         spent = budget.month_spend(conn)
+        paused = conn.execute("SELECT resume_at FROM radar_ai_pauses WHERE executor = ? AND resume_at > ? ORDER BY id DESC LIMIT 1",
+                              (executor.name if executor else "", clock.utc_iso())).fetchone()
     finally:
         conn.close()
+    ready = enrich.off_reason({**settings, "enabled": True}, executor)
     return notify.message("RADAR · enrich (dry run)", [
         f"Enabled: {settings['enabled']} · executor: {settings['executor']} · since: {settings['since']}.",
-        f"Waiting: {len(todo)} article(s); this run would take {len(taken)}; {cost}.",
+        f"Waiting: {len(todo)} article(s); this run would ask about {len(taken)} in {len(groups)} batch(es).",
+        cost if settings["executor"] != "codex" else "On the subscription: no charge per call; its quota is used.",
+        f"Executor: {ready or 'ready'}" + (f" Paused until {paused[0]}." if paused else ""),
         f"Radar AI this month: ${spent:.2f} of ${radar['ai']['monthly_max_usd']}. Nothing was sent.",
     ])
 
 
 def _enrich(ids: list[int] | None, limit: int | None) -> int:
-    off = enrich.off_reason(view.cfg()["enrich"], executors.chosen(view.cfg()["enrich"]["executor"]))
+    settings = view.cfg()["enrich"]
+    executor = executors.chosen(settings)
+    off = enrich.off_reason(settings, executor)
     if off:
         print(notify.message("RADAR · enrich", [off]))
         return 0
+    _ready(ENRICH_STEP)
 
     def work(run) -> str:
         conn = dbmod.connect()
         try:
-            stats = enrich.enrich_pending(conn, run, ids=ids, limit=limit)
+            stats = enrich.enrich_pending(conn, run, executor=executor, ids=ids, limit=limit)
         finally:
             conn.close()
         return notify.message("RADAR · enrich", _enrich_lines(stats))
@@ -175,6 +187,12 @@ def _flags(argv: list[str], known: dict[str, bool]) -> dict | None:
 
 def _enrich_command(argv: list[str]) -> int | None:
     command, rest = argv[0], argv[1:]
+    if command == "codex-check":
+        if rest:
+            return None
+        passed, lines = codex_check.check(view.cfg()["enrich"]["codex"])
+        print(notify.message("RADAR · codex-check", lines, cut=False))
+        return 0 if passed else 1
     try:
         if command == "enrich":
             flags = _flags(rest, {"--dry": False, "--limit": True, "--ids": True})
@@ -265,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv == ["translate"]:
         return runlog.job_main(translate.JOB, _translate)
-    if argv and argv[0].startswith("enrich"):
+    if argv and (argv[0].startswith("enrich") or argv[0] == "codex-check"):
         code = _enrich_command(argv)
         if code is not None:
             return code

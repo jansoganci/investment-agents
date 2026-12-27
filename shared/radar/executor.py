@@ -3,14 +3,13 @@ here and nowhere else.
 
     executor.name                   as chosen in `radar.enrich.executor`
     executor.billing                "paid" (dollars per call; Radar's ceiling applies) or "subscription" (no charge per call)
-    executor.model(conn)            what is recorded with each answer
-    executor.worst_case(...)        the most the next call can cost, in dollars (a subscription: not asked)
+    executor.problem()              why nothing can be asked at all, or None
+    executor.model(conn)            the model that would answer
+    executor.worst_case(...)        paid only: the most the next call can cost, in dollars
     executor.ask(...)               one request: an Answer, or one of the errors below
 
 A run has one executor and no fallback: nothing here ever moves a subscription run to a paid API. A subscription executor raises
-`QuotaExhausted` when the plan's limit is reached; the engine then pauses and takes the work up in a later run.
-
-Only the paid API executor exists. Subscription execution is not built: it needs its own approval."""
+`QuotaExhausted` when the plan's limit is reached; the engine then pauses and takes the work up in a later run."""
 
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ JOB = "extract"          # the model job in settings.yaml the API executor uses 
 
 
 class NotSent(Exception):
-    """Nothing was asked (the program's monthly limit, no key). The try is not counted."""
+    """Nothing was asked (the program's monthly limit, no key, no login). The try is not counted."""
 
 
 class Failed(Exception):
@@ -47,6 +46,10 @@ class QuotaExhausted(Exception):
 class Answer:
     text: str
     model: str            # "provider:model"
+    input_tokens: int | None = None
+    cached_input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
 
 class ApiExecutor:
@@ -55,6 +58,9 @@ class ApiExecutor:
     name = "api"
     billing = "paid"
 
+    def problem(self) -> str | None:
+        return None
+
     def model(self, conn) -> str:
         entry = ai.chain(JOB, conn)[0]
         return f"{entry['provider']}:{entry['model']}"
@@ -62,20 +68,22 @@ class ApiExecutor:
     def worst_case(self, system: str, payload: str, max_tokens: int, conn) -> float:
         return budget.worst_case(JOB, system, payload, max_tokens, conn)
 
-    def ask(self, system: str, payload: str, max_tokens: int, *, run, conn) -> Answer:
+    def ask(self, system: str, payload: str, max_tokens: int, *, schema: dict, run, conn) -> Answer:
         try:
             reply = ai.call(JOB, payload, system=system, run=run, conn=conn, max_tokens=max_tokens, only_first=True, retries=0)
         except ai.AIError as error:
             if not error.outcomes:
                 raise NotSent(str(error)) from error
             raise Failed(str(error), cut=error.only_cut) from error
-        return Answer(reply.text, f"{reply.provider}:{reply.model}")
+        return Answer(reply.text, f"{reply.provider}:{reply.model}", reply.input_tokens, output_tokens=reply.output_tokens)
 
 
-EXECUTORS = {"api": ApiExecutor}
-
-
-def chosen(name) -> ApiExecutor | None:
+def chosen(settings: dict):
     """The executor of `radar.enrich.executor`, or None when none is chosen or the name is unknown."""
-    make = EXECUTORS.get(str(name or "").strip().lower())
-    return make() if make else None
+    name = str(settings.get("executor") or "").strip().lower()
+    if name == "api":
+        return ApiExecutor()
+    if name == "codex":
+        from shared.radar.codex import CodexExecutor      # here: codex.py takes the errors above from this module
+        return CodexExecutor(settings["codex"])
+    return None

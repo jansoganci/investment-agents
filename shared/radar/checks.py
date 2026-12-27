@@ -12,7 +12,7 @@ from shared.bulletin import check
 from shared.radar.extract import MAX_CLAIMS, MAX_CLAIMS_BULLETIN
 
 QUOTE_MIN, QUOTE_MAX = 20, 300
-REJECT = {"bad_value", "quote_missing", "quote_length", "value_not_in_quote", "advice", "too_many_claims"}
+REJECT = {"quote_missing", "quote_length", "value_not_in_quote", "advice", "too_many_claims"}
 
 _PLAIN = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
                         "–": "-", "—": "-", "−": "-"})
@@ -62,8 +62,6 @@ def check_claim(claim: dict, number: int, article_kind: str, source: str, publis
     """The claim with `verdict` (accepted / flagged / rejected), `reasons`, `quote_start` and a checked `happened_on`.
     Entity reasons are added by the caller (entities.py) through `finish`."""
     reasons = []
-    if claim.get("problem"):
-        reasons.append(claim["problem"])
     if number > (MAX_CLAIMS_BULLETIN if article_kind == "bulletin" else MAX_CLAIMS):
         reasons.append("too_many_claims")
     quote = plain(claim.get("quote") or "")
