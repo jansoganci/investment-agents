@@ -104,14 +104,16 @@ def memberships(conn) -> dict[str, list[int]]:
     return out
 
 
-def waiting(conn) -> list[dict]:
-    """The claims that should be in an event and have no row yet, of each article's current enrichment, oldest first."""
+def waiting(conn, article_ids: set[int] | None = None) -> list[dict]:
+    """The claims that should be in an event and have no row yet, of each article's current enrichment, oldest first. With
+    `article_ids`, only theirs."""
     rows = _rows(conn, "WHERE c.verdict != 'rejected' AND c.kind IN (?, ?) AND coalesce(c.attribution, '') != 'opinion' "
                        "AND c.enrichment_id = (SELECT max(e.id) FROM radar_enrichments e WHERE e.article_id = c.article_id "
                        "AND e.status = 'ok') "
                        "AND NOT EXISTS (SELECT 1 FROM radar_event_claims m WHERE m.claim_id = c.id AND m.relation != 'related')",
                  EVENT_KINDS)
-    return sorted((_profile(r) for r in rows), key=lambda c: (c["day"], c["article_id"], c["id"]))
+    return sorted((_profile(r) for r in rows if article_ids is None or r["article_id"] in article_ids),
+                  key=lambda c: (c["day"], c["article_id"], c["id"]))
 
 
 def _candidates(conn, claim: dict, window: int, limit: int) -> list[tuple[str, list[dict]]]:
@@ -179,10 +181,12 @@ def _new_event(conn, claim: dict, decided_by: str, reason: str | None, run, stam
     return event
 
 
-def assign(conn, run, asker: calls.Asker, settings: dict, fixed: datetime | None = None) -> Stats:
-    """Put every waiting claim into an event. When a needed question cannot be asked, the rest waits for a later run."""
+def assign(conn, run, asker: calls.Asker, settings: dict, fixed: datetime | None = None,
+           article_ids: set[int] | None = None) -> Stats:
+    """Put every waiting claim into an event (of `article_ids` only, when given). When a needed question cannot be asked, the
+    rest waits for a later run."""
     stats = Stats()
-    todo = waiting(conn)
+    todo = waiting(conn, article_ids)
     for position, claim in enumerate(todo):
         now = fixed or clock.now_utc()
         stamp = clock.utc_iso(now)

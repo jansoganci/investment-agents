@@ -25,6 +25,8 @@ class Asker:
     executor: object
     ceiling: float
     quota_wait_hours: int
+    max_calls: int                   # model calls in this run, extraction and linking together
+    made: int = 0
 
     def paused_until(self, conn, now: datetime) -> datetime | None:
         row = conn.execute("SELECT resume_at FROM radar_ai_pauses WHERE executor = ? ORDER BY id DESC LIMIT 1",
@@ -38,6 +40,8 @@ class Asker:
         until = self.paused_until(conn, now)
         if until:
             raise Stop("quota", f"paused until {clock.utc_iso(until)}: the {self.executor.name} limit was reached")
+        if self.made >= self.max_calls:
+            raise Stop("call_limit", f"the run's model-call limit is reached ({self.max_calls})")
         stamp = clock.utc_iso(now)
         paid, most = self.executor.billing == "paid", 0.0
         if paid:
@@ -56,6 +60,7 @@ class Asker:
             if paid:
                 budget.settle(conn, run.id, most, calls_before, stamp, sent=sent)
 
+        self.made += 1                   # an attempt counts, whatever comes of it
         try:
             answer = self.executor.ask(system, payload, max_tokens, run=run, conn=conn)
         except NotSent as error:

@@ -141,6 +141,7 @@ radar:                             # the private news feed for Decision Desk (do
     since: null                    # YYYY-MM-DD: articles saved from this day; null = only the ones I name (--ids)
     per_run_max: 120               # most articles in one run
     per_day_max: 250               # … and in one Istanbul day
+    max_calls_per_run: 30          # model calls in one run, extraction and event linking together
     max_tokens: 16000              # one extraction answer (the model's thinking counts too)
     link_max_tokens: 4000          # one "same event?" answer
     max_input_chars: 30000         # of an article's text; a longer one is cut and its claims flagged

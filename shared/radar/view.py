@@ -29,6 +29,7 @@ DEFAULTS = {"window_days": 90, "batch_size": 25}
 TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a translation log row changes the tries used
 AI_DEFAULTS = {"monthly_max_usd": 0}                                  # one ceiling for all of Radar's paid AI calls
 ENRICH_DEFAULTS = {"enabled": False, "executor": "none", "since": None, "per_run_max": 120, "per_day_max": 250,
+                   "max_calls_per_run": 30,
                    "max_tokens": 16000, "link_max_tokens": 4000, "max_input_chars": 30000, "max_attempts": 3,
                    "hours_between": 20, "link_window_days": 14, "link_max_candidates": 5, "quota_wait_hours": 4}
 TRANSLATION_DEFAULTS = {"enabled": False, "per_day_max": 600, "per_run_max": 200, "batch_size": 10,
