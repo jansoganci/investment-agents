@@ -84,6 +84,7 @@ Production acceptance of the Yahoo data-quality work on the Air. Yahoo phase 2 a
 3. Reanalyse affected companies so the cards use the current financial analysis.
 4. Export schema 6 and publish to Decision Desk.
 5. Acceptance test on the live site, on mobile and on Telegram.
+6. [Daily Radar plan](docs/DAILY_RADAR_PLAN.md) · P1 scan audit policy approved. [Claude handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff) ready. Implementation, audit and deployment pending.
 
 ## State of recent work
 
