@@ -94,7 +94,9 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 
 ## 6. P1 as built
 
-Branch `feat/eye-scan-audit`. Not merged, not deployed. Names: [glossary](GLOSSARY.md). Command reference: [schedule](SCHEDULE.md).
+Merged in [#73](https://github.com/jansoganci/investment-agents/pull/73). Deployed with the database at step 20 (owner's report,
+2026-12-27); acceptance of the first scheduled production scan is pending. Names: [glossary](GLOSSARY.md). Command reference:
+[schedule](SCHEDULE.md).
 
 **Tested** on disposable data: full suite 1650 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
 production database and not run live.
@@ -227,14 +229,56 @@ pass runs. (2) Revert the code but **keep step 20 in `migrations.py`**: a later 
 database. Step 20 only adds tables, and the old program works on the upgraded database. (3) Do not restore the pre-upgrade copy unless the
 database is damaged: it loses everything collected since.
 
-## 7. P1.1 · recovery (documented, not implemented; needs owner approval)
+## 7. P1.1 · recovery, as built
 
-P1 makes these visible and changes none of them. Recovery adds records; it never rewrites history.
+Branch `feat/eye-recovery`. Approved by the owner 2026-12-27; not merged, not deployed. Code: `agents/eye/recovery.py`.
 
-| Left open | Today | Proposed rule | Watch |
-|---|---|---|---|
-| Cut or empty article | marked seen, never re-read | re-read only after a session check gives full text; keep the first partial text | guard, page cap, pauses; `INSERT OR IGNORE` on `articles` must change |
-| Failed summary | `sentence = ''`, never asked again | a bounded number of retries | cost limit per month |
-| Failed company extraction | all models cut stores `[]` | stop storing `[]` on failure; bounded retries | re-checking old `[]` rows costs money: ask first |
-| Failed Inbox delivery | never offered again | deliver once more per article | no duplicate lines |
-| Failed tags | asked again every pass without limit | bounded retries, then needs you | names the model keeps leaving out |
+**Tested** on disposable data: full suite 1682 passed, 7 skipped (1650 passed, 7 skipped on `main` before). Upgrade 20 → 21, a recovery and a run of the merged code on the upgraded database (as after a
+rollback) were rehearsed on a throwaway database. Not tried on a copy of the production database and not run live.
+
+**What is taken up.** Only what step 20 recorded.
+
+| Left open | Recovery |
+|---|---|
+| Cut article | asked again only after the same site has given a full page since it was found cut (and since its last try) |
+| Empty article | asked again; no condition on the login |
+| Summary failed or interrupted, also one given up as `''` | asked again |
+| Company extraction failed or interrupted, also `[]` stored after every model was cut | asked again; a failure no longer stores `[]` |
+| Tag or company name that failed or was left out | asked again on its own |
+| Inbox line not written, or interrupted | written once; an address already in an Inbox file is only recorded as delivered |
+
+A recovered article keeps its title, date and tags; only the text is filled in, and what was there first goes to `eye_originals`. It then
+gets its summary, companies and Inbox line like a new post, and Research can read it like any post.
+
+**Never taken up:** anything without a step-20 record (cut articles, `''` summaries and `[]` lists from before P1); "nothing found"
+answers; pages that turn out gone or glossary; a backfill of any kind. **Not changed:** a page whose fetch failed is still tried again
+every pass, without a count, as before.
+
+**Limits** (`settings.yaml`, `eye.recovery`).
+
+- 3 retries per item and stage after the first try, at least 20 hours apart, at most 10 items per stage in one pass.
+- New posts and first tries go first. Cut and empty pages use only what is left of the pass's page limit, with the same pauses; a cut or
+  failing answer ends that site's turn for the pass; a block stops the pass.
+- A retry is counted before it is made, so a killed process still used it. A refusal by the monthly AI limit asks nobody and is not counted.
+- When the retries are used up, an `exhausted` row is written, the pass warns once, and the report lists the item under "Given up on".
+- `max_attempts: 0` switches all retrying off, including retries the program made without limit before. It is not the old behaviour.
+
+**Records (database step 21, new tables only).** `eye_recovery`: one row per step of a retry. `eye_originals`: the article as it was. No
+step-20 row is changed. A day's counts use only that day's scans, so they stay as they were; a later recovery appears as "Since then:
+collected". The report shows retries of the period, items given up on, and where each cut or empty article stands.
+
+**Cost.** At most 3 more tries for an item that failed, each at most two asks per model in the chain, inside the existing monthly limit.
+
+**Known limits.**
+
+- A cut article waits until the same site publishes something that comes in full. No new post, no retry.
+- A post cut even with a valid login (a higher tier) uses its three tries and is given up.
+- Given-up companies and names can still be asked by hand (`python -m agents.eye.companies --fill`, `--classify`). Given-up summaries, cut
+  articles and Inbox lines have no command to try again.
+- If an Inbox file that received a line is moved away before the delivery is recorded, the line can be written twice.
+- Retries of two passes running at once cannot overlap; first-time work still can, as before.
+
+**Deployment.** Pulling is migrating, as in section 6: choose a time with no pass running or due, check the backup, pull, run
+`uv run python -m shared.db upgrade`, check version 21. No Hermes or schedule change. The first pass afterwards starts on what failed since
+P1 went live, so old posts can appear in that day's Inbox. **Rollback:** revert the code but keep steps 20 and 21 in `migrations.py`; the
+previous program works on the upgraded database. Do not restore the pre-upgrade copy unless the database is damaged.

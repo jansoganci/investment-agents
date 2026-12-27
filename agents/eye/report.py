@@ -14,13 +14,14 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta
 
-from agents.eye import scanlog
+from agents.eye import recovery, scanlog
 from agents.eye.sites import SITES
 from shared import clock, config, runlog
 from shared import db as dbmod
 
 USAGE = "usage: python -m agents.eye.report today|week|errors"
 TRACKING_VERSION = 20
+RECOVERY_VERSION = 21
 SHOWN = 20                      # addresses listed per heading; the rest are counted
 
 REASONS = {
@@ -49,6 +50,10 @@ REASONS = {
     "no_full_text": "no full text",
     "no_summary": "no summary",
     "stage_disabled": "the step is switched off",
+    "nothing_sent": "the AI client refused before asking (the monthly limit)",
+    "still_cut": "the page is still cut",
+    "still_empty": "the body is still empty",
+    "interrupted_retry": "the retry was interrupted",
 }
 
 
@@ -244,10 +249,16 @@ def disposition(results: list[str]) -> str | None:
 
 
 def history(conn) -> dict[int, list[str]]:
-    """eye_urls id → every result it ever had, oldest first."""
+    """eye_urls id → every result it ever had, oldest first: those of the scans, then what a recovery found later. A day's own
+    counts use only its scans' attempts, so a recovery never changes what a day showed."""
     out: dict[int, list[str]] = {}
     for url_id, result in conn.execute("SELECT url_id, result FROM eye_items ORDER BY id"):
         out.setdefault(url_id, []).append(result)
+    if dbmod.version(conn) >= RECOVERY_VERSION:
+        for url_id, status, reason in conn.execute(
+                "SELECT i.url_id, r.status, r.reason FROM eye_recovery r JOIN eye_items i ON i.article_id = r.article_id"
+                " WHERE r.stage = 'text' AND r.status IN ('succeeded', 'closed') ORDER BY r.id"):
+            out[url_id].append(COLLECTED if status == "succeeded" else reason)
     return out
 
 
@@ -434,13 +445,81 @@ def open_section(conn) -> list[str]:
                       + (" [no longer listed]" if a in lost else "") for a in waiting])
     if incomplete:
         counts = Counter(a["result"] for a in incomplete)
-        out.append(f"  Stored without their text (not re-read): {counts['text_missing']} cut by the paywall, {counts['empty']} empty body.")
+        out.append(f"  Stored without their text: {counts['text_missing']} cut by the paywall, {counts['empty']} empty body.")
+        retry = retry_notes(conn)
         out += shown([f"  - {a['safe_url']} — {'cut' if a['result'] == 'text_missing' else 'empty'}, article #{a['article_id']}"
-                      for a in incomplete])
+                      + retry.get(a["article_id"], "") for a in incomplete])
     before = conn.execute("SELECT count(*) FROM articles a WHERE a.text_missing = 1 AND NOT EXISTS"
                           " (SELECT 1 FROM eye_items i WHERE i.article_id = a.id)").fetchone()[0]
     if before:
         out.append(f"  Also {before} cut article(s) from before tracking.")
+    return out
+
+
+def retry_notes(conn) -> dict[int, str]:
+    """article id → where the retries of a cut or empty article stand."""
+    if dbmod.version(conn) < RECOVERY_VERSION:
+        return {}
+    limit = recovery.Limits().max_attempts
+    out = {}
+    for article in recovery.incomplete(conn):
+        rows_ = recovery.rows_of(conn, "text", article["id"])
+        tries = recovery.used(rows_)
+        if any(r[1] == "exhausted" for r in rows_):
+            note = f"gave up after {tries} retries"
+        elif limit <= 0:
+            note = "retrying is switched off"
+        else:
+            note = f"{tries} of {limit} retries used" + ("; waits for the site to give a full page"
+                                                         if recovery.waits_for_access(conn, article) else "")
+        out[article["id"]] = f" · {note}"
+    return out
+
+
+# --- recovery -------------------------------------------------------------------------------------------------------------
+
+KINDS = (("text", "Cut or empty articles"), ("summary", "Summaries"), ("companies", "Company extraction"),
+         ("inbox", "Inbox delivery"), ("tags", "Tag classification"))
+OUTCOMES = (("succeeded", "recovered"), ("failed", "failed"), ("closed", "closed without text"),
+            ("not_sent", "not sent (monthly limit)"))
+
+
+def resolved(conn, stage: str, key, states: dict) -> bool:
+    """Whether something that ran out of retries has been completed since (a command run by hand can do that)."""
+    if stage == "text":
+        return not any(a["id"] == key for a in recovery.incomplete(conn))
+    if stage == "tags":
+        return conn.execute("SELECT 1 FROM tags WHERE tag = ?", (key,)).fetchone() is not None
+    row = states.get((stage, key))
+    if row is not None and row["status"] in ("succeeded", "succeeded_empty"):
+        return True
+    column = {"summary": "sentence", "companies": "companies"}.get(stage)
+    return column is not None and conn.execute(f"SELECT {column} FROM articles WHERE id = ?", (key,)).fetchone()[0] not in (None, "", "[]")
+
+
+def recovery_section(conn, first_day: str, last_day: str, now: datetime) -> list[str]:
+    if dbmod.version(conn) < RECOVERY_VERSION:
+        return []
+    recorded = rows(conn, "SELECT stage, article_id, tag, status, reason, created_at FROM eye_recovery ORDER BY id")
+    found: dict[str, Counter] = {}
+    for r in recorded:
+        if r["status"] not in ("started", "exhausted") and first_day <= clock.today_local(clock.parse_utc(r["created_at"])) <= last_day:
+            found.setdefault(r["stage"], Counter())[r["status"]] += 1
+    out = ["\nRetries in this period:" if found else "\nRetries in this period: none recorded."]
+    for stage, title in KINDS:
+        if stage in found:
+            out.append(f"  {title}: " + ", ".join(f"{label} {found[stage][key]}" for key, label in OUTCOMES if found[stage][key]))
+    states = latest_states(conn, alive_runs(conn, now))
+    gave_up = []
+    for r in recorded:
+        key = r["tag"] if r["article_id"] is None else r["article_id"]
+        if r["status"] == "exhausted" and not resolved(conn, r["stage"], key, states):
+            what = f"tag '{key}'" if r["article_id"] is None else f"article #{key}"
+            reason = "interrupted_retry" if r["reason"] == "interrupted" else r["reason"]
+            gave_up.append(f"  - {r['stage']}: {what} — {why(reason)}")
+    if gave_up:
+        out.append(f"Given up on, any age ({len(gave_up)}); not tried again:")
+        out += shown(list(reversed(gave_up)))
     return out
 
 
@@ -572,6 +651,7 @@ def build(conn, mode: str, now: datetime | None = None) -> str:
     else:
         out += pass_section(conn, first, last, now)
         out += processing_section(conn, first, last, now)
+    out += recovery_section(conn, first, last, now)
     out += open_section(conn)
     return "\n".join(out)
 

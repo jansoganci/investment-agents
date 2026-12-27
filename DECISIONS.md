@@ -2,9 +2,19 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P1.1 recovery of incomplete and failed processing
+
+Status: active (approved; implemented on `feat/eye-recovery`; not merged, not deployed). Reason: what P1 made visible should be completed
+once the cause is gone, without hiding what happened. Scope: cut and empty articles, summaries, company extraction, tag classification,
+Inbox lines. [As built](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
+- Only what P1 recorded is taken up; no backfill and no reprocessing of older ambiguous records.
+- Original text is kept; recorded outcomes are never rewritten; a later success is added beside them.
+- At most three retries per item and stage, counted persistently, then marked exhausted.
+- Existing page limit, pauses, access blocks, models and the monthly AI limit apply.
+
 ## 2026-12-27 | P1 Eye scan audit policy
 
-Status: active (implemented on `feat/eye-scan-audit`; not merged, not deployed). Preserve evidence of partial coverage without noisy success alerts or additional requests to blocked sites. Keep sanitized scan and item history indefinitely. Retry transient network failures on the next scheduled pass only. Retain truncated items for recovery after login is restored. Even one unreadable item warrants one consolidated warning per affected pass. Routine successes belong in the evening digest. Later Hermes integration will provide read-only /tarama, /tarama 7 and /tarama_hata. No manual scan command. [Scope and handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff).
+Status: active (merged in #73, deployed 2026-12-27; first scheduled scan acceptance pending). Preserve evidence of partial coverage without noisy success alerts or additional requests to blocked sites. Keep sanitized scan and item history indefinitely. Retry transient network failures on the next scheduled pass only. Retain truncated items for recovery after login is restored. Even one unreadable item warrants one consolidated warning per affected pass. Routine successes belong in the evening digest. Later Hermes integration will provide read-only /tarama, /tarama 7 and /tarama_hata. No manual scan command. [Scope and handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff).
 
 Added at implementation approval, 2026-12-27. Reason: the records must never claim more than was observed. Scope: P1 only.
 - A pass is called scheduled only when its command says so (`--scheduled`, `--slot HH:MM`); otherwise the trigger and slot stay unknown.

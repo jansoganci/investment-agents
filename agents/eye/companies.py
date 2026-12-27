@@ -21,7 +21,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
-from agents.eye import scanlog, tags
+from agents.eye import recovery, scanlog, tags
 from agents.eye.extract import _TR
 from shared import ai, runlog
 from shared import db as dbmod
@@ -141,35 +141,72 @@ def todo(conn, limit: int | None) -> list[tuple]:
     return conn.execute(sql + (" LIMIT ?" if limit else ""), (limit,) if limit else ()).fetchall()
 
 
-def fill(conn, run=None, limit: int | None = PER_PASS) -> Stats:
-    """Ask the newest posts first. One post that cannot be answered ('[]' saved) never stops the others; no model / no budget stops the run."""
+def retries_due(conn, book, failed_before: set) -> list[tuple]:
+    """Posts whose extraction failed or never finished and may be tried again now. A '[]' that an earlier version stored after
+    every model cut its answer is one of them; any other '[]' means "asked, none found"."""
+    rows = conn.execute(
+        "SELECT a.id, a.title, a.full_text FROM articles a WHERE a.text_missing = 0 AND length(a.full_text) > 0 AND (a.companies IS NULL"
+        " OR (a.companies = '[]' AND EXISTS (SELECT 1 FROM eye_processing p WHERE p.stage = 'companies' AND p.article_id = a.id"
+        " AND p.status = 'failed' AND p.reason = 'all_models_cut'))) ORDER BY a.id DESC").fetchall()
+    open_rows = {row[0]: row for row in rows if row[0] in failed_before}
+    return [open_rows[i] for i in book.due("companies", list(open_rows))[:book.limits.per_pass]]
+
+
+def fill(conn, run=None, limit: int | None = PER_PASS, *, book=None) -> Stats:
+    """Ask the newest posts first. One post that cannot be answered never stops the others; no model / no budget stops the run.
+    A failure leaves `companies` NULL, never '[]'. With `book` (the scheduled pass), what failed before is retried a bounded number
+    of times, after the new posts; without it (a command I run myself), every unanswered post is asked."""
     stats = Stats()
     run_id = getattr(run, "id", None)
-    for article_id, title, text in todo(conn, limit):
+    again = set()
+    if book is None:
+        posts = todo(conn, limit)
+    else:
+        failed_before, busy = recovery.unfinished(conn, "companies", run_id)
+        posts = [p for p in todo(conn, None) if p[0] not in failed_before and p[0] not in busy][:limit]
+        retries = retries_due(conn, book, failed_before)
+        again = {p[0] for p in retries}
+        posts += retries
+    for article_id, title, text in posts:
+        attempt = None
+        if article_id in again:
+            attempt = book.claim("companies", article_id)
+            if attempt is None:
+                continue
+
+        def outcome(status: str, reason: str | None = None) -> bool:
+            """Close the claimed try; returns whether this post will be asked again."""
+            if attempt is not None:
+                return book.finish("companies", article_id, attempt, status, reason)
+            return book is None or book.first_try_left()
+
         def state(status: str, reason: str | None = None, will_retry: bool | None = None, commit: bool = False) -> None:
             scanlog.processing(conn, run_id, "companies", status, article_id=article_id, reason=reason, will_retry=will_retry,
                                commit=commit)
 
         state("started", commit=True)        # before the model is asked: no write is open across the call
-        cut = False
         try:
             listed = ask(title, text, run=run, conn=conn)
         except ai.AIError as error:
             if not error.only_cut:
-                state("failed", "model_unavailable", True)
-                scanlog.processing(conn, run_id, "companies", "not_attempted", reason="model_unavailable")
+                sent = bool(error.outcomes)
+                reason = "model_unavailable" if sent else recovery.NOTHING_SENT
+                state("failed", reason, outcome("failed" if sent else "not_sent", reason) or not sent)
+                scanlog.processing(conn, run_id, "companies", "not_attempted", reason=reason)
                 stats.note = f"Companies stopped: {error}. They are asked in the next pass."
                 break
-            listed, cut = [], True          # every model was cut on this one post: give up on it
+            stats.failed += 1               # every model was cut on this one post: left NULL, not "no company"
+            state("failed", "all_models_cut", outcome("failed", "all_models_cut"), commit=True)
+            continue
         except ValueError:
-            stats.failed += 1               # two unusable answers: left NULL (not "no company"), asked again next pass (codex test, 2026-10-30)
-            state("failed", "unusable_answer", True, commit=True)
+            stats.failed += 1               # two unusable answers: left NULL (not "no company") (codex test, 2026-10-30)
+            state("failed", "unusable_answer", outcome("failed", "unusable_answer"), commit=True)
             continue
         names = [n for n in listed if named_in(n, title, text)]
         conn.execute("UPDATE articles SET companies = ? WHERE id = ?", (json.dumps(names, ensure_ascii=False), article_id))
-        if cut:
-            state("failed", "all_models_cut", False)          # '[]' is stored so it is not asked again, but it is not "no company"
-        elif names:
+        if attempt is not None:
+            outcome("succeeded")
+        if names:
             state("succeeded")
             scanlog.names_waiting(conn, run_id, names)
         else:

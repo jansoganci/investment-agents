@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -98,7 +99,7 @@ def test_when_the_ai_is_down_the_post_is_kept_and_the_sentence_comes_in_the_next
     assert rows(db, "SELECT sentence FROM articles") == [(LINE,)]
 
 
-def test_a_post_the_model_cannot_summarise_is_given_up_not_asked_every_pass(db, env, monkeypatch):
+def test_a_post_the_model_cannot_summarise_is_retried_a_few_times_then_left(db, env, monkeypatch):
     web = Web()
     first_run(db, web)
     web.set_sitemap(EM, ["old-1", "old-2", "a"])
@@ -106,9 +107,13 @@ def test_a_post_the_model_cannot_summarise_is_given_up_not_asked_every_pass(db, 
     FakeAI(lambda job, system, prompt: [] if "TAGS:" in prompt else "").install(monkeypatch)
     go(db, web, ai_stage=True, seclist=tags.SecList(lambda: []))
     assert rows(db, "SELECT sentence FROM articles") == [("",)]
-    fake = FakeAI(lambda job, system, prompt: [] if "TAGS:" in prompt else "").install(monkeypatch)
-    go(db, web, ai_stage=True, seclist=tags.SecList(lambda: []))
-    assert not [c for c in fake.calls if "Post:" in c[2]]       # the unanswered tags are asked again; the sentence is not
+    start, asked = clock.now_utc(), []
+    for day in range(1, 6):
+        monkeypatch.setattr(clock, "now_utc", lambda day=day: start + timedelta(days=day))
+        fake = FakeAI(lambda job, system, prompt: [] if "TAGS:" in prompt else "").install(monkeypatch)
+        go(db, web, ai_stage=True, seclist=tags.SecList(lambda: []))
+        asked.append(len([c for c in fake.calls if "Post:" in c[2]]))
+    assert asked == [2, 2, 2, 0, 0]                              # three retries (each asks twice), then never again
 
 
 def test_without_the_ai_stage_nothing_is_asked_of_a_model(db, monkeypatch):

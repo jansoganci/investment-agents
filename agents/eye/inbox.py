@@ -9,6 +9,15 @@ from agents.eye.sites import SITES
 from shared import clock, drive
 
 
+def holds(url: str, since: str) -> bool:
+    """Whether a daily file from the day of `since` (UTC, when the article was saved) on already lists this address."""
+    folder = drive.inbox()
+    if not folder.is_dir():
+        return False
+    first, mark = clock.today_local(clock.parse_utc(since)), f"({url})"
+    return any(mark in path.read_text(encoding="utf-8", errors="replace") for path in folder.glob("*.md") if path.stem >= first)
+
+
 def append(items: list[dict], now=None) -> Path | None:
     """`items`: dicts with site (key), title, sentence, url. Returns the file, or None when there is nothing to add."""
     if not items:
