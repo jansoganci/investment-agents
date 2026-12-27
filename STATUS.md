@@ -4,7 +4,7 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar E1a (enrichment engine, shadow mode): **proposed** (pull request open, not merged), tested with a fake model, not on
+Daily Radar E1a (enrichment engine, shadow mode): **proposed** ([#81](https://github.com/jansoganci/investment-agents/pull/81) open, not merged), tested with a fake model, not on
 the Air, switched off. [What it does](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27); the English
 summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97) (open). Next: review and
 merge; then, each with its own yes: how a subscription may run it (report given), evaluation on a labelled sample (E1b).
