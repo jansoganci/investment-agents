@@ -4,8 +4,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture). Decisions:
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
-**State: package A merged. Dev is switched off. The production database and Worker exist, the Worker without an address;
-production has no Access application or token yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+**State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; no
+request has been checked against it yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
@@ -13,7 +13,7 @@ production has no Access application or token yet. Nothing is scheduled and sync
 |---|---|---|---|
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
-| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod waits for its token |
+| C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod set up, not yet checked from outside |
 | D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | not started |
 | E | Hermes job, one week of watching | D | not started |
 
@@ -28,8 +28,13 @@ Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
 | Resource | State |
 |---|---|
 | D1 `radar-prod` (`574dbf99-484c-4be9-80f6-93fd1a21471f`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; schema fingerprint equals the file; no record |
-| Worker `radar-ingest` | the four modules of `src/`, same hashes as `main`; bound to `radar-prod`; the three `ACCESS_*` values empty |
-| Address, Access application, token | none yet. Order: token `radar-prod` (made by me, entered on the Air by me), Access application that admits only it, the Worker's `ACCESS_*` values, and the host name only after those read back correctly |
+| Worker `radar-ingest` | the four modules of `src/`, same hashes as `main`; bound to `radar-prod`; `ACCESS_*` set |
+| Service token `radar-prod` | made by me, entered on the Air by me; expires 2027-12-27; never used yet |
+| Access application `radar-ingest` | one Service Auth policy admitting only that token; no Allow or Bypass; 401 on failure |
+| Host name `radar-ingest.truecost.lol` | custom domain, attached after the three above read back correctly; no route, `workers.dev`, preview URL or cron |
+
+Not yet checked: that an anonymous request is refused by Access (not by the Worker), and that the token's request reaches
+`GET /v1/state`.
 
 **Dev, switched off**
 
