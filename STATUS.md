@@ -11,7 +11,7 @@ Worker CPU is over the 10 ms limit in part of the requests, so later runs use 5 
 **merged** ([decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95), `d1129da`) and deployed to production
 by that merge (2026-12-27), with no D1 binding: the daily tabs have no data yet. Tried on made-up data only; a protected
 preview is up for the owner's review; the UI design is approved. Sync and translation stay off, nothing is scheduled.
-Package E **proposed** (pull request open, tested, not merged): [scheduled sync](docs/RADAR_SYNC.md#scheduled-sync-package-e)
+Package E **proposed** ([#80](https://github.com/jansoganci/investment-agents/pull/80) open, tested, not merged): [scheduled sync](docs/RADAR_SYNC.md#scheduled-sync-package-e)
 with a bounded wait for a running Eye pass, 5 records per batch, `token_expires` 2027-12-27; with it, separate scan and sync
 freshness in [decision-desk#96](https://github.com/jansoganci/decision-desk/pull/96). Next, in order: finish the first fill,
 approve both pull requests, enable sync, add the Hermes job, bind D1. [What exists](docs/RADAR_SYNC.md#what-exists).
