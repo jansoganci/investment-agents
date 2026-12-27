@@ -320,20 +320,25 @@ export and publishing do not change.
 
 ### Phases and acceptance
 
+Phase boundaries as approved on 2026-12-27 after the P2.2 analysis. They replace the earlier table, which put the read API and
+the page in P2.2.
+
 | Phase | Content | Accepted when |
 |---|---|---|
 | P2.1 | local only: contract, view, change detection, 90-day window, stored Turkish sentences, AI limits, tests with a stand-in model | full suite passes; no body or portfolio field can be read or written; a sentence is asked once; an unchanged record is never resent; independent review done |
-| P2.2 | ingest Worker, D1 schema, read API and page in Decision Desk, sync command; a development database first | the free plan is confirmed by the owner; anonymous requests are refused on every route and preview; duplicate, out-of-order and interrupted deliveries end right; reads and writes are measured against the limits below; rollback written |
-| P2.3 | activation: Air upgrade, translation switched on, first fill over several days, sync added to Hermes | each step approved separately; live check on phone and desktop; one week of quota use observed; a stopped sync shows as stale, not as empty |
+| P2.2 | **synchronization only**: sync command, ingest Worker, D1 schema, a development database first, then activation | anonymous requests are refused on every route; duplicate, out-of-order and interrupted deliveries end right; writes are measured against the limits; rollback written; sync scheduled in Hermes and watched for a week |
+| P2.3 | read API in Pages Functions and the page in Decision Desk | read limits designed and measured; live check on phone and desktop; a stopped sync shows as stale, not as empty; the existing "Piyasa Radarı" page is not broken |
 
-Each phase starts only when the owner says so.
+P2.2 is built in five packages, A to E ([RADAR_SYNC.md](RADAR_SYNC.md#packages)): local code and tests · resources ·
+credentials · controlled first sync · activation. Each phase and each package starts only when the owner says so.
 
-### P2.2 · Cloudflare usage safeguards (design requirements, not built)
+### P2.2 · Cloudflare usage safeguards
 
 Known on 2026-12-27 from a read-only inspection:
 
-- The account's Workers plan is **unverified** (the billing API refused). The owner confirms it before any resource is made.
-  On a paid plan, going over a limit is billed instead of refused, so the caps below are the only protection.
+- The account's Workers plan is **UNKNOWN** (the billing API refused; usage hints at a paid plan but does not prove it). The
+  design assumes the free limits. No resource is made before the owner confirms the plan. On a paid plan, going over a limit
+  is billed instead of refused, so the caps are the only protection.
 - Free limits: D1 5,000,000 rows read and 100,000 written a day for the **whole account**, 500 MB a database, 5 GB in all;
   Workers and Pages Functions 100,000 requests a day, 10 ms CPU a request; Pages 500 builds a month.
 - Other projects in the account already use about 45% of the daily D1 read quota on average and 63% at the peak seen.
@@ -341,21 +346,22 @@ Known on 2026-12-27 from a read-only inspection:
 
 Requirements:
 
-1. Only D1, one Worker, Pages Functions and Access. No R2, KV, Queues, Durable Objects, cron, Workers AI or Vectorize.
-2. Writes: at most 10,000 rows a day and 50 records a request; the first fill is spread over days. A quota error stops the
-   sync until the next day, with a message; no retry loop.
-3. Reads: Radar aims to stay under 500,000 rows a day (10%). Stored day counts, indexed queries, at most 50 items a page,
-   search limited to 30 days by default, cached answers. How the cap is enforced is designed and tested in P2.2.
-4. Storage: above 350 MB the cloud window is shortened. The Air keeps everything.
-5. Access: every data route checks the Access token and refuses when it cannot; previews use the development database.
+1. Only D1, one Worker per environment, Pages Functions and Access. No R2, KV, Queues, Durable Objects, cron, Workers AI or
+   Vectorize.
+2. Writes: the Air stops at 20,000 expected rows a day and the Worker at 25,000 counted rows; 25 records a request; the first
+   fill is spread over days. A quota error stops the sync until the next day, with a message; no retry loop.
+3. Reads (P2.3): Radar aims to stay under 500,000 rows a day (10%). Stored day counts, indexed queries, at most 50 items a
+   page, search limited to 30 days by default, cached answers.
+4. Storage: above 350 MB the Worker takes removals only; the cloud window is then shortened. The Air keeps everything.
+5. Access: every route checks the Access token and refuses when it cannot; previews use the development database.
 6. Ingest: service token, a size limit, the radar.v1 check again, no replacement by an older batch.
-7. A switch that turns the sync and the read API off.
+7. A switch that stops the sync (and in P2.3 the read API).
 8. News never triggers a Pages build; preview pushes are kept few.
 9. Cloudflare budget alerts only send mail. They are a warning, not a limit.
 
 ### P2.1 as built
 
-Code: `shared/radar/`. Database step 22 adds four tables and changes nothing existing: `radar_translations`,
+Merged in PR #76; not deployed on the Air. Code: `shared/radar/`. Database step 22 adds four tables and changes nothing existing: `radar_translations`,
 `radar_translation_log`, `radar_ai_spend`, `radar_deliveries`. The Eye, its recovery, the bulletin, the weekly export and the schedule are not
 changed, and nothing calls Radar by itself.
 

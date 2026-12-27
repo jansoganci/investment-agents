@@ -2,9 +2,34 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2.2 synchronization: design, phase boundaries and limits
+
+Status: active (approved; package A built, in review). Reason: the sync must be safe to repeat, unable to damage the cloud
+copy by mistake, and unable to cost money. Scope: P2.2 only. [Protocol](docs/RADAR_SYNC.md) ·
+[phases](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
+
+- **Boundaries.** P2.2 is synchronization only; the read API and the page are P2.3. This replaces the earlier split. P2.2
+  goes in packages A (local code and tests), B (resources), C (credentials), D (controlled first sync), E (activation), each
+  with its own go-ahead.
+- **Plan unknown.** Treat the Workers subscription as UNKNOWN and design for the free limits. No Cloudflare resource until it
+  is confirmed. $0 stays mandatory.
+- **Worker code** lives in this repository, `cloud/radar-ingest/`, next to the contract.
+- **Writing** needs an Access service token; the Worker checks Access's signed token again.
+- **Hosts** `radar-ingest.truecost.lol` and `radar-ingest-dev.truecost.lol`.
+- **Deployment** by hand through the Cloudflare connector, each step approved; no automatic build from Git.
+- **Schema** includes the entity index table from the start.
+- **Limits** 25 records a batch · 20,000 rows a day on the Air, 25,000 in the Worker · 350 MB · reads under 500,000 a day
+  (P2.3). The write limits hold to about three times today's volume and must be raised deliberately for ten times.
+- **Safety** a sync is complete only after a commit; only aged records are removed, a repair by hand at most 1 in 20 a day;
+  the two copies are compared weekly.
+- **After the review of #77** a completed sync cannot be changed; a batch sent again counts once; the daily limits are taken
+  in the same transaction as the writes, not from an earlier read.
+- **Turkish** the first sync carries the English sentences; translation is switched on later, on its own approval.
+- **Secrets on the Air** by screen sharing or SSH if set up, else in person. Never through Telegram or chat.
+
 ## 2026-12-27 | P2 private feed: Workers + D1, and Cloudflare costs $0
 
-Status: active (approved; P2.1 built on a branch, not merged). Reason: news must reach the private site without a Git push or
+Status: active (approved; P2.1 merged in #76, not deployed on the Air). Reason: news must reach the private site without a Git push or
 a frontend deploy, and incrementally. Scope: the Daily Radar feed only; the weekly export does not change.
 [Architecture, phases, safeguards](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture) ·
 [radar.v1](docs/RADAR_CONTRACT.md).

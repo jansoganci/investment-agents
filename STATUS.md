@@ -4,11 +4,13 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar P2.1 (private feed, local part): **proposed** in [PR #76](https://github.com/jansoganci/investment-agents/pull/76),
-not merged, not on the Air. Two independent review rounds fixed (one run at a time, money set aside before each call, each
-call booked at its own time); tested on `bd996f1`: 1781 passed, 7 skipped. P2.2 (Cloudflare) and P2.3 (activation) not started. Before P2.2 the owner
-checks the Cloudflare Workers plan (unverified).
-[Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
+Daily Radar P2.2 package A (sync client, ingest Worker, D1 schema; local only): **proposed**, in review, not merged; three
+findings of the independent review fixed and tested on `bac0c2b`: 1828 passed, 7 skipped; waiting for another review. No
+Cloudflare resource, token or schedule exists and sync is off. Packages B–E not started; before B the owner confirms the
+Cloudflare Workers plan (UNKNOWN). [Protocol and packages](docs/RADAR_SYNC.md).
+
+Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), not
+deployed on the Air. [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
 P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 

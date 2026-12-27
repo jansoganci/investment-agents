@@ -120,9 +120,18 @@ commodity_symbols:
   hogs: HE=F
   uranium: URA        # an ETF: Yahoo has no uranium future
 
-radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Nothing is scheduled or sent yet.
+radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Nothing is scheduled; sync is off.
   window_days: 90                  # Istanbul days shown; the local database keeps everything for good
-  batch_size: 50                   # most records in one batch
+  batch_size: 25                   # most records in one batch (the receiver takes no more)
+  sync:                            # to the cloud copy (docs/RADAR_SYNC.md). The token comes from .env, never from here
+    enabled: false                 # nothing is sent until I turn it on
+    targets:                       # the two receivers; neither exists yet
+      dev: https://radar-ingest-dev.truecost.lol
+      prod: https://radar-ingest.truecost.lol
+    max_batch_bytes: 200000        # … and about this many bytes of records
+    daily_write_limit: 20000       # D1 rows this machine causes in one UTC day (free plan: 100,000 for the whole account)
+    daily_request_limit: 500       # batches sent in one UTC day
+    token_expires: null            # the service token's last day (YYYY-MM-DD); a warning starts 30 days before
   translation:                     # the Turkish text of the Eye's sentence, made once
     enabled: false                 # no AI call until I turn it on
     monthly_max_usd: 10            # Radar's own ceiling, inside budget.ai_monthly_max_usd

@@ -18,7 +18,8 @@ Plan and phases: [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--priva
 }
 ```
 
-One batch holds 1 to `radar.batch_size` records (50), counting items, days and removals.
+One batch holds 1 to `radar.batch_size` records (25), counting items, days and removals, and about
+`radar.sync.max_batch_bytes` of them. Removals travel in their own batches, after items and days.
 
 ## Item (one article)
 
@@ -82,7 +83,8 @@ keeps everything.
 - The sender holds, per target, a hash of each record the receiver acknowledged (`radar_deliveries`). Only new, changed and
   expired records are sent. A corrected or recovered article is sent again; an unchanged one never.
 - The receiver upserts items by `id` and days by `day`, and removes by the same keys. The same batch twice changes nothing.
-- Batches are applied in order. The receiver must not replace a record with one from an older `generated_at` (P2.2).
+- Batches are applied in order. The receiver must not replace a record with one from an older `generated_at`.
+- How they travel, and the message that closes a sync (`radar.sync.v1`): [RADAR_SYNC.md](RADAR_SYNC.md).
 - A batch is recorded as delivered only after the receiver accepted it.
 - The sender refuses to remove a record that age does not explain (the guard against a wrong or empty database).
 

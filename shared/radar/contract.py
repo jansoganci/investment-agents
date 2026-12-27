@@ -9,6 +9,7 @@ from datetime import date
 from shared import clock
 
 VERSION = "radar.v1"
+SYNC_VERSION = "radar.sync.v1"        # the commit message that closes a sync (docs/RADAR_SYNC.md)
 
 BATCH_FIELDS = ("contract", "batch_id", "generated_at", "window", "items", "days", "remove")
 WINDOW_FIELDS = ("days", "from", "to")
@@ -20,6 +21,9 @@ DAY_FIELDS = ("day", "items", "by_source", "by_entity", "scans")
 SOURCE_COUNT_FIELDS = ("source", "items")
 ENTITY_COUNT_FIELDS = ("type", "key", "us_listed", "items")
 SCAN_COUNT_FIELDS = ("source", "outcome", "count")
+COMMIT_FIELDS = ("contract", "sync_id", "complete", "window", "batches", "records", "health")
+HEALTH_FIELDS = ("sources", "pending_translations")
+HEALTH_SOURCE_FIELDS = ("source", "last_scan_at", "outcome")
 
 # `theme` and `macro` are reserved for later analysis: a reader accepts them, nothing writes them yet.
 ENTITY_TYPES = ("company", "commodity", "sector", "region", "theme", "macro")
@@ -29,6 +33,7 @@ SCAN_OUTCOMES = ("not_attempted", "running", "complete", "partial", "failed")
 UNKNOWN_DAY = "unknown"
 
 MAX_TITLE, MAX_SUMMARY, MAX_NAME, MAX_TAGS, MAX_ENTITIES, MAX_URL = 500, 600, 100, 30, 40, 1000
+MAX_SOURCES = 20
 
 ID = re.compile(r"[0-9a-f]{64}")
 BATCH_ID = re.compile(r"[0-9a-f]{32}")
@@ -57,6 +62,11 @@ def _text(value, limit: int, name: str, *, optional: bool = False) -> None:
 
 def _count(value, name: str) -> None:
     _need(type(value) is int and value >= 0, f"{name} must be a count")
+
+
+def _list(value, name: str) -> list:
+    _need(isinstance(value, list), f"{name} must be a list")
+    return value
 
 
 def _day(value) -> bool:
@@ -111,21 +121,46 @@ def check_day(record: dict) -> None:
     _record(record, DAY_FIELDS, "day")
     _need(record["day"] == UNKNOWN_DAY or _day(record["day"]), f"day {record['day']!r}")
     _count(record["items"], "items")
-    for row in record["by_source"]:
+    for row in _list(record["by_source"], "by_source"):
         _record(row, SOURCE_COUNT_FIELDS, "by_source")
         _text(row["source"], MAX_NAME, "source")
         _count(row["items"], "items")
-    for row in record["by_entity"]:
+    for row in _list(record["by_entity"], "by_entity"):
         _record(row, ENTITY_COUNT_FIELDS, "by_entity")
         _need(row["type"] in ENTITY_TYPES, "entity type")
         _text(row["key"], MAX_NAME, "entity key")
         _need(row["us_listed"] is None or isinstance(row["us_listed"], bool), "us_listed")
         _count(row["items"], "items")
-    for row in record["scans"]:
+    for row in _list(record["scans"], "scans"):
         _record(row, SCAN_COUNT_FIELDS, "scans")
         _text(row["source"], MAX_NAME, "source")
         _need(row["outcome"] in SCAN_OUTCOMES, f"scan outcome {row['outcome']!r}")
         _count(row["count"], "count")
+
+
+def _window(window) -> None:
+    _record(window, WINDOW_FIELDS, "window")
+    _need(type(window["days"]) is int and window["days"] >= 1 and _day(window["from"]) and _day(window["to"])
+          and window["from"] <= window["to"], "window")
+
+
+def check_commit(commit: dict) -> None:
+    """Raises ContractError when the closing message of a sync is not exactly radar.sync.v1."""
+    _record(commit, COMMIT_FIELDS, "commit")
+    _need(commit["contract"] == SYNC_VERSION, "contract")
+    _need(_time(commit["sync_id"]), "sync_id")
+    _need(isinstance(commit["complete"], bool), "complete")
+    _window(commit["window"])
+    _count(commit["batches"], "batches")
+    _count(commit["records"], "records")
+    _record(commit["health"], HEALTH_FIELDS, "health")
+    _need(len(_list(commit["health"]["sources"], "sources")) <= MAX_SOURCES, "sources")
+    for row in commit["health"]["sources"]:
+        _record(row, HEALTH_SOURCE_FIELDS, "source")
+        _text(row["source"], MAX_NAME, "source")
+        _need(row["last_scan_at"] is None or _time(row["last_scan_at"]), "last_scan_at")
+        _need(row["outcome"] in SCAN_OUTCOMES, "outcome")
+    _count(commit["health"]["pending_translations"], "pending_translations")
 
 
 def check(batch: dict, max_records: int) -> None:
@@ -134,18 +169,15 @@ def check(batch: dict, max_records: int) -> None:
     _need(batch["contract"] == VERSION, f"contract {batch['contract']!r}")
     _need(isinstance(batch["batch_id"], str) and BATCH_ID.fullmatch(batch["batch_id"]) is not None, "batch_id")
     _need(_time(batch["generated_at"]), "generated_at")
-    window = batch["window"]
-    _record(window, WINDOW_FIELDS, "window")
-    _need(type(window["days"]) is int and window["days"] >= 1 and _day(window["from"]) and _day(window["to"])
-          and window["from"] <= window["to"], "window")
-    for item in batch["items"]:
+    _window(batch["window"])
+    for item in _list(batch["items"], "items"):
         check_item(item)
-    for record in batch["days"]:
+    for record in _list(batch["days"], "days"):
         check_day(record)
     _record(batch["remove"], REMOVE_FIELDS, "remove")
-    for key in batch["remove"]["items"]:
+    for key in _list(batch["remove"]["items"], "remove.items"):
         _need(isinstance(key, str) and ID.fullmatch(key) is not None, "removed item id")
-    for key in batch["remove"]["days"]:
+    for key in _list(batch["remove"]["days"], "remove.days"):
         _need(key == UNKNOWN_DAY or _day(key), "removed day")
     records = len(batch["items"]) + len(batch["days"]) + len(batch["remove"]["items"]) + len(batch["remove"]["days"])
     _need(0 < records <= max_records, f"{records} records in one batch (1–{max_records})")

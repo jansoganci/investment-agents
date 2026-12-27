@@ -1,0 +1,32 @@
+// The intended settings of the two Workers. Nothing is created from this file yet: the resources belong to package B, which
+// needs my go-ahead and a confirmed Cloudflare plan (docs/RADAR_SYNC.md). The REPLACE values are filled in then; a Worker with
+// a missing value refuses every request.
+{
+  "name": "radar-ingest",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "env": {
+    "dev": {
+      "name": "radar-ingest-dev",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "radar-ingest-dev.truecost.lol", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "radar-dev", "database_id": "REPLACE_IN_PACKAGE_B",
+                         "migrations_dir": "migrations" }],
+      "vars": { "ALLOWED_HOST": "radar-ingest-dev.truecost.lol", "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "",
+                "ACCESS_CLIENT_ID": "" }
+    },
+    "production": {
+      "name": "radar-ingest",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "radar-ingest.truecost.lol", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "radar-prod", "database_id": "REPLACE_IN_PACKAGE_B",
+                         "migrations_dir": "migrations" }],
+      "vars": { "ALLOWED_HOST": "radar-ingest.truecost.lol", "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "",
+                "ACCESS_CLIENT_ID": "" }
+    }
+  }
+}

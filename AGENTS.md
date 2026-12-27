@@ -20,6 +20,7 @@ The user always makes the decision and places the trades.
 - Agents do not know each other. They communicate only through files and SQLite.
 - Code used by more than one agent goes under `shared/`. The code does not know Hermes, and each agent also runs by hand: `python -m agents.<agent>`.
 - New code goes under `agents/` and `shared/`. `ajanlar/` is an archive: do not move or rename it unless that is the task.
+- The one exception: the Cloudflare Worker of the Daily Radar lives in `cloud/radar-ingest/` (`DECISIONS.md`, 2026-12-27).
 
 ## How to work
 
