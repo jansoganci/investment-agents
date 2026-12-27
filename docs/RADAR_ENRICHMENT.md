@@ -1,0 +1,139 @@
+# Daily Radar E1a — extraction and events (shadow mode)
+
+What a new article says, as checked claims grouped into events. **Everything stays in the local database:** nothing is
+published, no page reads it, and no stock score, card or rule of any agent changes. Approved 2026-12-27 (`DECISIONS.md`).
+
+```text
+new article (full text on the Air)
+  -> one question per article: claims with verbatim quotes        extract.py
+  -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py
+  -> code: candidate events -> only then one small question        events.py
+  -> code: drivers -> directional impacts, confidence            impacts.py (computed when read, not stored)
+  -> local tables -> report                                      report.py
+```
+
+**The model points, code reads.** The model names a passage and a category. Code checks the passage, makes the entity keys,
+derives price pressure, sets confidence and counts.
+
+## Switches
+
+| `radar.enrich` | Meaning |
+|---|---|
+| `enabled: false` | nothing is asked |
+| `executor: none` | nothing is asked. `api` = the paid API (`models.extract`, one entry). Nothing else is built |
+| `since: null` | no article is taken by itself; only the ones named with `--ids` |
+
+All three must be set on purpose before anything is sent. A run never moves from one executor to another.
+
+```bash
+uv run python -m shared.radar enrich --dry
+```
+
+```bash
+uv run python -m shared.radar enrich --ids FILE
+```
+
+```bash
+uv run python -m shared.radar enrich-report --days 7
+```
+
+```bash
+uv run python -m shared.radar enrich-eval --labels FILE
+```
+
+`enrich-report` also takes `--article ID` or `--event ID`. Nothing is scheduled.
+
+## Executors: money and quota
+
+`shared/radar/executor.py` is the only place that knows a provider. An executor is *paid* or *subscription*.
+
+- **Paid:** the worst case of a call is set aside against `radar.ai.monthly_max_usd` (10 $, one ceiling for all of Radar's AI,
+  inside the program's 30 $) before the call, then corrected to the real cost. No price, no call. OpenRouter is refused.
+- **Subscription** (interface only, none built): no dollars are booked. When it raises `QuotaExhausted`, the try is given
+  back, a row in `radar_ai_pauses` holds the executor until the reset time (or `quota_wait_hours`), and a later run takes the
+  work up. It never turns into a paid call.
+
+## The extraction contract `extract.v1`
+
+Vocabularies and the prompt are in `shared/radar/extract.py`. One article, title and text up to `max_input_chars` (a longer one
+is cut and its claims flagged). A post with no readable text is recorded as `not_attempted`. An article with the same input is
+never asked twice; a new prompt or schema version takes it again only when named with `--ids`. A recovered article has a new
+input and is taken again. Three tries, 20 hours apart.
+
+## Code checks
+
+| Reason | Test | Effect |
+|---|---|---|
+| `bad_json`, `bad_schema` | the answer is not the asked object | the article's try fails |
+| `bad_value` | a value outside its list | that claim rejected (the design said the whole answer; one bad word should not lose the rest) |
+| `quote_missing`, `quote_length` | the quote is in the text, 20–300 characters | rejected |
+| `value_not_in_quote` | `value_text` and its numbers are in the quote | rejected |
+| `advice` | an order to trade in the quote | rejected |
+| `too_many_claims` | over 8 (25 for a bulletin) | rejected |
+| `company_not_named` | the post does not name the company | company dropped, claim flagged |
+| `entity_not_named` | a commodity or region is neither in the text nor a tag | flagged |
+| `date_implausible` | after the post or more than a year before | date cleared, flagged |
+| `change_word_mismatch` | an observed move's verb says the opposite | flagged |
+| `input_cut` | the text was cut before sending | flagged |
+
+**Not checkable by code:** whether `effect` and `change` mean what the passage says, causality, whether two posts are one event,
+and whether the report is true. With one publisher nothing is independently confirmed. These are for the evaluation.
+
+## Entity keys
+
+`commodity:copper` · `company:sec:<CIK>` · `company:<EXCHANGE>:<SYMBOL>` · `company:us:<TICKER>` (SEC not reachable) ·
+`company:name:<slug>` · `region:` `sector:` `theme:` `macro:` `chain:` + slug. Made from my confirmed tags and SEC's list; the
+model is never asked for a ticker. A theme, macro topic or chain outside its short list is kept with `counted: false`.
+
+## Events
+
+An event is one real-world development. Its title is the first article's Turkish headline; its id never changes. Only accepted
+or flagged `driver` and `statement` claims (not opinions) form events: a price that only moved does not.
+
+- **Candidates:** events with a post at most 14 days away that share the named asset or policy, or a company and the effect
+  family, or a commodity, a country and the effect family. At most 5.
+- **No candidate:** new event, no question. **Same asset, at most 2 days, two equal numbers:** `same_report`, no question.
+- **Otherwise** one question: `same_report`, `development` (both join), `related` (linked, not merged), `different`. An
+  unusable answer means a new event. If the question cannot be asked, the claim waits.
+
+A wrong link is corrected by a new row in `radar_event_claims` (`decided_by = user`, `relation = removed`), never by an edit.
+There is no command for it yet.
+
+## Impact rules (`impacts.py`, rules version 1)
+
+| Reported driver | Price pressure |
+|---|---|
+| `supply_down`, `inventory_down`, `demand_up` | `positive` |
+| `supply_up`, `inventory_up`, `demand_down` | `negative` |
+| anything else | none |
+
+| `basis` | Meaning | Counted |
+|---|---|---|
+| `reported` | the post states the metric and how it moved | yes |
+| `rule` | the table above | yes |
+| `hypothesis` | for groups only: producers and users of a commodity | no |
+
+No margin is derived from an input's price. Both signs → `mixed`; nothing → `unknown`; `neutral` only when a post reports no
+change. Confidence: **high** primary source, happened, no flag; **medium** named secondary source or planned; **low**
+unattributed, forecast, allegation, flagged, hypothesis.
+
+## Data (database step 23, append-only)
+
+`radar_enrichments` (one row per step; `started`, `ok`, `failed`, `not_sent`, `interrupted`, `not_attempted`) ·
+`radar_claims` · `radar_events` · `radar_event_claims` · `radar_ai_pauses`. The published view cannot read them.
+`radar_reviews` from the design is not created: nothing writes it yet.
+
+## Evaluation (E1b, needs its own approval)
+
+Labels are a JSON file in the data folder, never in git (format in `shared/radar/evaluate.py`). Pass marks: rejected ≤ 10 %,
+`effect` right ≥ 85 %, opposite price direction ≤ 3 %, `price_only` precision and recall ≥ 90 %, false merges ≤ 2 %, missed
+links ≤ 20 %, unnamed companies 0, projected cost ≤ 9 $ a month.
+
+## Not verified
+
+Quality on Turkish commodity text, real article length and token use, and the model's behaviour with this prompt: no real call
+has been made. The tests use a fake model.
+
+## Rollback
+
+`enabled: false`. To remove the code, revert it but keep step 23 in `migrations.py`. Pulling is migrating.

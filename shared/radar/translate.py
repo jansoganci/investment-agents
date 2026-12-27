@@ -1,7 +1,7 @@
 """The Turkish text of the Eye's English sentence: asked once per sentence, checked in code, stored for good.
 
-Nothing is asked unless `radar.translation.enabled` is true in settings.yaml. Money is limited twice: Radar's own monthly
-ceiling (`radar.translation.monthly_max_usd`) and the program-wide `budget.ai_monthly_max_usd`.
+Nothing is asked unless `radar.translation.enabled` is true in settings.yaml. Money is limited twice: Radar's one monthly
+ceiling (`radar.ai.monthly_max_usd`, budget.py) and the program-wide `budget.ai_monthly_max_usd`.
 
 One run translates at a time (a file lock beside the database, released by the system when a process ends), so the daily limit
 and the ceiling cannot be passed by a second run. Before each call its worst case is set aside against the ceiling. Where no
@@ -16,13 +16,13 @@ from datetime import datetime, timedelta
 
 from shared import ai, clock, config
 from shared.bulletin import check
-from shared.radar import contract, lock
+from shared.radar import budget, contract, lock
+from shared.radar.budget import CostUnknown, month_spend   # noqa: F401 — `status` and the tests read them here
 from shared.radar.view import TRY_WEIGHT, cfg, sentence_hash, window_day
 
 JOB = "radar-translate"          # the `runs` job: Radar's spend is the AI calls of these runs
 PROMPT_VERSION = 1               # recorded with each translation; a new version does not ask stored sentences again
 LOCK_FILE = "radar-translate.lock"
-OVERHEAD_TOKENS = 1000           # the chat template around the two messages
 
 SYSTEM = """You translate one-sentence news summaries from English into Turkish for one investor. Each is a neutral fact.
 Rules:
@@ -40,43 +40,6 @@ class Stats:
     failed: int = 0
     waiting: int = 0             # due now and still without Turkish text after this run
     note: str = ""
-
-
-class CostUnknown(Exception):
-    """No safe upper bound for the price of the next call: it is not made."""
-
-
-def month_spend(conn, now: datetime | None = None) -> float:
-    """Radar's dollars of this month: what calls cost, plus the worst case of every call whose cost was never learnt."""
-    start = (now or clock.now_utc()).strftime("%Y-%m-01")
-    return conn.execute("SELECT coalesce(sum(usd), 0) FROM radar_ai_spend WHERE created_at >= ?", (start,)).fetchone()[0]
-
-
-def _charge(conn, run_id, kind: str, usd: float, stamp: str) -> None:
-    conn.execute("INSERT INTO radar_ai_spend (run_id, kind, usd, created_at) VALUES (?, ?, ?, ?)", (run_id, kind, usd, stamp))
-
-
-def _worst_case(payload: str, max_tokens: int, conn) -> float:
-    """The most one call can cost at the prices in settings.yaml. A call is one request to the first model of the chain (no
-    fallback, no automatic resend). A token is at least one byte of text, so the bytes are an upper bound of the input; the
-    answer is capped at `max_tokens`."""
-    entry = ai.chain("cheap", conn)[0]
-    if entry["provider"] == "openrouter":
-        raise CostUnknown(f"the price of {entry['model']} through OpenRouter depends on the host that serves it")
-    price_in, price_out, estimated = ai.price_of(entry["model"])
-    if estimated:
-        raise CostUnknown(f"settings.yaml has no price for {entry['model']}")
-    tokens_in = len(SYSTEM.encode("utf-8")) + len(payload.encode("utf-8")) + OVERHEAD_TOKENS
-    return (tokens_in * price_in + max_tokens * price_out) / 1_000_000
-
-
-def _settle(conn, run_id, reserved: float, calls_before: int, stamp: str, *, sent: bool) -> None:
-    """Replace the reservation with the real cost, when it is known for every billed answer. Else the reservation stays."""
-    costs = [r[0] for r in conn.execute("SELECT cost_usd FROM ai_calls WHERE run_id = ? AND id > ?", (run_id, calls_before))]
-    if not sent:
-        _charge(conn, run_id, "settled", -reserved, stamp)
-    elif costs and all(cost is not None for cost in costs):
-        _charge(conn, run_id, "settled", sum(costs) - reserved, stamp)
 
 
 def _log(conn, run_id, digest: str, status: str, reason: str | None, now: datetime) -> None:
@@ -185,6 +148,7 @@ def translate_pending(conn, run, now: datetime | None = None) -> Stats:
 def _translate(conn, run, fixed: datetime | None, settings: dict, stats: Stats) -> Stats:
     """The work of the one run that holds the lock."""
     now = fixed or clock.now_utc()
+    ceiling = cfg()["ai"]["monthly_max_usd"]
     _close_dead_runs(conn, run.id, now)
     todo = pending(conn, now)
     room = max(0, min(settings["per_run_max"], settings["per_day_max"] - _asked_today(conn, now)))
@@ -200,29 +164,29 @@ def _translate(conn, run, fixed: datetime | None, settings: dict, stats: Stats) 
             stats.note = f"the daily translation limit is reached ({settings['per_day_max']}); nothing more was asked"
             break
         payload = json.dumps({str(n): row[1] for n, row in enumerate(batch)}, ensure_ascii=False)
-        spent = month_spend(conn, at)
         try:
-            most = _worst_case(payload, settings["max_tokens"], conn)
+            most = budget.worst_case("cheap", SYSTEM, payload, settings["max_tokens"], conn)
         except (ai.AIError, CostUnknown) as error:            # for example a model chosen with /model that has no price
             stats.note = f"translation stopped: {error}"
             break
-        if spent + most > settings["monthly_max_usd"]:
-            stats.note = f"Radar's monthly AI limit is reached (${spent:.2f} of ${settings['monthly_max_usd']}); nothing more was asked"
+        stamp = clock.utc_iso(at)
+        fits, spent = budget.reserve(conn, run.id, most, ceiling, stamp)      # committed: a killed run leaves it counted
+        if not fits:
+            stats.note = f"Radar's monthly AI limit is reached (${spent:.2f} of ${ceiling}); nothing more was asked"
             break
         claimed = _claim(conn, run.id, batch, at)
+        calls_before = budget.calls_so_far(conn)
         if not claimed:
+            budget.settle(conn, run.id, most, calls_before, stamp, sent=False)
+            conn.commit()
             continue
         payload = json.dumps({str(n): row[1] for n, row in enumerate(claimed)}, ensure_ascii=False)
-        stamp = clock.utc_iso(at)
-        calls_before = conn.execute("SELECT coalesce(max(id), 0) FROM ai_calls").fetchone()[0]
-        _charge(conn, run.id, "reserved", most, stamp)
-        conn.commit()                    # set aside before the model is asked: a killed run leaves it counted
         try:
             reply = ai.call("cheap", payload, system=SYSTEM, run=run, conn=conn, max_tokens=settings["max_tokens"],
                             only_first=True, retries=0)
         except ai.AIError as error:
             sent = bool(error.outcomes)
-            _settle(conn, run.id, most, calls_before, stamp, sent=sent)
+            budget.settle(conn, run.id, most, calls_before, stamp, sent=sent)
             status, reason = ("failed", "all_models_cut" if error.only_cut else "model_unavailable") if sent else ("not_sent", "not_sent")
             for digest, _, _ in claimed:
                 _log(conn, run.id, digest, status, reason, at)
@@ -232,7 +196,7 @@ def _translate(conn, run, fixed: datetime | None, settings: dict, stats: Stats) 
                 continue
             stats.note = f"translation stopped: {error}"
             break
-        _settle(conn, run.id, most, calls_before, stamp, sent=True)
+        budget.settle(conn, run.id, most, calls_before, stamp, sent=True)
         try:
             answers = ai.parse_json(reply.text)
             if not isinstance(answers, dict):

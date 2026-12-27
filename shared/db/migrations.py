@@ -911,6 +911,114 @@ CREATE TRIGGER radar_deliveries_no_update BEFORE UPDATE ON radar_deliveries
 BEGIN SELECT RAISE(ABORT, 'radar_deliveries is append-only: rows are never changed'); END;
 """
 
+STEP_23 = """
+-- Daily Radar E1a (docs/RADAR_ENRICHMENT.md): extracted claims, events, and pauses of a subscription. Only new tables.
+
+-- One row per step of asking about one article. A 'started' row is committed before anything is asked; the 'ok' row carries
+-- the answer. The current enrichment of an article is its newest 'ok' row. Tries used = 'started' minus 'not_sent' minus
+-- 'interrupted', for the same input, prompt version and schema version.
+CREATE TABLE radar_enrichments (
+    id             INTEGER PRIMARY KEY,
+    article_id     INTEGER NOT NULL REFERENCES articles (id),
+    input_hash     TEXT NOT NULL,              -- SHA-256 of what is sent about the article
+    prompt_version INTEGER NOT NULL,
+    schema_version INTEGER NOT NULL,
+    status         TEXT NOT NULL CHECK (status IN ('started', 'ok', 'failed', 'not_sent', 'interrupted', 'not_attempted')),
+    reason         TEXT,
+    model          TEXT,
+    article_kind   TEXT,
+    answer         TEXT,
+    run_id         INTEGER REFERENCES runs (id),
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX radar_enrichments_article ON radar_enrichments (article_id, id);
+CREATE INDEX radar_enrichments_time ON radar_enrichments (created_at);
+
+-- What one answer claims, after the code checks. A rejected claim is kept with its reason and never used.
+CREATE TABLE radar_claims (
+    id            INTEGER PRIMARY KEY,
+    enrichment_id INTEGER NOT NULL REFERENCES radar_enrichments (id),
+    article_id    INTEGER NOT NULL REFERENCES articles (id),
+    ref           TEXT NOT NULL,
+    kind          TEXT,
+    attribution   TEXT,
+    state         TEXT,
+    effect        TEXT,
+    cause         TEXT,
+    metric        TEXT,
+    change        TEXT,
+    subjects      TEXT NOT NULL,               -- JSON, with the entity keys made by code
+    source_name   TEXT,
+    source_class  TEXT,
+    quote         TEXT,                        -- verbatim from the article
+    quote_start   INTEGER NOT NULL,            -- where it starts in the sent text (spaces made plain); -1 = not found
+    value_text    TEXT,
+    unit          TEXT,
+    currency      TEXT,
+    period_text   TEXT,
+    anchor        TEXT,
+    country       TEXT,
+    happened_on   TEXT,
+    verdict       TEXT NOT NULL CHECK (verdict IN ('accepted', 'flagged', 'rejected')),
+    reasons       TEXT NOT NULL,               -- JSON list
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX radar_claims_article ON radar_claims (article_id, enrichment_id);
+
+-- One real-world development. The id is given once and never worked out again.
+CREATE TABLE radar_events (
+    event_id         TEXT PRIMARY KEY,
+    first_article_id INTEGER NOT NULL REFERENCES articles (id),
+    created_at       TEXT NOT NULL
+);
+
+-- Which claim belongs to which event. 'related' only links; otherwise the newest row of (claim, event) counts, and
+-- 'removed' takes the claim out. A wrong link is corrected by a new row.
+CREATE TABLE radar_event_claims (
+    id         INTEGER PRIMARY KEY,
+    event_id   TEXT NOT NULL REFERENCES radar_events (event_id),
+    claim_id   INTEGER NOT NULL REFERENCES radar_claims (id),
+    relation   TEXT NOT NULL CHECK (relation IN ('first', 'same_report', 'development', 'related', 'removed')),
+    decided_by TEXT NOT NULL CHECK (decided_by IN ('code', 'model', 'user')),
+    reason     TEXT,
+    run_id     INTEGER REFERENCES runs (id),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX radar_event_claims_event ON radar_event_claims (event_id, id);
+CREATE INDEX radar_event_claims_claim ON radar_event_claims (claim_id, id);
+
+-- A subscription's limit was reached: nothing is asked of that executor before resume_at.
+CREATE TABLE radar_ai_pauses (
+    id         INTEGER PRIMARY KEY,
+    executor   TEXT NOT NULL,
+    resume_at  TEXT NOT NULL,
+    reason     TEXT,
+    run_id     INTEGER REFERENCES runs (id),
+    created_at TEXT NOT NULL
+);
+
+CREATE TRIGGER radar_enrichments_no_delete BEFORE DELETE ON radar_enrichments
+BEGIN SELECT RAISE(ABORT, 'radar_enrichments is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_enrichments_no_update BEFORE UPDATE ON radar_enrichments
+BEGIN SELECT RAISE(ABORT, 'radar_enrichments is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_claims_no_delete BEFORE DELETE ON radar_claims
+BEGIN SELECT RAISE(ABORT, 'radar_claims is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_claims_no_update BEFORE UPDATE ON radar_claims
+BEGIN SELECT RAISE(ABORT, 'radar_claims is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_events_no_delete BEFORE DELETE ON radar_events
+BEGIN SELECT RAISE(ABORT, 'radar_events is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_events_no_update BEFORE UPDATE ON radar_events
+BEGIN SELECT RAISE(ABORT, 'radar_events is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_event_claims_no_delete BEFORE DELETE ON radar_event_claims
+BEGIN SELECT RAISE(ABORT, 'radar_event_claims is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_event_claims_no_update BEFORE UPDATE ON radar_event_claims
+BEGIN SELECT RAISE(ABORT, 'radar_event_claims is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_ai_pauses_no_delete BEFORE DELETE ON radar_ai_pauses
+BEGIN SELECT RAISE(ABORT, 'radar_ai_pauses is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_ai_pauses_no_update BEFORE UPDATE ON radar_ai_pauses
+BEGIN SELECT RAISE(ABORT, 'radar_ai_pauses is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -935,6 +1043,7 @@ STEPS: list[tuple[int, str]] = [
     (20, STEP_20),
     (21, STEP_21),
     (22, STEP_22),
+    (23, STEP_23),
 ]
 
 

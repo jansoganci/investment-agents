@@ -574,10 +574,23 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | alıcının teslim aldığı kayıtlar | `radar_deliveries` · `target` · `op`: `upsert` / `remove` | `shared/radar/changes.py` |
 | Radar'ın AI harcama kaydı | `radar_ai_spend` · `reserved` (çağrı öncesi en kötü durum) / `settled` (düzeltme) | aylık tavan buradan denetlenir |
 | tek koşu kilidi | `radar-translate.lock` | veritabanının yanında; aynı anda tek çeviri koşusu |
-| Radar'ın AI sınırları | `radar.translation`: `enabled` · `monthly_max_usd` · `per_day_max` · `per_run_max` | `settings.yaml` |
+| Radar'ın AI sınırları | `radar.ai.monthly_max_usd` (tek aylık tavan) · `radar.translation`: `enabled` · `per_day_max` · `per_run_max` | `settings.yaml` |
 | buluta gönderme | `python -m shared.radar sync` · iş adı `radar-sync` · kilit `radar-sync.lock` · `radar.sync.wait_for_eye_minutes`: zamanlanmış koşu süren taramayı en çok bu kadar bekler | `docs/RADAR_SYNC.md` |
 | gönderme ayarları | `radar.sync`: `enabled` · `targets` · `max_batch_bytes` · `daily_write_limit` · `daily_request_limit` · `token_expires` | `settings.yaml`; sır `.env` içinde `RADAR_ACCESS_CLIENT_ID` / `RADAR_ACCESS_CLIENT_SECRET` |
 | senkronu kapatan mesaj | `radar.sync.v1` · `sync_id` · `complete` · `health` | `shared/radar/contract.py` |
 | bu veritabanının kimliği | `radar_source_id` | yerel `settings` tablosu |
 | bulut veritabanının sürümü | `epoch` · teslim hedefi `dev:<epoch>` / `prod:<epoch>` | D1 `meta` |
 | alıcı Worker | `radar-ingest` · D1 `radar-dev` / `radar-prod` (henüz kurulmadı) | `cloud/radar-ingest/` |
+
+## Kod ve veritabanı adları (E1a haber zenginleştirme, 2026-12-27)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| yapılandırılmış çıkarım | `enrich` · `extract.v1` · iş adı `radar-enrich` · kilit `radar-enrich.lock` | `docs/RADAR_ENRICHMENT.md`, `shared/radar/enrich.py` |
+| iddia (makaleden kanıtlı parça) | `claim` · `quote` · `verdict`: `accepted` / `flagged` / `rejected` | `radar_claims` (veritabanı adımı 23) |
+| makalenin sorulma kaydı | `radar_enrichments` · `started` / `ok` / `failed` / `not_sent` / `interrupted` / `not_attempted` | veritabanı adımı 23 |
+| olay (tek gerçek gelişme) | `event` · `event_id` · `relation`: `first` / `same_report` / `development` / `related` / `removed` | `radar_events`, `radar_event_claims` |
+| etki (yön) | `impact` · `direction` · `basis`: `reported` / `rule` / `hypothesis` · `confidence` | `shared/radar/impacts.py` (saklanmaz, okurken hesaplanır) |
+| yapay zekâyı kim çalıştırır | `executor`: `none` / `api` · `billing`: `paid` / `subscription` | `radar.enrich.executor`, `shared/radar/executor.py` |
+| abonelik sınırı beklemesi | `radar_ai_pauses` · `resume_at` · `quota_wait_hours` | veritabanı adımı 23 |
+| iş seçeneği | `models.extract` | `settings.yaml` |

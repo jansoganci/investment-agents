@@ -2,6 +2,12 @@
 uv run python -m shared.radar build --out DIR     write the radar.v1 batches a receiver `--target` (default: local) lacks into
                                                   DIR, for reading; nothing is sent and nothing is recorded as delivered
 uv run python -m shared.radar translate           the Turkish sentences, when radar.translation.enabled is true
+uv run python -m shared.radar enrich [--dry] [--limit N | --ids FILE]
+                                                  extract claims and events from new articles, when radar.enrich is on.
+                                                  --dry says what would be sent and its worst case (reads only)
+uv run python -m shared.radar enrich-report [--days N | --article ID | --event ID]
+uv run python -m shared.radar enrich-eval --labels FILE
+                                                  stored claims against my labels; no model is asked
 uv run python -m shared.radar sync --target dev|prod [--quiet]
                                                   send what the cloud copy lacks, when radar.sync.enabled is true.
                                                   --quiet (for a schedule) first waits for a running Eye pass
@@ -9,7 +15,8 @@ uv run python -m shared.radar sync --target dev|prod [--quiet]
           … --verify    compare the cloud copy with the delivery record (reads only)
           … --repair    make the cloud copy match this database, by hand
 
-Nothing is scheduled. Only `sync` can send anything off this machine, and it is off (docs/RADAR_SYNC.md)."""
+Nothing is scheduled. Only `sync` can send anything off this machine, and it is off (docs/RADAR_SYNC.md). The enrichment sends
+article text to the model of its executor and publishes nothing (docs/RADAR_ENRICHMENT.md)."""
 
 from __future__ import annotations
 
@@ -18,19 +25,22 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from shared import config, notify, redact, runlog
+from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
-from shared.radar import changes, lock, sync, translate, view
+from shared.radar import budget, changes, enrich, evaluate, extract, lock, report, sync, translate, view
+from shared.radar import executor as executors
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
-         "sync --target dev|prod [--quiet | --init | --verify | --repair]")
+         "enrich [--dry] [--limit N | --ids FILE] | enrich-report [--days N | --article ID | --event ID] | "
+         "enrich-eval --labels FILE | sync --target dev|prod [--quiet | --init | --verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
+ENRICH_STEP = 23         # … and the enrichment tables
 
 
-def _ready() -> None:
+def _ready(step: int = FIRST_STEP) -> None:
     conn = dbmod.connect_readonly()      # reading never upgrades the database
     try:
-        if dbmod.version(conn) < FIRST_STEP:
+        if dbmod.version(conn) < step:
             raise SystemExit("This database has no radar tables yet. Run: uv run python -m shared.db upgrade")
     finally:
         conn.close()
@@ -55,7 +65,7 @@ def status() -> str:
         spent = translate.month_spend(conn)
     finally:
         conn.close()
-    limit = view.cfg()["translation"]["monthly_max_usd"]
+    limit = view.cfg()["ai"]["monthly_max_usd"]
     return notify.message("RADAR · status", [
         f"Window: {current.window['from']} … {current.window['to']} ({current.window['days']} days).",
         f"Posts: {len(current.items)} · Turkish ready {states['ready']}, pending {states['pending']}, failed {states['failed']}, "
@@ -86,6 +96,114 @@ def _translate(run) -> str:
     if stats.note:
         lines.append(stats.note)
     return notify.message("RADAR · translate", lines)
+
+
+def _enrich_lines(stats: enrich.Stats) -> list[str]:
+    lines = [f"Articles answered {stats.ok}, failed {stats.failed}, without text {stats.cut}, waiting {stats.waiting}. "
+             f"Claims {stats.claims}, rejected {stats.rejected}."]
+    links = stats.links
+    if links:
+        lines.append(f"Events: {links.new} new, {links.joined} joined, {links.asked} linking question(s), {links.waiting} "
+                     "claim(s) waiting.")
+    return lines + [note for note in (stats.note, links.note if links else "") if note]
+
+
+def _dry(ids: list[int] | None, limit: int | None) -> str:
+    """What a run would send now and the most it could cost on the paid API. Reads only."""
+    _ready(ENRICH_STEP)
+    radar = view.cfg()
+    settings = radar["enrich"]
+    conn = dbmod.connect_readonly()
+    try:
+        todo = enrich.pending(conn, settings, clock.now_utc(), ids)
+        taken = [item for item in todo if not item["missing"]]
+        taken = taken[: min(limit if limit is not None else settings["per_run_max"], settings["per_run_max"])]
+        try:
+            paid = executors.ApiExecutor()
+            most = sum(paid.worst_case(extract.SYSTEM, item["payload"], settings["max_tokens"], conn) for item in taken)
+            cost = f"${most:.2f} at most on the paid API (event linking not included)"
+        except (ai.AIError, budget.CostUnknown) as error:
+            cost = f"no worst case for the paid API: {error}"
+        spent = budget.month_spend(conn)
+    finally:
+        conn.close()
+    return notify.message("RADAR · enrich (dry run)", [
+        f"Enabled: {settings['enabled']} · executor: {settings['executor']} · since: {settings['since']}.",
+        f"Waiting: {len(todo)} article(s); this run would take {len(taken)}; {cost}.",
+        f"Radar AI this month: ${spent:.2f} of ${radar['ai']['monthly_max_usd']}. Nothing was sent.",
+    ])
+
+
+def _enrich(ids: list[int] | None, limit: int | None) -> int:
+    off = enrich.off_reason(view.cfg()["enrich"], executors.chosen(view.cfg()["enrich"]["executor"]))
+    if off:
+        print(notify.message("RADAR · enrich", [off]))
+        return 0
+
+    def work(run) -> str:
+        conn = dbmod.connect()
+        try:
+            stats = enrich.enrich_pending(conn, run, ids=ids, limit=limit)
+        finally:
+            conn.close()
+        return notify.message("RADAR · enrich", _enrich_lines(stats))
+    return runlog.job_main(enrich.JOB, work)
+
+
+def _read(make) -> int:
+    """Print what `make(conn)` gives, from a connection that cannot write."""
+    _ready(ENRICH_STEP)
+    conn = dbmod.connect_readonly()
+    try:
+        print("\n".join(make(conn)))
+    finally:
+        conn.close()
+    return 0
+
+
+def _flags(argv: list[str], known: dict[str, bool]) -> dict | None:
+    """{flag: value} (True for a flag without one), or None when the arguments are not understood."""
+    out: dict = {}
+    rest = list(argv)
+    while rest:
+        flag = rest.pop(0)
+        if flag not in known or flag in out or (known[flag] and not rest):
+            return None
+        out[flag] = rest.pop(0) if known[flag] else True
+    return out
+
+
+def _enrich_command(argv: list[str]) -> int | None:
+    command, rest = argv[0], argv[1:]
+    try:
+        if command == "enrich":
+            flags = _flags(rest, {"--dry": False, "--limit": True, "--ids": True})
+            if flags is None or ("--limit" in flags and "--ids" in flags):
+                return None
+            limit = int(flags["--limit"]) if "--limit" in flags else None
+            ids = ([int(n) for n in Path(flags["--ids"]).read_text(encoding="utf-8").split()]
+                   if "--ids" in flags else None)
+            if "--dry" in flags:
+                print(_dry(ids, limit))
+                return 0
+            return _enrich(ids, limit)
+        if command == "enrich-report":
+            flags = _flags(rest, {"--days": True, "--article": True, "--event": True})
+            if flags is None or len(flags) > 1:
+                return None
+            if "--article" in flags:
+                number = int(flags["--article"])
+                return _read(lambda conn: report.article(conn, number))
+            if "--event" in flags:
+                return _read(lambda conn: report.event(conn, flags["--event"]))
+            days = int(flags.get("--days", 7))
+            return _read(lambda conn: report.period(conn, days))
+        if command == "enrich-eval" and len(rest) == 2 and rest[0] == "--labels":
+            labels = json.loads(Path(rest[1]).read_text(encoding="utf-8"))
+            return _read(lambda conn: evaluate.lines(evaluate.measure(conn, labels)))
+    except ValueError:
+        return None
+    return None
 
 
 def _sent_lines(report: sync.Report) -> list[str]:
@@ -147,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv == ["translate"]:
         return runlog.job_main(translate.JOB, _translate)
+    if argv and argv[0].startswith("enrich"):
+        code = _enrich_command(argv)
+        if code is not None:
+            return code
     if (argv[:2] == ["sync", "--target"] and len(argv) in (3, 4) and argv[2] in ("dev", "prod")
             and (len(argv) == 3 or argv[3] in ("--quiet", "--init", "--verify", "--repair"))):
         return run_sync(argv[2], argv[3] if len(argv) == 4 else "")

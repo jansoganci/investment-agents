@@ -1,0 +1,94 @@
+"""Reading what the enrichment stored. No model, no write."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import datetime, timedelta
+
+from shared import clock
+from shared.radar import events, impacts
+
+# the current claims of an article: those of its newest answer
+CURRENT = ("c.enrichment_id = (SELECT max(e.id) FROM radar_enrichments e WHERE e.article_id = c.article_id AND e.status = 'ok')")
+
+
+def claims(conn, where: str = "1", args: tuple = ()) -> list[dict]:
+    cursor = conn.execute(
+        "SELECT c.*, a.title AS article_title, a.url AS article_url, a.published_at, a.created_at AS article_saved "
+        f"FROM radar_claims c JOIN articles a ON a.id = c.article_id WHERE {where} ORDER BY c.article_id, c.id", args)
+    names = [d[0] for d in cursor.description]
+    out = []
+    for row in cursor:
+        claim = dict(zip(names, row))
+        claim["subjects"], claim["reasons"] = json.loads(claim["subjects"]), json.loads(claim["reasons"])
+        out.append(claim)
+    return out
+
+
+def _who(claim: dict) -> str:
+    return ", ".join(s["key"] for s in claim["subjects"]) or "-"
+
+
+def _claim_lines(claim: dict) -> list[str]:
+    head = (f"  [{claim['id']}] {claim['verdict']}{' (' + ', '.join(claim['reasons']) + ')' if claim['reasons'] else ''} · "
+            f"{claim['kind']} · {claim['attribution']}/{claim['state'] or '-'} · {claim['effect'] or '-'} · "
+            f"{claim['metric'] or '-'} {claim['change'] or ''}".rstrip())
+    return [head, f"      {_who(claim)}", f"      \"{claim['quote'] or ''}\""]
+
+
+def _impact_lines(rows: list[dict]) -> list[str]:
+    return [f"  {r['entity']} · {r['metric']}: {r['direction']} ({r['basis']}, {r['confidence']})" for r in rows]
+
+
+def _event_lines(conn, event: str, ids: list[int], full: bool) -> list[str]:
+    group = claims(conn, f"c.id IN ({', '.join('?' * len(ids))})", tuple(ids)) if ids else []
+    first = conn.execute("SELECT a.title FROM radar_events e JOIN articles a ON a.id = e.first_article_id WHERE e.event_id = ?",
+                         (event,)).fetchone()
+    lines = [f"{event} · {first[0] if first else '?'} · {len({c['article_id'] for c in group})} article(s)"]
+    if full:
+        for claim in group:
+            lines += _claim_lines(claim)
+            lines.append(f"      {claim['article_url']}")
+    return lines + _impact_lines(impacts.impacts(group))
+
+
+def event(conn, event_id: str) -> list[str]:
+    ids = events.memberships(conn).get(event_id)
+    if ids is None:
+        return [f"No event {event_id}."]
+    return _event_lines(conn, event_id, ids, full=True)
+
+
+def article(conn, article_id: int) -> list[str]:
+    row = conn.execute("SELECT title, url FROM articles WHERE id = ?", (article_id,)).fetchone()
+    if row is None:
+        return [f"No article {article_id}."]
+    lines = [f"Article {article_id} · {row[0]}", row[1]]
+    for status, reason, model, kind, created in conn.execute(
+            "SELECT status, reason, model, article_kind, created_at FROM radar_enrichments WHERE article_id = ? ORDER BY id",
+            (article_id,)):
+        lines.append(" · ".join(str(v) for v in (created, status, reason, model, kind) if v))
+    for claim in claims(conn, f"c.article_id = ? AND {CURRENT}", (article_id,)):
+        lines += _claim_lines(claim)
+    return lines
+
+
+def period(conn, days: int, now: datetime | None = None) -> list[str]:
+    since = clock.utc_iso((now or clock.now_utc()) - timedelta(days=days))
+    states = Counter(dict(conn.execute("SELECT status, count(DISTINCT article_id) FROM radar_enrichments WHERE created_at >= ? "
+                                       "GROUP BY status", (since,))))
+    found = claims(conn, f"c.created_at >= ? AND {CURRENT}", (since,))
+    verdicts = Counter(c["verdict"] for c in found)
+    reasons = Counter(r for c in found for r in c["reasons"])
+    lines = [f"Last {days} day(s): articles answered {states['ok']}, failed {states['failed']}, without text {states['not_attempted']}.",
+             f"Claims: {len(found)} · accepted {verdicts['accepted']}, flagged {verdicts['flagged']}, rejected {verdicts['rejected']}."]
+    if reasons:
+        lines.append("Reasons: " + ", ".join(f"{name} {n}" for name, n in reasons.most_common()))
+    members = events.memberships(conn)
+    recent = {event for event, in conn.execute("SELECT DISTINCT event_id FROM radar_event_claims WHERE created_at >= ?", (since,))}
+    lines.append(f"Events with something new: {len(recent & set(members))}.")
+    for event_id in sorted(recent & set(members), key=lambda e: (-len(members[e]), e)):
+        lines.append("")
+        lines += _event_lines(conn, event_id, members[event_id], full=False)
+    return lines
