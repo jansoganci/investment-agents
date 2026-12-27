@@ -220,6 +220,37 @@ def coverage_lines(c: dict) -> list[str]:
     return out
 
 
+# --- what became of an address --------------------------------------------------------------------------------------------
+#
+# The one rule, for the day's counts, the open list and the errors view alike:
+#   collected    the page was read with its text ('read'). The only success.
+#   closed       'gone', 'glossary' or 'skipped': no text was collected and it is not tried again.
+#   outstanding  everything else: never tried, 'failed', 'text_missing', 'empty'. A later attempt that ends in one of
+#                these resolves nothing.
+
+COLLECTED = "read"
+CLOSED = ("gone", "glossary", "skipped")
+
+
+def disposition(results: list[str]) -> str | None:
+    """The state of an address after these attempts, oldest first: once collected it stays collected; else the answer that
+    closed it; else the last attempt's. None = never tried."""
+    if COLLECTED in results:
+        return COLLECTED
+    closing = [r for r in results if r in CLOSED]
+    if closing:
+        return closing[-1]
+    return results[-1] if results else None
+
+
+def history(conn) -> dict[int, list[str]]:
+    """eye_urls id → every result it ever had, oldest first."""
+    out: dict[int, list[str]] = {}
+    for url_id, result in conn.execute("SELECT url_id, result FROM eye_items ORDER BY id"):
+        out.setdefault(url_id, []).append(result)
+    return out
+
+
 # --- the day's new addresses, each once -----------------------------------------------------------------------------------
 
 OUTSTANDING = (("failed", "failed"), ("never_tried", "never tried"), ("text_missing", "cut"), ("empty", "empty"))
@@ -232,16 +263,17 @@ def seen_keys(conn) -> set[tuple[str, str]]:
 
 def reconcile(conn, scans: list[dict], seen: set) -> dict[str, dict]:
     """source → the day's new addresses, from the exact set each of the day's scans saw. An address counts once however many scans
-    saw it; its state is that of its last attempt among those scans. Scans, not clock times, decide the day."""
-    out = {}
+    saw it; its state is `disposition` of the attempts of those scans, and what happened afterwards is counted apart. Scans, not
+    clock times, decide the day."""
+    out, past = {}, history(conn)
     for site in dict.fromkeys(s["site"] for s in scans):
         mine = [s for s in scans if s["site"] == site]
         read = [s for s in mine if s["candidate_set_id"] is not None]
         distinct: set[int] = set()
-        last: dict[int, tuple[int, str]] = {}
+        tried: dict[int, list[tuple[int, str]]] = {}
         found = {"scans": len(mine), "unread_scans": len(mine) - len(read), "occurrences": 0, "attempts": 0, "collected": 0,
-                 "outstanding": Counter(), "final": Counter(), "resolved_later": 0, "unrecorded": 0, "outside_set": 0,
-                 "count_mismatch": 0}
+                 "outstanding": Counter(), "final": Counter(), "later_collected": 0, "later_closed": Counter(), "unrecorded": 0,
+                 "outside_set": 0, "count_mismatch": 0}
         for scan in read:
             members = set(scanlog.members(conn, scan["id"]))
             found["occurrences"] += len(members)
@@ -253,25 +285,26 @@ def reconcile(conn, scans: list[dict], seen: set) -> dict[str, dict]:
                     found["outside_set"] += 1
                     continue
                 found["attempts"] += result != "skipped"
-                if url_id not in last or item_id > last[url_id][0]:
-                    last[url_id] = (item_id, result)
+                tried.setdefault(url_id, []).append((item_id, result))
         for url_id in distinct:
-            item_id, result = last.get(url_id, (0, None))
-            if result == "read":
+            then = disposition([result for _, result in sorted(tried.get(url_id, []))])      # at the end of this day
+            now = disposition(past.get(url_id, []))
+            if then == COLLECTED:
                 found["collected"] += 1
-            elif result in ("gone", "glossary", "skipped"):
-                found["final"][result] += 1
-            elif result in ("text_missing", "empty"):
-                found["outstanding"][result] += 1
-            else:                                    # failed, or never tried, by the end of this day
-                later = conn.execute("SELECT 1 FROM eye_items WHERE url_id = ? AND id > ? AND result != 'failed'",
-                                     (url_id, item_id)).fetchone()
-                key = conn.execute("SELECT url_key FROM eye_urls WHERE id = ?", (url_id,)).fetchone()[0]
-                if later is None and (site, key) in seen:        # marked seen, and no record says how
-                    found["unrecorded"] += 1
-                    continue
-                found["resolved_later"] += later is not None
-                found["outstanding"]["failed" if result else "never_tried"] += 1
+            elif then in CLOSED:
+                found["final"][then] += 1
+            else:
+                if then in (None, "failed") and now in (None, "failed"):
+                    key = conn.execute("SELECT url_key FROM eye_urls WHERE id = ?", (url_id,)).fetchone()[0]
+                    if (site, key) in seen:                 # marked seen, and no record says how
+                        found["unrecorded"] += 1
+                        continue
+                found["outstanding"][then or "never_tried"] += 1
+                if now == COLLECTED:
+                    found["later_collected"] += 1
+                elif now in CLOSED:
+                    found["later_closed"][now] += 1
+        found["resolved_later"] = found["later_collected"] + sum(found["later_closed"].values())
         found["distinct"] = len(distinct)
         found["unexplained"] = (found["distinct"] - found["collected"] - sum(found["outstanding"].values()) - sum(found["final"].values())
                                 + found["outside_set"] + found["count_mismatch"])
@@ -290,7 +323,8 @@ def _reconciled(name: str, f: dict) -> list[str]:
            f"      collected {f['collected']} · outstanding {sum(f['outstanding'].values())}{_breakdown(f['outstanding'], OUTSTANDING)}"
            f" · other final {sum(f['final'].values())}{_breakdown(f['final'], FINAL)} · unexplained {f['unexplained']}"]
     if f["resolved_later"]:
-        out.append(f"      {f['resolved_later']} of the outstanding were resolved on a later day.")
+        out.append(f"      Since then: {f['later_collected']} collected, {sum(f['later_closed'].values())} closed without collection"
+                   f"{_breakdown(f['later_closed'], FINAL)}, {sum(f['outstanding'].values()) - f['resolved_later']} still outstanding.")
     if f["unexplained"]:
         out.append(f"      Unexplained: {f['unrecorded']} marked seen with no record of how, {f['outside_set']} processed outside its"
                    f" scan's set, {f['count_mismatch']} scan count(s) that disagree.")
@@ -311,7 +345,7 @@ def reconciliation_lines(found: dict[str, dict]) -> list[str]:
             known[site] = f
             out += _reconciled(site_name(site), f)
     if len(found) > 1 and known:
-        total = {key: sum((f[key] for f in known.values()), Counter() if key in ("outstanding", "final") else 0)
+        total = {key: sum((f[key] for f in known.values()), Counter() if key in ("outstanding", "final", "later_closed") else 0)
                  for key in next(iter(known.values()))}
         partial = len(known) < len(found) or any(f["unread_scans"] for f in found.values())
         total["scans"], total["unread_scans"] = total["scans"] - total["unread_scans"], 0
@@ -365,15 +399,25 @@ def listed_now(conn) -> dict[str, set[int]]:
     return out
 
 
-def open_section(conn) -> list[str]:
+def open_addresses(conn) -> tuple[list[dict], list[dict], int]:
+    """What is outstanding now, by the same rule as the day's counts: (not collected, stored without text, marked seen with no
+    record of how)."""
+    past = history(conn)
     addresses = address_states(conn)
-    listed = listed_now(conn)
+    for address in addresses:
+        address["result"] = disposition(past.get(address["id"], []))
     waiting = [a for a in addresses if a["result"] in (None, "failed")]
     # marked seen with no record of how: a run that does not record (the program before this one) collected it
     seen = seen_keys(conn) if waiting else set()
     unrecorded = sum((a["site"], a["url_key"]) in seen for a in waiting)
     waiting = [a for a in waiting if (a["site"], a["url_key"]) not in seen]
     incomplete = [a for a in addresses if a["result"] in ("text_missing", "empty")]
+    return waiting, incomplete, unrecorded
+
+
+def open_section(conn) -> list[str]:
+    waiting, incomplete, unrecorded = open_addresses(conn)
+    listed = listed_now(conn)
     out = ["\nOpen now (all recorded passes):"]
     if not waiting and not incomplete:
         out.append("  No address is waiting and no stored article is missing its text.")
@@ -480,14 +524,27 @@ def error_section(conn, first_day: str, last_day: str, now: datetime) -> list[st
     out += shown([f"  {when(s['created_at']):%Y-%m-%d %H:%M} {source_line(conn, s, state)}" for s, state in reversed(bad)]) or ["  none"]
     ids = [s["id"] for s in scans]
     failed = rows(conn,
-                  "SELECT i.recorded_at, i.reason, i.http_status, i.url_id, u.safe_url,"
-                  " (SELECT result FROM eye_items x WHERE x.url_id = i.url_id AND x.id > i.id ORDER BY x.id DESC LIMIT 1) AS later"
+                  "SELECT i.recorded_at, i.reason, i.http_status, i.url_id, u.safe_url, u.site, u.url_key"
                   f" FROM eye_items i JOIN eye_urls u ON u.id = i.url_id WHERE i.result = 'failed' AND i.scan_id IN ({','.join('?' * len(ids))})"
                   " ORDER BY i.id DESC", ids) if ids else []
+    past, seen = history(conn), seen_keys(conn)
+
+    def since(f: dict) -> str:
+        state = disposition(past[f["url_id"]])
+        if state == COLLECTED:
+            return "later: collected"
+        if state in CLOSED:
+            return f"later: closed without collection ({state})"
+        if state in ("text_missing", "empty"):
+            return f"still outstanding: a later attempt found the page {'cut' if state == 'text_missing' else 'empty'}"
+        if (f["site"], f["url_key"]) in seen:
+            return "later marked seen with no record of how"
+        return "still outstanding"
+
     out.append("\nFailed pages:")
     out += shown([f"  {when(f['recorded_at']):%Y-%m-%d %H:%M} {f['safe_url']} — {why(f['reason'])}"
                   + (f" (HTTP {f['http_status']})" if f["http_status"] not in (None, 200) else "")
-                  + (f"; later: {f['later']}" if f["later"] else "; still open") for f in failed]) or ["  none"]
+                  + f"; {since(f)}" for f in failed]) or ["  none"]
     out.append("\nProcessing failures (latest state):")
     problems = [(key, r) for key, r in latest_states(conn, alive).items()
                 if r["status"] in ("failed", "unknown") and first_day <= clock.today_local(clock.parse_utc(r["created_at"])) <= last_day]

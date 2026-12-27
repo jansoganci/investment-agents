@@ -194,7 +194,7 @@ def test_a_failed_page_that_was_read_later_is_closed_in_the_errors(db, started, 
     at("2026-12-26 13:00")
     go(db, started)
     errors = report.build(db, "errors")
-    assert f"{u('a')} — the site answered with an error (HTTP 500); later: read" in errors
+    assert f"{u('a')} — the site answered with an error (HTTP 500); later: collected" in errors
     assert "Not collected yet" not in errors
 
 
@@ -307,7 +307,8 @@ def test_the_day_is_the_scans_day_across_midnight(db, started, at):
     assert dict(before["outstanding"]) == {"never_tried": 1} and before["resolved_later"] == 1       # yesterday is not rewritten
     after = day_counts(db, "2026-12-27")
     assert (after["distinct"], after["collected"]) == (1, 1)
-    assert "1 of the outstanding were resolved on a later day." in day_block(report.build(db, "week"), "2026-12-26")
+    assert "Since then: 1 collected, 0 closed without collection, 0 still outstanding." in day_block(report.build(db, "week"),
+                                                                                                    "2026-12-26")
 
 
 def test_a_first_pass_after_midnight_is_listed_under_the_day_of_its_slot(db, web, at):
@@ -355,3 +356,92 @@ def test_a_difference_that_cannot_be_explained_is_shown(db, started, at):
     f = day_counts(db, "2026-12-26")
     assert (f["unrecorded"], f["unexplained"], sum(f["outstanding"].values())) == (1, 1, 0)
     assert "Unexplained: 1 marked seen with no record of how" in report.build(db, "today")
+
+
+# --- what counts as resolved -------------------------------------------------------------------------------------------------
+
+EMPTY_PAGE = page('<article class="ghost-content"></article>')
+GLOSSARY_PAGE = page('<article class="ghost-content"><p>x</p></article>', tags=("Emtia Sözlüğü",))
+
+
+def fail_then(db, web, at, answer, **second):
+    """Day 1: HTTP 500. Day 2: `answer`."""
+    listing(web, "a")
+    web.pages[u("a")] = 500
+    at("2026-12-26 07:00")
+    go(db, web)
+    web.pages[u("a")] = answer
+    at("2026-12-27 07:00")
+    go(db, web, **second)
+
+
+@pytest.mark.parametrize("answer, now", [(EMTIA_GATED, "text_missing"), (EMPTY_PAGE, "empty"), (500, "failed")],
+                         ids=["cut", "empty", "failed again"])
+def test_a_later_attempt_without_the_text_resolves_nothing(db, started, at, answer, now):
+    fail_then(db, started, at, answer)
+    first, second = day_counts(db, "2026-12-26"), day_counts(db, "2026-12-27")
+    assert first["resolved_later"] == 0 and dict(first["outstanding"]) == {"failed": 1}          # day 1 stays as it was
+    assert dict(second["outstanding"]) == {now: 1} and second["collected"] == 0
+    errors = report.build(db, "errors")
+    assert "later: collected" not in errors and "still outstanding" in errors
+    assert "since then" not in report.build(db, "week").lower()
+
+
+def test_a_later_success_is_collection(db, started, at):
+    fail_then(db, started, at, EMTIA_FULL)
+    first = day_counts(db, "2026-12-26")
+    assert (first["resolved_later"], first["later_collected"], sum(first["later_closed"].values())) == (1, 1, 0)
+    assert dict(first["outstanding"]) == {"failed": 1} and first["collected"] == 0               # day 1 is not rewritten
+    assert "Since then: 1 collected, 0 closed without collection, 0 still outstanding." in day_block(report.build(db, "week"),
+                                                                                                    "2026-12-26")
+    assert "(HTTP 500); later: collected" in report.build(db, "errors")
+
+
+@pytest.mark.parametrize("answer, second, how", [(404, {}, "gone"), (GLOSSARY_PAGE, {}, "glossary")], ids=["gone", "glossary"])
+def test_a_later_final_answer_closes_without_collecting(db, started, at, answer, second, how):
+    fail_then(db, started, at, answer, **second)
+    first = day_counts(db, "2026-12-26")
+    assert (first["resolved_later"], first["later_collected"], dict(first["later_closed"])) == (1, 0, {how: 1})
+    assert f"Since then: 0 collected, 1 closed without collection ({how} 1), 0 still outstanding." in report.build(db, "week")
+    assert f"later: closed without collection ({how})" in report.build(db, "errors")
+    assert report.open_addresses(db)[:2] == ([], [])
+
+
+def test_skipping_by_accept_many_closes_without_collecting(db, started, at):
+    listing(started, "a")
+    started.pages[u("a")] = 500
+    at("2026-12-26 07:00")
+    go(db, started)
+    names = ["a", *[f"n{i}" for i in range(6)]]
+    listing(started, *names)
+    started.set_sitemap(EM, ["old-1", *names], {"a": "2026-10-01T00:00:00Z"})     # the oldest, so it is the one skipped
+    at("2026-12-27 07:00")
+    go(db, started, guard=4, cap=1, accept_many=True)
+    first = day_counts(db, "2026-12-26")
+    assert (first["later_collected"], dict(first["later_closed"])) == (0, {"skipped": 1})
+
+
+@pytest.mark.parametrize("results, state", [
+    ([], None), (["failed"], "failed"), (["failed", "text_missing"], "text_missing"), (["failed", "empty"], "empty"),
+    (["text_missing", "failed"], "failed"), (["failed", "read"], "read"), (["text_missing", "read"], "read"),
+    (["read", "failed"], "read"), (["failed", "gone"], "gone"), (["failed", "glossary"], "glossary"), (["failed", "skipped"], "skipped"),
+])
+def test_the_one_rule_for_what_became_of_an_address(results, state):
+    assert report.disposition(results) == state
+
+
+def test_each_day_and_the_open_list_agree(db, started, at):
+    listing(started, "cut", "empty", "full", "gone", "stays")
+    for name in ("cut", "empty", "full", "gone", "stays"):
+        started.pages[u(name)] = 500
+    at("2026-12-26 07:00")
+    with pytest.raises(run.PassStopped):
+        go(db, started)                                              # three failures in a row: two were never tried
+    started.pages.update({u("cut"): EMTIA_GATED, u("empty"): EMPTY_PAGE, u("full"): EMTIA_FULL, u("gone"): 404})
+    at("2026-12-27 07:00")
+    go(db, started)
+    first = day_counts(db, "2026-12-26")
+    waiting, incomplete, unrecorded = report.open_addresses(db)
+    closed = first["later_collected"] + sum(first["later_closed"].values())
+    assert sum(first["outstanding"].values()) - closed == len(waiting) + len(incomplete) == 3 and unrecorded == 0
+    assert sorted(a["result"] for a in waiting + incomplete) == ["empty", "failed", "text_missing"]
