@@ -66,8 +66,12 @@ def _web_sources(content) -> tuple[list[dict], bool]:
     return list(found.values()), failed
 
 
+def _with_retries(client, entry: dict):
+    return client if entry.get("retries") is None else client.with_options(max_retries=entry["retries"])
+
+
 def anthropic_backend(entry: dict, system: str, prompt: str, max_tokens: int) -> Reply:
-    client = make_anthropic(_key("anthropic"), _timeout())
+    client = _with_retries(make_anthropic(_key("anthropic"), _timeout()), entry)
     messages = [{"role": "user", "content": prompt}]
     kwargs = {"model": entry["model"], "max_tokens": max_tokens}
     if system:
@@ -113,7 +117,7 @@ def openai_style_backend(provider: str):
     def backend(entry: dict, system: str, prompt: str, max_tokens: int) -> Reply:
         if entry.get("web_search"):
             raise ProviderError(f"{provider} cannot run a web search here")      # only Anthropic's tool is wired
-        client = make_openai(_key(provider), BASE_URLS[provider], _timeout())
+        client = _with_retries(make_openai(_key(provider), BASE_URLS[provider], _timeout()), entry)
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         kwargs = {"model": entry["model"], "messages": messages}
         kwargs["max_completion_tokens" if provider == "openai" else "max_tokens"] = max_tokens

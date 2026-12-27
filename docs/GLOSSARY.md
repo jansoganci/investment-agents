@@ -560,3 +560,18 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | makalenin ilk hali | `eye_originals` | |
 | deneme sınırları | `eye.recovery`: `max_attempts` · `hours_between` · `per_pass` | `settings.yaml` |
 
+
+## Kod ve veritabanı adları (P2.1 radar akışı, 2026-12-27)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| özel haber akışının veri sözleşmesi | `radar.v1` · `batch` · `item` · `day` · `remove` | `docs/RADAR_CONTRACT.md`, `shared/radar/contract.py` |
+| son 90 günlük görünüm | `window` · `radar.window_days` | `shared/radar/view.py` |
+| özetin durumu | `summary_status`: `ready` / `pending` / `failed` / `none` | |
+| metnin durumu | `text_status`: `full` / `cut` | |
+| saklanan Türkçe cümle | `radar_translations` · `input_hash` | veritabanı adımı 22 |
+| çeviri denemesi | `radar_translation_log` · `started` / `succeeded` / `failed` / `not_sent` / `interrupted` (koşu yarıda öldü) | iş adı `radar-translate` |
+| alıcının teslim aldığı kayıtlar | `radar_deliveries` · `target` · `op`: `upsert` / `remove` | `shared/radar/changes.py` |
+| Radar'ın AI harcama kaydı | `radar_ai_spend` · `reserved` (çağrı öncesi en kötü durum) / `settled` (düzeltme) | aylık tavan buradan denetlenir |
+| tek koşu kilidi | `radar-translate.lock` | veritabanının yanında; aynı anda tek çeviri koşusu |
+| Radar'ın AI sınırları | `radar.translation`: `enabled` · `monthly_max_usd` · `per_day_max` · `per_run_max` | `settings.yaml` |

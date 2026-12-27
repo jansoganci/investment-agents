@@ -835,6 +835,82 @@ CREATE TRIGGER eye_recovery_no_update BEFORE UPDATE ON eye_recovery
 BEGIN SELECT RAISE(ABORT, 'eye_recovery is append-only: rows are never changed'); END;
 """
 
+STEP_22 = """
+-- Daily Radar P2.1 (docs/RADAR_CONTRACT.md). Only new tables: nothing existing changes and nothing is backfilled.
+
+-- The Turkish text of one English sentence, made once. The key is the hash of the sentence: the same sentence is never
+-- translated twice, whichever article or model it came from.
+CREATE TABLE radar_translations (
+    input_hash     TEXT NOT NULL,              -- SHA-256 of the English sentence
+    lang           TEXT NOT NULL CHECK (lang = 'tr'),
+    text           TEXT NOT NULL,
+    model          TEXT NOT NULL,
+    prompt_version INTEGER NOT NULL,
+    run_id         INTEGER REFERENCES runs (id),
+    created_at     TEXT NOT NULL,
+    PRIMARY KEY (input_hash, lang)
+);
+
+-- One row per step of a translation attempt. A 'started' row is committed before the model is asked. One run translates at a
+-- time (a file lock), so a 'started' row with nothing after it was left by a run that died: the next run closes it as
+-- 'interrupted'. Tries used = 'started' minus 'not_sent' minus 'interrupted'.
+CREATE TABLE radar_translation_log (
+    id         INTEGER PRIMARY KEY,
+    input_hash TEXT NOT NULL,
+    status     TEXT NOT NULL CHECK (status IN ('started', 'succeeded', 'failed', 'not_sent', 'interrupted')),
+    reason     TEXT,
+    run_id     INTEGER REFERENCES runs (id),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX radar_translation_log_hash ON radar_translation_log (input_hash, id);
+CREATE INDEX radar_translation_log_time ON radar_translation_log (created_at);
+
+-- Radar's money, the number its monthly ceiling is checked against. Before a call its worst case is added ('reserved'); when
+-- the real cost is known the difference is added ('settled', usually negative). A call whose cost is never learnt (a killed
+-- run, an outage) stays at its worst case, in that month only. `created_at` of both rows is the reservation's.
+CREATE TABLE radar_ai_spend (
+    id         INTEGER PRIMARY KEY,
+    run_id     INTEGER REFERENCES runs (id),
+    kind       TEXT NOT NULL CHECK (kind IN ('reserved', 'settled')),
+    usd        REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX radar_ai_spend_time ON radar_ai_spend (created_at);
+
+-- What a receiver has acknowledged. The newest row of (target, kind, key) is what it holds; the difference between that and
+-- the current view is the next batch. Nothing writes here until a delivery is acknowledged.
+CREATE TABLE radar_deliveries (
+    id           INTEGER PRIMARY KEY,
+    target       TEXT NOT NULL,                -- which receiver (for example dev, prod)
+    kind         TEXT NOT NULL CHECK (kind IN ('item', 'day')),
+    key          TEXT NOT NULL,
+    op           TEXT NOT NULL CHECK (op IN ('upsert', 'remove')),
+    hash         TEXT,                         -- of the record as delivered; NULL for a removal
+    window_day   TEXT,                         -- the day that decides when the record leaves the window
+    batch_id     TEXT NOT NULL,
+    delivered_at TEXT NOT NULL,
+    CHECK ((op = 'upsert') = (hash IS NOT NULL))
+);
+CREATE INDEX radar_deliveries_key ON radar_deliveries (target, kind, key, id);
+
+CREATE TRIGGER radar_translations_no_delete BEFORE DELETE ON radar_translations
+BEGIN SELECT RAISE(ABORT, 'radar_translations is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_translations_no_update BEFORE UPDATE ON radar_translations
+BEGIN SELECT RAISE(ABORT, 'radar_translations is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_translation_log_no_delete BEFORE DELETE ON radar_translation_log
+BEGIN SELECT RAISE(ABORT, 'radar_translation_log is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_translation_log_no_update BEFORE UPDATE ON radar_translation_log
+BEGIN SELECT RAISE(ABORT, 'radar_translation_log is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_ai_spend_no_delete BEFORE DELETE ON radar_ai_spend
+BEGIN SELECT RAISE(ABORT, 'radar_ai_spend is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_ai_spend_no_update BEFORE UPDATE ON radar_ai_spend
+BEGIN SELECT RAISE(ABORT, 'radar_ai_spend is append-only: rows are never changed'); END;
+CREATE TRIGGER radar_deliveries_no_delete BEFORE DELETE ON radar_deliveries
+BEGIN SELECT RAISE(ABORT, 'radar_deliveries is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_deliveries_no_update BEFORE UPDATE ON radar_deliveries
+BEGIN SELECT RAISE(ABORT, 'radar_deliveries is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -858,6 +934,7 @@ STEPS: list[tuple[int, str]] = [
     (19, STEP_19),
     (20, STEP_20),
     (21, STEP_21),
+    (22, STEP_22),
 ]
 
 

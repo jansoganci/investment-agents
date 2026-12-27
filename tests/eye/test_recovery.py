@@ -612,7 +612,7 @@ def test_step_21_adds_two_tables_and_keeps_their_rows(env):
         conn.commit()
         assert "Retries" not in report.build(conn, "week")                    # the report on a database not yet upgraded
         before = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in dbmod.tables(conn)}
-        assert dbmod.upgrade(conn) == [21]
+        assert dbmod.upgrade(conn, [(n, sql) for n, sql in migrations.STEPS if n <= 21]) == [21]      # step 21 alone
         assert all(conn.execute(f"SELECT * FROM {name}").fetchall() == rows for name, rows in before.items())
         assert set(dbmod.tables(conn)) - set(before) == {"eye_originals", "eye_recovery"}
         conn.execute("INSERT INTO eye_originals (article_id, text_missing, saved_at) VALUES (1, 1, 'x')")
