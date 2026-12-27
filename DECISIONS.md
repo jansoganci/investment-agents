@@ -4,7 +4,22 @@ Newest first. Each entry has a status: `active`, or `superseded` with a link to 
 
 ## 2026-12-27 | P1 Eye scan audit policy
 
-Status: active (design approved, implementation pending). Preserve evidence of partial coverage without noisy success alerts or additional requests to blocked sites. Keep sanitized scan and item history indefinitely. Retry transient network failures on the next scheduled pass only. Retain truncated items for recovery after login is restored. Even one unreadable item warrants one consolidated warning per affected pass. Routine successes belong in the evening digest. Later Hermes integration will provide read-only /tarama, /tarama 7 and /tarama_hata. No manual scan command. [Scope and handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff).
+Status: active (implemented on `feat/eye-scan-audit`; not merged, not deployed). Preserve evidence of partial coverage without noisy success alerts or additional requests to blocked sites. Keep sanitized scan and item history indefinitely. Retry transient network failures on the next scheduled pass only. Retain truncated items for recovery after login is restored. Even one unreadable item warrants one consolidated warning per affected pass. Routine successes belong in the evening digest. Later Hermes integration will provide read-only /tarama, /tarama 7 and /tarama_hata. No manual scan command. [Scope and handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff).
+
+Added at implementation approval, 2026-12-27. Reason: the records must never claim more than was observed. Scope: P1 only.
+- A pass is called scheduled only when its command says so (`--scheduled`, `--slot HH:MM`); otherwise the trigger and slot stay unknown.
+- Which new addresses each scan saw is kept exactly, for every scan including guard-tripped ones, without repeating the address records.
+- New records hold an address as a hash plus scheme, host and path only; no query text and no error text.
+- Unrecorded processing is unknown; a failure is never counted as success.
+- Three behaviour fixes: a repeated sitemap address is read once; an unparseable page no longer blocks later pages; an empty post body is reported.
+- Two processes upgrading the database at once must be safe.
+- Recovery of failed or partial work (P1.1) is documented, not implemented. Hermes, schedules and the Air are not changed.
+
+Added after the independent review, 2026-12-27. Reason: a report must not read as better coverage than was proven. Scope: P1 report.
+- An unlabelled pass never counts as scheduled coverage; confirmed, unlabelled and unknown are reported separately.
+- Each day counts a new address once across its scans, apart from how many scans saw it or how often it was tried.
+- Only a page read with its text is a success. `gone`, `glossary` and `skipped` close an address without collection. A later attempt
+  ending cut, empty or failed resolves nothing.
 
 ## 2026-12-27 | Make daily news coverage auditable before weekly discovery
 

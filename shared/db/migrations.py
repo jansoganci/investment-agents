@@ -688,6 +688,110 @@ CREATE INDEX source_uses_run ON source_uses(run_id);
 CREATE INDEX source_uses_record ON source_uses(record_id);
 """
 
+STEP_20 = """
+-- Eye scan audit (2026-12-27; docs/DAILY_RADAR_PLAN.md "P1"). Only new tables: nothing existing changes and nothing is backfilled,
+-- so a scan from before this step is unknown, never invented. No row is ever deleted; only a scan that is still open is updated.
+
+-- What one scan saw as new, stored once however many scans saw the same addresses (a guard that trips again adds no rows).
+CREATE TABLE eye_candidate_sets (
+    id      INTEGER PRIMARY KEY,
+    digest  TEXT NOT NULL UNIQUE,               -- SHA-256 of the sorted eye_urls ids
+    n       INTEGER NOT NULL CHECK (n >= 0),
+    data    BLOB NOT NULL                       -- the sorted ids as differences between neighbours, zlib-compressed
+);
+
+-- One row per source per pass. NULL = not known (never 0).
+CREATE TABLE eye_scans (
+    id               INTEGER PRIMARY KEY,
+    run_id           INTEGER REFERENCES runs (id),
+    site             TEXT NOT NULL,
+    triggered_by     TEXT NOT NULL CHECK (triggered_by IN ('scheduled', 'unknown')),
+    intended_slot    TEXT,                      -- 'HH:MM' Istanbul, only when the command declared it
+    intended_date    TEXT,                      -- only when the pass started close enough to the slot to say which day
+    configured_slots TEXT,                      -- settings `hours.eye` as it was at this pass
+    accept_many      INTEGER NOT NULL DEFAULT 0 CHECK (accept_many IN (0, 1)),
+    created_at       TEXT NOT NULL,             -- when the pass registered this source
+    started_at       TEXT,                      -- actual start of this source; NULL = never started
+    finished_at      TEXT,                      -- actual end of its reading; NULL = not finished or unknown
+    outcome          TEXT NOT NULL CHECK (outcome IN ('not_attempted', 'running', 'complete', 'partial', 'failed')),
+    reason           TEXT,                      -- a fixed code, never error text
+    http_status      INTEGER,                   -- of the sitemap answer
+    sitemap_total    INTEGER,                   -- addresses listed, as listed
+    sitemap_unique   INTEGER,
+    already_seen     INTEGER,
+    candidates       INTEGER,                   -- distinct new addresses
+    candidate_set_id INTEGER REFERENCES eye_candidate_sets (id),
+    baseline_count   INTEGER,
+    UNIQUE (run_id, site)
+);
+CREATE INDEX eye_scans_site ON eye_scans (site, id);
+CREATE INDEX eye_scans_day ON eye_scans (created_at);
+
+-- A new address, once: identity is a hash of the exact address; only scheme, host and path are kept to read.
+CREATE TABLE eye_urls (
+    id            INTEGER PRIMARY KEY,
+    site          TEXT NOT NULL,
+    url_key       TEXT NOT NULL,
+    safe_url      TEXT NOT NULL,
+    first_scan_id INTEGER NOT NULL REFERENCES eye_scans (id),
+    first_seen_at TEXT NOT NULL,
+    UNIQUE (site, url_key)
+);
+
+-- What happened to one address in one scan. An address of the scan's set with no row here was not processed.
+CREATE TABLE eye_items (
+    id          INTEGER PRIMARY KEY,
+    scan_id     INTEGER NOT NULL REFERENCES eye_scans (id),
+    url_id      INTEGER NOT NULL REFERENCES eye_urls (id),
+    article_id  INTEGER REFERENCES articles (id),
+    result      TEXT NOT NULL CHECK (result IN ('read', 'text_missing', 'empty', 'glossary', 'gone', 'failed', 'skipped')),
+    reason      TEXT,
+    http_status INTEGER,
+    recorded_at TEXT NOT NULL,
+    UNIQUE (scan_id, url_id)
+);
+CREATE INDEX eye_items_url ON eye_items (url_id, id);
+
+-- Summaries, company extraction, tag classification, Inbox delivery: one row per change of state. The newest row is the state;
+-- no row at all means unknown.
+CREATE TABLE eye_processing (
+    id         INTEGER PRIMARY KEY,
+    run_id     INTEGER REFERENCES runs (id),
+    stage      TEXT NOT NULL CHECK (stage IN ('summary', 'companies', 'tags', 'inbox')),
+    article_id INTEGER REFERENCES articles (id),
+    tag        TEXT,                            -- tags are classified by name, not by article
+    status     TEXT NOT NULL CHECK (status IN ('pending', 'started', 'succeeded', 'succeeded_empty', 'failed', 'not_attempted')),
+    reason     TEXT,
+    will_retry INTEGER CHECK (will_retry IN (0, 1)),
+    created_at TEXT NOT NULL,
+    CHECK (article_id IS NULL OR tag IS NULL)   -- both NULL = a note about the whole stage of one pass
+);
+CREATE INDEX eye_processing_article ON eye_processing (stage, article_id, id);
+CREATE INDEX eye_processing_tag ON eye_processing (stage, tag, id);
+CREATE INDEX eye_processing_run ON eye_processing (run_id);
+
+CREATE TRIGGER eye_candidate_sets_no_delete BEFORE DELETE ON eye_candidate_sets
+BEGIN SELECT RAISE(ABORT, 'eye_candidate_sets is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_candidate_sets_no_update BEFORE UPDATE ON eye_candidate_sets
+BEGIN SELECT RAISE(ABORT, 'eye_candidate_sets is append-only: rows are never changed'); END;
+CREATE TRIGGER eye_scans_no_delete BEFORE DELETE ON eye_scans
+BEGIN SELECT RAISE(ABORT, 'eye_scans keeps every scan: rows are never deleted'); END;
+CREATE TRIGGER eye_scans_finished_no_update BEFORE UPDATE ON eye_scans WHEN old.finished_at IS NOT NULL
+BEGIN SELECT RAISE(ABORT, 'a finished scan is never changed'); END;
+CREATE TRIGGER eye_urls_no_delete BEFORE DELETE ON eye_urls
+BEGIN SELECT RAISE(ABORT, 'eye_urls is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_urls_no_update BEFORE UPDATE ON eye_urls
+BEGIN SELECT RAISE(ABORT, 'eye_urls is append-only: rows are never changed'); END;
+CREATE TRIGGER eye_items_no_delete BEFORE DELETE ON eye_items
+BEGIN SELECT RAISE(ABORT, 'eye_items is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_items_no_update BEFORE UPDATE ON eye_items
+BEGIN SELECT RAISE(ABORT, 'eye_items is append-only: rows are never changed'); END;
+CREATE TRIGGER eye_processing_no_delete BEFORE DELETE ON eye_processing
+BEGIN SELECT RAISE(ABORT, 'eye_processing is append-only: rows are never deleted'); END;
+CREATE TRIGGER eye_processing_no_update BEFORE UPDATE ON eye_processing
+BEGIN SELECT RAISE(ABORT, 'eye_processing is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -709,6 +813,7 @@ STEPS: list[tuple[int, str]] = [
     (17, STEP_17),
     (18, STEP_18),
     (19, STEP_19),
+    (20, STEP_20),
 ]
 
 

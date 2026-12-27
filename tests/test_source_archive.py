@@ -19,14 +19,15 @@ def test_migration_18_to_19_preserves_old_rows(env):
         before = {name: conn.execute(f'SELECT * FROM {name}').fetchall()
                   for name in dbmod.tables(conn)}
         view = conn.execute('SELECT * FROM prices_effective').fetchall()
-        assert dbmod.upgrade(conn) == [19]
+        to_19 = [(n, sql) for n, sql in migrations.STEPS if n <= 19]
+        assert dbmod.upgrade(conn, to_19) == [19]
         assert dbmod.version(conn) == 19
         for name, rows in before.items():
             assert conn.execute(f'SELECT * FROM {name}').fetchall() == rows
         assert conn.execute('SELECT * FROM prices_effective').fetchall() == view
         assert {'source_records', 'source_uses'} <= set(dbmod.tables(conn))
         assert conn.execute('PRAGMA foreign_key_check').fetchall() == []
-        assert dbmod.upgrade(conn) == []
+        assert dbmod.upgrade(conn, to_19) == []
     finally:
         conn.close()
 

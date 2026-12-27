@@ -21,7 +21,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
-from agents.eye import tags
+from agents.eye import scanlog, tags
 from agents.eye.extract import _TR
 from shared import ai, runlog
 from shared import db as dbmod
@@ -144,18 +144,36 @@ def todo(conn, limit: int | None) -> list[tuple]:
 def fill(conn, run=None, limit: int | None = PER_PASS) -> Stats:
     """Ask the newest posts first. One post that cannot be answered ('[]' saved) never stops the others; no model / no budget stops the run."""
     stats = Stats()
+    run_id = getattr(run, "id", None)
     for article_id, title, text in todo(conn, limit):
+        def state(status: str, reason: str | None = None, will_retry: bool | None = None, commit: bool = False) -> None:
+            scanlog.processing(conn, run_id, "companies", status, article_id=article_id, reason=reason, will_retry=will_retry,
+                               commit=commit)
+
+        state("started", commit=True)        # before the model is asked: no write is open across the call
+        cut = False
         try:
-            names = extract(title, text, run=run, conn=conn)
+            listed = ask(title, text, run=run, conn=conn)
         except ai.AIError as error:
             if not error.only_cut:
+                state("failed", "model_unavailable", True)
+                scanlog.processing(conn, run_id, "companies", "not_attempted", reason="model_unavailable")
                 stats.note = f"Companies stopped: {error}. They are asked in the next pass."
                 break
-            names = []                      # every model was cut on this one post: give up on it
+            listed, cut = [], True          # every model was cut on this one post: give up on it
         except ValueError:
             stats.failed += 1               # two unusable answers: left NULL (not "no company"), asked again next pass (codex test, 2026-10-30)
+            state("failed", "unusable_answer", True, commit=True)
             continue
+        names = [n for n in listed if named_in(n, title, text)]
         conn.execute("UPDATE articles SET companies = ? WHERE id = ?", (json.dumps(names, ensure_ascii=False), article_id))
+        if cut:
+            state("failed", "all_models_cut", False)          # '[]' is stored so it is not asked again, but it is not "no company"
+        elif names:
+            state("succeeded")
+            scanlog.names_waiting(conn, run_id, names)
+        else:
+            state("succeeded_empty", "names_not_in_text" if listed else "none_found")
         conn.commit()
         stats.asked += 1
         stats.with_companies += bool(names)

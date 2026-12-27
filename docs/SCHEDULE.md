@@ -11,7 +11,7 @@ Every command is run from the production folder `~/Downloads/investment-agents` 
 |---|---|---|---|---|
 | 1 | Prices | every day 03:00 | `python -m shared.prices` | only an error |
 | 2 | Backup | every day 04:00 | `python -m shared.backup` | nothing when all is well |
-| 3 | Eye | 07:00, 13:00, 20:00 | `python -m agents.eye` | the first-run baseline, pages cut by the paywall, **"the login cookie has probably expired" when the last 5 pages in a row were cut (decision 2026-10-12)**, failures, a block |
+| 3 | Eye | 07:00, 13:00, 20:00 | `python -m agents.eye` | the first-run baseline, pages cut by the paywall, **"the login cookie has probably expired" when the last 5 pages in a row were cut (decision 2026-10-12)**, failures, a block. Since step 20 one `WARNING` block lists what a pass could not read or process (also before an error) |
 | 4 | Alerts | every hour at :05 | `python -m shared.alerts` | only new alerts (grade drop of a holding, new solid, drop alert, auditor disagreement, OpenRouter spend) |
 | 5 | Sunday chain | Sunday 09:00 | `python -m shared.sunday` | the Sunday summary |
 | 6 | Morning bulletin (`docs/BULLETIN_PLAN.md`) | weekdays **08:10** (`10 8 * * 1-5`; it takes about 3.5 minutes, so the text arrives about 08:14) | `python -m shared.bulletin` | the bulletin in Turkish, about 6–9 thousand characters: the scheduler delivers it as 2–3 messages with (n/N) labels, a header and a footer (Air test T1). A second run on the same day prints the saved text again (`--force` builds it anew); a failed writer sends the figures with a warning and saves nothing. About 0.105 $ a day |
@@ -27,6 +27,12 @@ another pass of the same job runs.
 
 **Order inside the Sunday chain:** Counter → Research (agent 2) → Analysis (agent 3, new filings) → Portfolio (agent 4) → the summary. A step
 that fails is named at the top of the summary and the next ones still run. The agents' own messages are not sent separately.
+
+**The Eye's records (database step 20).** `python -m agents.eye.report today|week|errors` reads what the passes did; it writes nothing and
+asks no one. `week` is today and the 6 days before. To label a scheduled pass, its command takes `--scheduled --slot 07:00` (13:00, 20:00);
+**not added to Hermes yet** (needs its own approval). Without them a pass is unlabelled: it never counts as
+scheduled coverage, and the slot stays unknown. Remove the
+flags from Hermes before any rollback to an older program. Upgrade and rollback: [plan section 6](DAILY_RADAR_PLAN.md#6-p1-as-built).
 
 ## Before the first scheduled run (once)
 
