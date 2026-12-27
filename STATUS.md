@@ -6,7 +6,9 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
-Next: the owner runs the first send, one batch of ten records. Sync and translation stay off, nothing is scheduled.
+First batch of ten records **live** in D1, copies match (owner's run, 2026-12-27). Next decision: the first fill (about
+5400 records, about 3 days by hand, 10 per batch because of the Worker's CPU limit). Sync and translation stay off, nothing is
+scheduled.
 `token_expires` for `settings.yaml`: 2027-12-27, to be set when sync is enabled. [What exists](docs/RADAR_SYNC.md#what-exists).
 
 Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), on the

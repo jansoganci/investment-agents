@@ -5,7 +5,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
 **State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
-anonymous request is refused by Access and the Air's token reaches it. Nothing has been sent yet. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+anonymous request is refused by Access and the Air's token reaches it. One batch of ten records has been sent; the first
+fill has not been done. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
@@ -14,7 +15,7 @@ anonymous request is refused by Access and the Air's token reaches it. Nothing h
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
 | C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod done |
-| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | prepared: one batch of ten records, then stop |
+| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | first batch of ten records sent; the first fill not started |
 | E | Hermes job, one week of watching | D | not started |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
@@ -65,6 +66,15 @@ One batch of ten records, run once by hand on the Air. The client has no option 
 `daily_request_limit: 1`, `batch_size: 10` and `enabled: true` in its own memory only; `settings.yaml` stays off and nothing is
 scheduled. It runs `--init`, one ordinary sync (committed as not complete) and `--verify`. Tried beforehand against the Worker
 on Node with made-up records. The full first fill is a separate decision.
+
+**Result (2026-12-27, run by the owner):** 10 records sent, 5412 waiting, the two copies match. Read back in D1: 10 items, 45
+entities, 0 days, one sync not completed. The receiver charged 133 rows (3 per batch, 4 per item, 2 per entity). D1's own
+`rows written` figure did not show the run yet.
+
+**Worker CPU (Cloudflare analytics):** 11 requests, no error. In the ten requests of the run the highest was 9.7 ms; one
+earlier single request, five minutes before the run, took 13.2 ms. The free plan's limit is 10 ms per request, and the fill's
+planned batches hold 25 records, not 10. So the fill should keep 10 records per batch, and CPU should be read again after its
+first day.
 
 ## Flow
 
