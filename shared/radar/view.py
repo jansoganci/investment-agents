@@ -25,16 +25,19 @@ READS = {
     "radar_translation_log": {"input_hash", "status"},
 }
 
-DEFAULTS = {"window_days": 90, "batch_size": 50}
+DEFAULTS = {"window_days": 90, "batch_size": 25}
 TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a translation log row changes the tries used
 TRANSLATION_DEFAULTS = {"enabled": False, "monthly_max_usd": 0, "per_day_max": 600, "per_run_max": 200, "batch_size": 10,
                         "max_tokens": 16000, "max_attempts": 3, "hours_between": 20}
+SYNC_DEFAULTS = {"enabled": False, "targets": {}, "max_batch_bytes": 200_000, "daily_write_limit": 20_000,
+                 "daily_request_limit": 500, "token_expires": None}
 
 
 def cfg() -> dict:
     radar = config.settings().get("radar") or {}
     out = {key: radar.get(key, value) for key, value in DEFAULTS.items()}
     out["translation"] = {**TRANSLATION_DEFAULTS, **(radar.get("translation") or {})}
+    out["sync"] = {**SYNC_DEFAULTS, **(radar.get("sync") or {})}
     return out
 
 
@@ -224,3 +227,16 @@ def build(conn: sqlite3.Connection, now: datetime | None = None) -> View:
 
     window = {"days": settings["window_days"], "from": from_day, "to": to_day}
     return View(window, items, days, item_days, record_days)
+
+
+def health(conn: sqlite3.Connection, current: View) -> dict:
+    """How fresh the feed is: each source's last scan, and how many sentences still wait for Turkish."""
+    latest: dict = {}
+    for site, outcome, created in conn.execute("SELECT site, outcome, created_at FROM eye_scans"):
+        at = _moment(created)
+        name = _cut(site, contract.MAX_NAME)
+        if name and outcome in contract.SCAN_OUTCOMES and at and (name not in latest or at >= latest[name][0]):
+            latest[name] = (at, outcome)
+    return {"sources": [{"source": name, "last_scan_at": clock.utc_iso(at), "outcome": outcome}
+                        for name, (at, outcome) in sorted(latest.items())][: contract.MAX_SOURCES],
+            "pending_translations": sum(item["summary_status"] == "pending" for item in current.items.values())}

@@ -9,16 +9,14 @@ worst case can be given, nothing is asked."""
 
 from __future__ import annotations
 
-import fcntl
 import json
 from collections import Counter
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from shared import ai, clock, config
 from shared.bulletin import check
-from shared.radar import contract
+from shared.radar import contract, lock
 from shared.radar.view import TRY_WEIGHT, cfg, sentence_hash, window_day
 
 JOB = "radar-translate"          # the `runs` job: Radar's spend is the AI calls of these runs
@@ -79,18 +77,6 @@ def _settle(conn, run_id, reserved: float, calls_before: int, stamp: str, *, sen
         _charge(conn, run_id, "settled", -reserved, stamp)
     elif costs and all(cost is not None for cost in costs):
         _charge(conn, run_id, "settled", sum(costs) - reserved, stamp)
-
-
-@contextmanager
-def _single_run():
-    """True for the one run that holds the lock. The system drops it when the process ends, however it ends."""
-    with open(config.db_path().with_name(LOCK_FILE), "a") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            ours = True
-        except OSError:          # held by another run, or the disk cannot lock: either way nothing is asked
-            ours = False
-        yield ours
 
 
 def _log(conn, run_id, digest: str, status: str, reason: str | None, now: datetime) -> None:
@@ -189,7 +175,7 @@ def translate_pending(conn, run, now: datetime | None = None) -> Stats:
         stats.waiting = len(pending(conn, now))
         stats.note = "translation is switched off (radar.translation.enabled in settings.yaml)"
         return stats
-    with _single_run() as ours:
+    with lock.single_run(LOCK_FILE) as ours:
         if not ours:
             stats.note = "another translation run is at work (or the lock could not be taken); nothing was asked"
             return stats

@@ -1,0 +1,2063 @@
+[
+ {
+  "name": "a full batch",
+  "ok": true,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "500 characters of title, each outside the basic plane",
+  "ok": true,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "501 characters of title",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "no publication date",
+  "ok": true,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": null,
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": null,
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "no summary",
+  "ok": true,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "none",
+     "summary_en": null,
+     "summary_tr": null,
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a field too many on the batch",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   },
+   "extra": 1
+  }
+ },
+ {
+  "name": "an article body on an item",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ],
+     "full_text": "body"
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a missing item field",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "item fields in another order",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ],
+     "tags": [
+      "Bakır"
+     ],
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_status": "ready",
+     "text_status": "full",
+     "day": "2026-12-26",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "published_at": "2026-12-26T09:00:00Z",
+     "title": "Örnek başlık 📈",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "source": "emtia",
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "another contract version",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v2",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a query in the url",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://x.com/a?k=1",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a user in the url",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://u:p@x.com/a",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "an impossible date",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-02-30",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a time without Z",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00+00:00",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "day without publication time",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": null,
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "Turkish text while pending",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "pending",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "us_listed on a commodity",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": true
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "an entity twice",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a negative count",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": -1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a boolean as a count",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": true,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "by_source that is not a list",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": {},
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "items that is not a list",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": {},
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "an unknown scan outcome",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "fine",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "a removed id that is no id",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "abc"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ },
+ {
+  "name": "an empty batch",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [],
+   "days": [],
+   "remove": {
+    "items": [],
+    "days": []
+   }
+  }
+ },
+ {
+  "name": "26 records",
+  "ok": false,
+  "batch": {
+   "contract": "radar.v1",
+   "batch_id": "00000000000000000000000000000000",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "items": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "source": "emtia",
+     "url": "https://www.emtiadefteri.com/ornek/",
+     "title": "Örnek başlık 📈",
+     "published_at": "2026-12-26T09:00:00Z",
+     "first_seen_at": "2026-12-26T10:00:00Z",
+     "day": "2026-12-26",
+     "text_status": "full",
+     "summary_status": "ready",
+     "summary_en": "Copper output rose 3.6% in Chile.",
+     "summary_tr": "Şili'de bakır üretimi %3,6 arttı.",
+     "tags": [
+      "Bakır"
+     ],
+     "entities": [
+      {
+       "type": "company",
+       "key": "FCX",
+       "label": "Freeport",
+       "us_listed": true
+      },
+      {
+       "type": "commodity",
+       "key": "copper",
+       "label": "copper",
+       "us_listed": null
+      }
+     ]
+    }
+   ],
+   "days": [
+    {
+     "day": "2026-12-26",
+     "items": 1,
+     "by_source": [
+      {
+       "source": "emtia",
+       "items": 1
+      }
+     ],
+     "by_entity": [
+      {
+       "type": "commodity",
+       "key": "copper",
+       "us_listed": null,
+       "items": 1
+      }
+     ],
+     "scans": [
+      {
+       "source": "emtia",
+       "outcome": "complete",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "remove": {
+    "items": [
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     "0000000000000000000000000000000000000000000000000000000000000001",
+     "0000000000000000000000000000000000000000000000000000000000000002",
+     "0000000000000000000000000000000000000000000000000000000000000003",
+     "0000000000000000000000000000000000000000000000000000000000000004",
+     "0000000000000000000000000000000000000000000000000000000000000005",
+     "0000000000000000000000000000000000000000000000000000000000000006",
+     "0000000000000000000000000000000000000000000000000000000000000007",
+     "0000000000000000000000000000000000000000000000000000000000000008",
+     "0000000000000000000000000000000000000000000000000000000000000009",
+     "000000000000000000000000000000000000000000000000000000000000000a",
+     "000000000000000000000000000000000000000000000000000000000000000b",
+     "000000000000000000000000000000000000000000000000000000000000000c",
+     "000000000000000000000000000000000000000000000000000000000000000d",
+     "000000000000000000000000000000000000000000000000000000000000000e",
+     "000000000000000000000000000000000000000000000000000000000000000f",
+     "0000000000000000000000000000000000000000000000000000000000000010",
+     "0000000000000000000000000000000000000000000000000000000000000011",
+     "0000000000000000000000000000000000000000000000000000000000000012",
+     "0000000000000000000000000000000000000000000000000000000000000013",
+     "0000000000000000000000000000000000000000000000000000000000000014",
+     "0000000000000000000000000000000000000000000000000000000000000015",
+     "0000000000000000000000000000000000000000000000000000000000000016"
+    ],
+    "days": [
+     "2026-09-28",
+     "unknown"
+    ]
+   }
+  }
+ }
+]
