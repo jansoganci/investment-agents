@@ -5,8 +5,8 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 ## Active work
 
 Daily Radar P2.1 (private feed, local part): **proposed** in [PR #76](https://github.com/jansoganci/investment-agents/pull/76),
-not merged, not on the Air. First independent review round fixed (one run at a time, money set aside before each call);
-tested on `0494339`: 1778 passed, 7 skipped. P2.2 (Cloudflare) and P2.3 (activation) not started. Before P2.2 the owner
+not merged, not on the Air. Two independent review rounds fixed (one run at a time, money set aside before each call, each
+call booked at its own time); tested on `bd996f1`: 1781 passed, 7 skipped. P2.2 (Cloudflare) and P2.3 (activation) not started. Before P2.2 the owner
 checks the Cloudflare Workers plan (unverified).
 [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
