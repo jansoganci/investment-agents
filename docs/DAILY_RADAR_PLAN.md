@@ -338,7 +338,8 @@ Known on 2026-12-27 from a read-only inspection:
 
 - The account's Workers plan is **UNKNOWN** (the billing API refused; usage hints at a paid plan but does not prove it). The
   design assumes the free limits. No resource is made before the owner confirms the plan. On a paid plan, going over a limit
-  is billed instead of refused, so the caps are the only protection.
+  is billed instead of refused, so the caps are the only protection. **Since then:** the owner read Workers Free in the
+  dashboard the same day, and the dev resources were made ([what exists](RADAR_SYNC.md#what-exists)).
 - Free limits: D1 5,000,000 rows read and 100,000 written a day for the **whole account**, 500 MB a database, 5 GB in all;
   Workers and Pages Functions 100,000 requests a day, 10 ms CPU a request; Pages 500 builds a month.
 - Other projects in the account already use about 45% of the daily D1 read quota on average and 63% at the peak seen.
