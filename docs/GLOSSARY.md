@@ -546,5 +546,7 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | işleme durumu | `eye_processing` · `stage`: `summary` / `companies` / `tags` / `inbox` · `status`: `pending` / `started` / `succeeded` / `succeeded_empty` / `failed` / `not_attempted` | kayıt yoksa bilinmiyor |
 | sebep kodu | `reason` (sabit kod, hata metni değil) | `agents/eye/report.py` `REASONS` |
 | tarama raporu | `python -m agents.eye.report today` / `week` / `errors` | yalnız okur |
+| teyitli planlı tur / etiketsiz tur / kapsamı bilinmeyen saat | `Confirmed scheduled passes` / `Unlabelled passes` / `Unknown coverage` | `report.coverage` |
+| günün tekil yeni adresleri | `distinct` · `occurrences` · `attempts` · `collected` · `outstanding` · `final` · `unexplained` | `report.reconcile` |
 | birleşik uyarı | `WARNING` bloğu (`Result.warning`) | tur mesajı |
 

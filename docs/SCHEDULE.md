@@ -30,7 +30,8 @@ that fails is named at the top of the summary and the next ones still run. The a
 
 **The Eye's records (database step 20).** `python -m agents.eye.report today|week|errors` reads what the passes did; it writes nothing and
 asks no one. `week` is today and the 6 days before. To label a scheduled pass, its command takes `--scheduled --slot 07:00` (13:00, 20:00);
-**not added to Hermes yet** (needs its own approval). Without them a pass is "not labelled" and a missing slot cannot be named. Remove the
+**not added to Hermes yet** (needs its own approval). Without them a pass is unlabelled: it never counts as
+scheduled coverage, and the slot stays unknown. Remove the
 flags from Hermes before any rollback to an older program. Upgrade and rollback: [plan section 6](DAILY_RADAR_PLAN.md#6-p1-as-built).
 
 ## Before the first scheduled run (once)

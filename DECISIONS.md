@@ -15,6 +15,10 @@ Added at implementation approval, 2026-12-27. Reason: the records must never cla
 - Two processes upgrading the database at once must be safe.
 - Recovery of failed or partial work (P1.1) is documented, not implemented. Hermes, schedules and the Air are not changed.
 
+Added after the independent review, 2026-12-27. Reason: a report must not read as better coverage than was proven. Scope: P1 report.
+- An unlabelled pass never counts as scheduled coverage; confirmed, unlabelled and unknown are reported separately.
+- Each day counts a new address once across its scans, apart from how many scans saw it or how often it was tried.
+
 ## 2026-12-27 | Make daily news coverage auditable before weekly discovery
 
 Status: active (design sequence only). Silence cannot distinguish an empty feed from a missed run. Start with a private, offline Decision Desk prototype using existing news. Keep Eye as collector, show evidence and reconciliation in Daily Radar, then evaluate weekly Research and independent review. [Plan and acceptance checks](docs/DAILY_RADAR_PLAN.md). No production, budget, scheduling or trading changes approved.

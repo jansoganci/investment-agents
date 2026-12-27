@@ -96,7 +96,7 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 
 Branch `feat/eye-scan-audit`. Not merged, not deployed. Names: [glossary](GLOSSARY.md). Command reference: [schedule](SCHEDULE.md).
 
-**Tested** on disposable data: full suite 1618 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
+**Tested** on disposable data: full suite 1631 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
 production database and not run live.
 
 **Recorded (database step 20, new tables only).**
@@ -114,6 +114,17 @@ processing states are written in one transaction. No write is open while a model
 
 **Counts.** Different sitemap addresses = seen before + new (first run: baseline). New = processed items + not processed; the second part has
 the scan's reason (page limit, guard, no cookie, block, three failures, other source) or "reason unknown".
+
+**Scheduled coverage (per day).** Three things are reported apart: slots confirmed by a pass that says it was scheduled for that slot of
+that day; unlabelled passes (never counted as coverage); and slots whose coverage is unknown because some other pass might have served them
+(an unlabelled pass that day or just after midnight, or a scheduled pass whose slot or day cannot be told). A slot is "no pass recorded"
+only when no pass could have been it.
+
+**The day's new addresses, each once.** From the exact sets above, per source and in total: occurrences across scans, distinct addresses,
+attempts, collected, outstanding (failed, never tried, cut, empty), other final (gone, glossary, skipped) and unexplained. An address takes
+the state of its last attempt among that day's scans; a success on a later day is noted and does not rewrite the day. The day is the scan's
+(its slot's day when known), so a pass running past midnight stays whole. A source whose sitemap no scan read is "unknown", and the total
+says "incomplete". Daily distinct counts are never added up into a week.
 
 **Historical membership, and what it costs.** `eye_scans.candidate_set_id` names the exact set a scan saw; nothing is inferred from first or
 last sighting. Scans with the same set share one row, so a guard that stays tripped adds no rows (90 scans of the same 1,000 addresses: one set
@@ -151,11 +162,18 @@ EYE REPORT · today · 2026-12-27 (Istanbul)
 Records begin 2026-12-26 20:00; nothing before that is known.
 
 2026-12-27
-  2 of 3 due passes seen; no pass recorded for 20:00.
+  Confirmed scheduled passes: 2 of 3 due slots (07:00, 13:00).
+  Unlabelled passes: 1 (not counted as scheduled coverage).
+  Unknown coverage: 20:00.
+  New addresses of the day, each counted once:
+    Emtia Defteri: 7 distinct · seen as new 9 time(s) in 3 scan(s) · 7 attempt(s)
+      collected 4 · outstanding 2 (never tried 1, cut 1) · other final 1 (gone 1) · unexplained 0
   Pass started 2026-12-27 07:00, finished 07:00 · scheduled for 07:00
     Emtia Defteri: PARTIAL — some pages failed; listed 6 (6 different); seen before 1; new 5; read 2, cut by paywall 1, gone 1, failed 1
   Pass started 2026-12-27 13:00, finished 13:00 · scheduled for 13:00
     Emtia Defteri: PARTIAL — the page limit of one pass was reached; listed 7 (7 different); seen before 4; new 3; read 2; not processed 1 (the page limit of one pass was reached)
+  Pass started 2026-12-27 15:00, finished 15:00 · not labelled as scheduled
+    Emtia Defteri: PARTIAL — the page limit of one pass was reached; listed 7 (7 different); seen before 6; new 1; not processed 1 (the page limit of one pass was reached)
 
 Switched off in settings now: Dragonomi.
 
@@ -175,7 +193,7 @@ Open now (all recorded passes):
 ```
 
 **Known limits.**
-- Until the schedule passes `--scheduled --slot`, every pass is "not labelled" and a missing slot cannot be named.
+- Until the schedule passes `--scheduled --slot`, every pass is unlabelled: no slot is ever confirmed and coverage stays unknown.
 - A killed process leaves no finish time; the pass shows as interrupted only once it can no longer be running (3 hours).
 - A source switched off has no scan rows; the report names the sources switched off now, not at the time.
 - Paths are stored as published. A secret inside a path (not the query) would be kept.
