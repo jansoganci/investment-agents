@@ -1,8 +1,10 @@
 # Status
 
-Last update: 2026-12-21. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 ## Active work
+
+P1 Eye scan audit: proposed (pull request open for independent review; not merged, not deployed). Database step 20 adds scan, address, item and processing records; `python -m agents.eye.report today|week|errors` reads them; one warning block per pass. Also fixes three upgrade races. Tests and limits: [plan section 6](docs/DAILY_RADAR_PLAN.md#6-p1-as-built). After merge: the [deployment steps](docs/DAILY_RADAR_PLAN.md#deployment-pulling-is-migrating); adding `--scheduled` to Hermes needs separate approval.
 
 Yahoo index validation: proposed fix. The 2026-12-21 03:00 price job (run 2200, ok with partial rejects) refused all five recent rows of both ^GSPC and ^IXIC because every caret-prefixed symbol was classified as a rate. Only known Treasury yield symbols now receive rate checks; other index levels use existing equity-style checks. Five focused unit tests and two isolated in-memory storage regressions passed; the ten old rejects were reproduced. Full repository suite, merge, deployment and next live run pending. No production writes.
 

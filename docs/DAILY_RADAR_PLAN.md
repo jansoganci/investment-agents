@@ -92,6 +92,110 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 4. Include isolated migration, rollback and repeat-run tests plus all section 5A fixtures. Demonstrate one failed URL recovered next pass (two attempts, one distinct URL, zero open failures), one text_missing still visible after a later quiet pass, and one unreadable item triggering exactly one aggregate warning. Test two sources failing together, interrupted work, cross-midnight activity and absence of secrets. Confirm no additional model calls.
 5. Run focused tests and the full suite on disposable data. Provide a redacted reconciliation example, actual test results, migration and rollback notes, known limits, branch and head SHA. Open one implementation PR after checks pass and stop for independent review. Do not merge, deploy, operate the Air, touch live data or credentials, change model settings, add Telegram commands, build UI, publish data, run historical backfill or alter Sunday Research.
 
+## 6. P1 as built
+
+Branch `feat/eye-scan-audit`. Not merged, not deployed. Names: [glossary](GLOSSARY.md). Command reference: [schedule](SCHEDULE.md).
+
+**Recorded (database step 20, new tables only).**
+
+| Table | One row per | Holds |
+|---|---|---|
+| `eye_scans` | source per pass, registered before the first request | trigger, declared slot and its day, actual start and finish, outcome, fixed reason code, sitemap counts |
+| `eye_candidate_sets` | distinct set of new addresses | the sorted `eye_urls` ids, difference-coded and compressed |
+| `eye_urls` | new address, once | SHA-256 of the exact address, scheme + host + path, first scan |
+| `eye_items` | address processed in a scan | result, reason, HTTP status, article id |
+| `eye_processing` | change of state of a summary, company extraction, tag or Inbox line | stage, state, reason, whether it is tried again |
+
+Rows are never deleted. Only a still-open scan is updated. NULL means unknown. The article, the seen address, the item and the article's first
+processing states are written in one transaction. No write is open while a model is asked.
+
+**Counts.** Different sitemap addresses = seen before + new (first run: baseline). New = processed items + not processed; the second part has
+the scan's reason (page limit, guard, no cookie, block, three failures, other source) or "reason unknown".
+
+**Historical membership, and what it costs.** `eye_scans.candidate_set_id` names the exact set a scan saw; nothing is inferred from first or
+last sighting. Scans with the same set share one row, so a guard that stays tripped adds no rows (90 scans of the same 1,000 addresses: one set
+of 30 bytes, plus 90 scan rows). A changed set is stored whole, not as a difference from the previous one: a few hundred bytes at most for
+realistic sizes (about 2 to 4 bytes per address when ids are scattered, far less when consecutive). The price: membership is decoded in code
+(`scanlog.members`), not joined in SQL.
+
+**Growth, measured with assumed volume** (3 passes a day, 2 sources): 13 MB a year at 10 new posts per source per day, 51 MB at 40. The real
+volume was not measured. Every retained backup carries the same bytes.
+
+**Processing states.** pending, started (shown as unknown if its run died), succeeded, succeeded_empty, failed (retried or not),
+not_attempted (with a reason); no record = unknown. For work saved before the records, only what the article proves is used: a written
+summary = succeeded, an empty one = failed, a non-empty company list = succeeded, anything else unknown. "Inbox delivered" means written to
+the Drive folder on the Air, not synced or read.
+
+**Behaviour changes.** A repeated sitemap address is fetched once (the guard still counts it as before). An unparseable page is a failed item
+and the pass goes on (it still counts toward three in a row). An empty body is reported; the article and `eye_seen` are saved as before.
+Messages: the separate cut-page and fetch-failure lines are now one `WARNING` block, also printed before the error when a pass stops early.
+Requests, saved rows and model calls are otherwise unchanged (compared before and after on the same fake site).
+
+**Sample** (throwaway database, invented post names, the real commands):
+
+```text
+EYE · pass
+WARNING — 3 article(s) not readable in this pass:
+Emtia Defteri: 1 page(s) were cut by the paywall (text_missing) of 3 read.
+Emtia Defteri: 1 page(s) are gone (404/410).
+Emtia Defteri: 1 page(s) could not be fetched or read; they are tried again next pass.
+Processing failures: 1 (summary 1).
+Details: python -m agents.eye.report errors
+```
+
+```text
+EYE REPORT · today · 2026-12-27 (Istanbul)
+Records begin 2026-12-26 20:00; nothing before that is known.
+
+2026-12-27
+  2 of 3 due passes seen; no pass recorded for 20:00.
+  Pass started 2026-12-27 07:00, finished 07:00 · scheduled for 07:00
+    Emtia Defteri: PARTIAL — some pages failed; listed 6 (6 different); seen before 1; new 5; read 2, cut by paywall 1, gone 1, failed 1
+  Pass started 2026-12-27 13:00, finished 13:00 · scheduled for 13:00
+    Emtia Defteri: PARTIAL — the page limit of one pass was reached; listed 7 (7 different); seen before 4; new 3; read 2; not processed 1 (the page limit of one pass was reached)
+
+Switched off in settings now: Dragonomi.
+
+Processing of the 5 article(s) saved in this period:
+  Summaries: succeeded 3, failed 1, not attempted 1
+  Company extraction: succeeded, nothing found 4, not attempted 1
+  Inbox delivery: succeeded 3, not attempted 2
+  Tag classification (names touched): succeeded 1
+Open now, any age:
+  Summaries: 1 failed
+
+Open now (all recorded passes):
+  Not collected yet: 1 (0 failed, 1 never tried).
+  - https://www.emtiadefteri.com/ornek-yazi-3/ — never tried, new since 2026-12-27 13:00
+  Stored without their text (not re-read): 1 cut by the paywall, 0 empty body.
+  - https://www.emtiadefteri.com/ornek-kesik-yazi/ — cut, article #2
+```
+
+**Known limits.**
+- Until the schedule passes `--scheduled --slot`, every pass is "not labelled" and a missing slot cannot be named.
+- A killed process leaves no finish time; the pass shows as interrupted only once it can no longer be running (3 hours).
+- A source switched off has no scan rows; the report names the sources switched off now, not at the time.
+- Paths are stored as published. A secret inside a path (not the query) would be kept.
+- Existing raw addresses in `eye_seen`, `articles`, the Inbox and `runs.error` are unchanged.
+- The page limit leaving posts for the next pass is in the report, not in the warning.
+- No external monitor: an offline Air says nothing until someone asks for the report (P5).
+
+### Deployment: pulling is migrating
+
+The first write connection after `git pull` upgrades the database, whether it comes from a job or a Telegram command. Owner procedure:
+
+1. Choose a time with no Eye pass running or due; check that last night's backup exists.
+2. `git pull --ff-only`, then at once `uv run python -m shared.db upgrade`.
+3. Check: version 20, old row counts unchanged, a new copy in `<data folder>/pre-upgrade/`.
+4. Leave Hermes as it is. Passes are recorded as "not labelled". Adding the flags is a later, separately approved step.
+
+A second process that arrives during the upgrade waits up to two minutes, then finds nothing to do.
+
+**Rollback.** (1) If the flags were added, remove them from Hermes **first**: the old program answers `--scheduled` with its usage text and no
+pass runs. (2) Revert the code but **keep step 20 in `migrations.py`**: a later step reusing number 20 would be skipped silently on an upgraded
+database. Step 20 only adds tables, and the old program works on the upgraded database. (3) Do not restore the pre-upgrade copy unless the
+database is damaged: it loses everything collected since.
+
 ## 7. P1.1 · recovery (documented, not implemented; needs owner approval)
 
 P1 makes these visible and changes none of them. Recovery adds records; it never rewrites history.

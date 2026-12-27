@@ -533,3 +533,18 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | ABD enflasyonu / TÜFE | `US_CPI` (FRED `CPIAUCNS`) · `TR_TUFE` (EVDS `TP.TUKFIY2025.GENEL`, `EVDS_API_KEY`) | `prices` tablosu, `shared/prices/inflation.py` |
 | aylık karşılaştırma / yıllık blok | `monthly_block` · `yearly_block` | ayın ilk pazarı / ocak; `agents/portfolio/compare.py` (kural 65) |
 | 5 yıl sayacı | `months_since` | "Month N of 60", ilk gerçek alımdan |
+
+## Kod ve veritabanı adları (P1 tarama kaydı, 2026-12-27)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| bir kaynağın bir turdaki taraması | `eye_scans` · `outcome`: `running` / `complete` / `partial` / `failed` / `not_attempted` | `agents/eye/scanlog.py` |
+| taramayı kim başlattı | `triggered_by`: `scheduled` / `unknown` · `intended_slot` · `intended_date` | `python -m agents.eye --scheduled --slot HH:MM` |
+| bir taramada yeni görülen adres kümesi | `eye_candidate_sets` · `candidate_set_id` · `scanlog.members` | aynı küme bir kez saklanır |
+| yeni adres (bir kez) | `eye_urls` · `url_key` (adresin SHA-256 özeti) · `safe_url` (sorgusuz) | |
+| bir adresin bir taramadaki sonucu | `eye_items` · `result`: `read` / `text_missing` / `empty` / `glossary` / `gone` / `failed` / `skipped` | |
+| işleme durumu | `eye_processing` · `stage`: `summary` / `companies` / `tags` / `inbox` · `status`: `pending` / `started` / `succeeded` / `succeeded_empty` / `failed` / `not_attempted` | kayıt yoksa bilinmiyor |
+| sebep kodu | `reason` (sabit kod, hata metni değil) | `agents/eye/report.py` `REASONS` |
+| tarama raporu | `python -m agents.eye.report today` / `week` / `errors` | yalnız okur |
+| birleşik uyarı | `WARNING` bloğu (`Result.warning`) | tur mesajı |
+
