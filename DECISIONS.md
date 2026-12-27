@@ -2,6 +2,10 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | Make daily news coverage auditable before weekly discovery
+
+Status: active (design sequence only). Silence cannot distinguish an empty feed from a missed run. Start with a private, offline Decision Desk prototype using existing news. Keep Eye as collector, show evidence and reconciliation in Daily Radar, then evaluate weekly Research and independent review. [Plan and acceptance checks](docs/DAILY_RADAR_PLAN.md). No production, budget, scheduling or trading changes approved.
+
 ## 2026-12-21 | Yahoo index levels are not interest rates
 
 Status: active; implementation proposed.
