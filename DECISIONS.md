@@ -2,17 +2,26 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2.2 package B: Workers Free confirmed, dev resources only, no address before Access
+
+Status: active (approved; dev resources made). Reason: nothing should be reachable before something guards it, and nothing is
+made before it is needed. Scope: P2.2 package B. [What exists](docs/RADAR_SYNC.md#what-exists).
+
+- **Plan** Workers Free, read by the owner in the dashboard. Replaces "Plan unknown" below.
+- **Dev first** `radar-dev` and `radar-ingest-dev` only; production resources later, each with its own go-ahead.
+- **No address yet** the host name moves from package B to package C and is attached after the Access application.
+
 ## 2026-12-27 | P2.2 synchronization: design, phase boundaries and limits
 
-Status: active (approved; package A built, in review). Reason: the sync must be safe to repeat, unable to damage the cloud
+Status: active (approved; package A merged in #77). Reason: the sync must be safe to repeat, unable to damage the cloud
 copy by mistake, and unable to cost money. Scope: P2.2 only. [Protocol](docs/RADAR_SYNC.md) ·
 [phases](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
 
 - **Boundaries.** P2.2 is synchronization only; the read API and the page are P2.3. This replaces the earlier split. P2.2
   goes in packages A (local code and tests), B (resources), C (credentials), D (controlled first sync), E (activation), each
   with its own go-ahead.
-- **Plan unknown.** Treat the Workers subscription as UNKNOWN and design for the free limits. No Cloudflare resource until it
-  is confirmed. $0 stays mandatory.
+- **Plan unknown** (superseded by the package B entry above). Treat the Workers subscription as UNKNOWN and design for the
+  free limits. No Cloudflare resource until it is confirmed. $0 stays mandatory.
 - **Worker code** lives in this repository, `cloud/radar-ingest/`, next to the contract.
 - **Writing** needs an Access service token; the Worker checks Access's signed token again.
 - **Hosts** `radar-ingest.truecost.lol` and `radar-ingest-dev.truecost.lol`.

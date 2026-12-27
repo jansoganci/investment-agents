@@ -4,20 +4,37 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DAILY_RADAR_PLAN.md section 8](DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture). Decisions:
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
-**State: built and tested on a development machine only (package A). No Cloudflare resource exists, no token exists, nothing
-is scheduled, and sync is off (`radar.sync.enabled: false`).**
+**State: package A merged; of package B only the dev database and the dev Worker exist, the Worker without an address. No
+Access application or token exists, nothing is scheduled, and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
 | | Content | Needs | State |
 |---|---|---|---|
-| A | sync client, ingest Worker, D1 schema, tests | approval | in review |
-| B | D1 `radar-dev` and `radar-prod`, two Workers, two host names | A merged, Cloudflare plan confirmed, approval for each resource | not started |
-| C | two Access applications (Service Auth only), two service tokens, `.env` on the Mac (dev) and the Air (prod) | B; I enter the secrets | not started |
+| A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
+| B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | dev done; prod not started |
+| C | two Access applications (Service Auth only), then the two host names, two service tokens, `.env` on the Mac (dev) and the Air (prod) | B; I enter the secrets | not started |
 | D | rehearsal on dev, then the first fill | C, P2.1 deployed on the Air | not started |
 | E | Hermes job, one week of watching | D | not started |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
+
+## What exists
+
+Made on 2026-12-27 by hand through the Cloudflare connector:
+
+| Resource | State |
+|---|---|
+| D1 `radar-dev` (`629c6363-be05-43b1-972d-996ea8283725`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; no record. Its schema has the same fingerprint as the file applied to a local SQLite |
+| Worker `radar-ingest-dev` | the four modules of `src/` as at `e0e4ef3` (same hashes), bound to `radar-dev`; the three `ACCESS_*` values empty |
+
+The Worker has no address: `workers.dev` and preview URLs off, no route, no custom domain, no DNS record, no cron. It has
+not received a request. The triggers exist in D1 but have not been exercised there.
+
+A host name waits for its Access application (package C): without one, every anonymous request would reach the Worker and
+spend the account's daily requests, even though the answer is a refusal.
+
+To undo: delete the Worker, then the database (it holds only the schema), and put the placeholder back in `wrangler.jsonc`.
 
 ## Flow
 
@@ -100,8 +117,9 @@ The Air settings are in `settings.yaml` (`radar.sync`). The Worker variables are
 first fill (about 80,000) takes about 5 days. These caps are comfortable at three times today's volume and **too small at ten
 times** (about 20,000 a day from ordinary work): raise them deliberately then, still under the free 100,000 for the whole account.
 
-**Cloudflare costs $0.** The plan of the account is UNKNOWN, so the design assumes the free limits. On a paid plan the platform
-would not stop an overrun; the limits above would be the only guard.
+**Cloudflare costs $0.** The account is on Workers Free: I read it in the dashboard on 2026-12-27 (the connector may not read
+subscriptions). Over a free limit, requests fail and nothing is billed. If the plan is ever changed to paid, the platform no
+longer stops an overrun and the limits above are the only guard.
 
 ## Security
 
@@ -168,5 +186,5 @@ network. The contract cases in `tests/radar/fixtures/contract_cases.json` are re
 ## Rollback
 
 Package A: revert the pull request; no database step was added and the local database is only read, apart from delivery
-records and one `settings` row written by `--init` (neither exists until sync is switched on). Later: switch
+records and one `settings` row written by `--init` (neither exists until sync is switched on). Package B: see "What exists". Later: switch
 `radar.sync.enabled` off and set `meta.paused`; the D1 copy can be deleted and rebuilt at any time.
