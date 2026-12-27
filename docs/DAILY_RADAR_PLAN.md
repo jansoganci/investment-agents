@@ -1,6 +1,6 @@
 # Daily Radar and weekly Research
 
-2026-12-27 · Prototype review pending. Proposed implementation and acceptance checks. No runtime changes. Keep the existing morning bulletin separate.
+2026-12-27 · Prototype review pending. Proposed implementation and acceptance checks; only P1 (section 6) has code, not yet merged. Keep the existing morning bulletin separate.
 
 ## 1. Review the view before changing collection
 
@@ -91,3 +91,15 @@ Implement only P1 scan observability in jansoganci/investment-agents after owner
 3. Provide local read-only queries for today, seven Istanbul calendar days including today, and unresolved items. Produce a sanitized, testable aggregate warning result for one or more unreadable items across sources. Preserve historical failures after resolution. Use the existing transient retry path. Do not change scheduling, login behavior, outbound notification delivery or fetch volume.
 4. Include isolated migration, rollback and repeat-run tests plus all section 5A fixtures. Demonstrate one failed URL recovered next pass (two attempts, one distinct URL, zero open failures), one text_missing still visible after a later quiet pass, and one unreadable item triggering exactly one aggregate warning. Test two sources failing together, interrupted work, cross-midnight activity and absence of secrets. Confirm no additional model calls.
 5. Run focused tests and the full suite on disposable data. Provide a redacted reconciliation example, actual test results, migration and rollback notes, known limits, branch and head SHA. Open one implementation PR after checks pass and stop for independent review. Do not merge, deploy, operate the Air, touch live data or credentials, change model settings, add Telegram commands, build UI, publish data, run historical backfill or alter Sunday Research.
+
+## 7. P1.1 · recovery (documented, not implemented; needs owner approval)
+
+P1 makes these visible and changes none of them. Recovery adds records; it never rewrites history.
+
+| Left open | Today | Proposed rule | Watch |
+|---|---|---|---|
+| Cut or empty article | marked seen, never re-read | re-read only after a session check gives full text; keep the first partial text | guard, page cap, pauses; `INSERT OR IGNORE` on `articles` must change |
+| Failed summary | `sentence = ''`, never asked again | a bounded number of retries | cost limit per month |
+| Failed company extraction | all models cut stores `[]` | stop storing `[]` on failure; bounded retries | re-checking old `[]` rows costs money: ask first |
+| Failed Inbox delivery | never offered again | deliver once more per article | no duplicate lines |
+| Failed tags | asked again every pass without limit | bounded retries, then needs you | names the model keeps leaving out |
