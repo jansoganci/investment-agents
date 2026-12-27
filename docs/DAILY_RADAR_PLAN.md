@@ -377,6 +377,7 @@ at the same moment cannot take the same sentence; they can each pass the ceiling
 of 90 days about $2–3 once, over about two weeks at 600 a day.
 
 **Known limits.**
+- The daily limit is read when a run starts: two runs at the same moment can pass it by up to one run's limit (200).
 - A run killed between the model's answer and the save pays for that call again after 20 hours.
 - `build` and `status` read all articles each time; fine at today's size.
 - The view does not know whether a post's body was empty, because it may not read bodies: such a post shows `summary_status:
