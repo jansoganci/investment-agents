@@ -78,12 +78,18 @@ first day.
 
 ## First fill
 
-Prepared 2026-12-27, not started. By hand on the Air, one run per UTC day (the day turns at 03:00 Turkey time), outside the
+Run 1 done 2026-12-27. By hand on the Air, one run per UTC day (the day turns at 03:00 Turkey time), outside the
 Eye's passes, about three runs. As in the first send, the run sets `enabled: true` and `batch_size: 10` in its own memory
 only; it runs one ordinary sync and `--verify`. It stops on its own if the fill is complete or the day's share is used. A
 receiver error (also a CPU limit, which answers 503) ends the run; accepted batches stay recorded and the rest is sent by a
 later run. CPU and D1's own count are read after the first run, before the second. Tried beforehand against the Worker on
 Node: full send, the receiver's daily cap, a 503 midway.
+
+**Run 1 (owner):** 1,940 delivered in all, 3,482 waiting, verification passed, not complete. Read back: 1,940 items, 7,488
+entities, 0 days (they go last), database 5.2 MB. The receiver charged 23,318 rows; D1's own count showed 23,129. Worker: 201
+requests since 19:08 UTC, no error, CPU median 6.1 ms, 90th percentile 9.7 ms, 99th 18.3 ms, highest 22.6 ms. Cloudflare
+tolerates only infrequent overruns of the 10 ms limit, so **runs 2 and 3 should use 5 records per batch** (about 380
+requests and 1,000 more rows a day).
 
 ## Flow
 
