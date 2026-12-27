@@ -25,6 +25,7 @@ def one(now=NOW):
 def test_the_default_settings_keep_the_ai_off_and_90_days():
     assert view.cfg()["window_days"] == 90
     assert view.cfg()["translation"]["enabled"] is False
+    assert view.cfg()["batch_size"] == 5 and view.cfg()["sync"]["enabled"] is False
 
 
 @pytest.mark.parametrize("sql", ["SELECT full_text FROM articles", "SELECT * FROM holdings", "SELECT in_portfolio FROM stocks",

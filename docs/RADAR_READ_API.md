@@ -94,7 +94,7 @@ completed sync; `null` until the first fill is done. `incomplete` is true while 
 
 | Route | Parameters | Returns | D1 rows read |
 |---|---|---|---|
-| `status` | none | `latest_days` (two newest days with posts), `window`, `sources` (last scan per source), `undated`, `pending_translations` | about 10 |
+| `status` | none | `latest_days` (two newest days with posts), `window`, `sources` (last scan per source), `sources_as_of`, `undated`, `pending_translations` | about 10 |
 | `posts` | `from`, `to` (at most 7 days), or `day=unknown`; `cursor`; `limit` (at most 200) | `posts`, `next` | one per post |
 | `days` | `from`, `to` (at most 90 days; default 14) | the stored day records | one per day |
 
@@ -109,6 +109,14 @@ Later fields (event, direction) are added, never renamed; absent means unknown. 
 **Security.** The function checks the Access token (signature, audience of the `karar` application, issuer, expiry, a
 signed-in e-mail) and refuses when it cannot. No CORS. `Cache-Control: private, max-age=60`. The D1 binding (`radar-prod`) exists on production
 only; D1 has no read-only binding, so a test keeps the code free of writes. Previews have no database and use a made-up sample.
+
+### Two kinds of freshness
+
+The page shows the last **scan** (`sources`, as of `sources_as_of`, the newest commit) and the last **sync** (`as_of`)
+separately. It warns when the expected pass (07:00, 13:00, 20:00; a constant in `gunluk.js` that must follow `hours.eye`) is
+not in the data, or the latest one failed, was partial or was still running. A day without posts is written as "scanned, no
+post" or "no successful scan"; a day with no scan record at all is "possibly missed", never zero. Day records are not judged
+before the first fill completes or while a sync is incomplete.
 
 ## Free-limit budget ($0)
 
@@ -140,8 +148,8 @@ design and approval.
 ## Before going live
 
 1. The first fill is complete (the `days` records are sent last).
-2. A scheduled sync runs (P2.2 package E); without it the page is stale at once. Records per batch are set from the measured
-   CPU. The page warns when the last completed sync is older than 14 hours.
+2. A scheduled sync runs ([package E](RADAR_SYNC.md#scheduled-sync-package-e)); without it the page is stale at once.
+   Records per batch are 5, from the measured CPU. The page warns when the last completed sync is older than 14 hours.
 3. Ingest CPU is acceptable ([RADAR_SYNC.md](RADAR_SYNC.md#first-fill)).
 
 ## Phases

@@ -3,7 +3,8 @@ uv run python -m shared.radar build --out DIR     write the radar.v1 batches a r
                                                   DIR, for reading; nothing is sent and nothing is recorded as delivered
 uv run python -m shared.radar translate           the Turkish sentences, when radar.translation.enabled is true
 uv run python -m shared.radar sync --target dev|prod [--quiet]
-                                                  send what the cloud copy lacks, when radar.sync.enabled is true
+                                                  send what the cloud copy lacks, when radar.sync.enabled is true.
+                                                  --quiet (for a schedule) first waits for a running Eye pass
           … --init      bind an empty cloud copy to this database, once
           … --verify    compare the cloud copy with the delivery record (reads only)
           … --repair    make the cloud copy match this database, by hand
@@ -125,6 +126,8 @@ def run_sync(target: str, mode: str) -> int:
         if not ours:
             return 0                                  # another sync is running: it will send the same records
         try:
+            if mode == "--quiet":
+                sync.wait_for_eye()                   # a scheduled run only; by hand it sends at once
             with runlog.run(sync.JOB):
                 text, problem = _sync(target, mode)
         except Exception as exc:  # noqa: BLE001 — every error reaches Telegram; a passing outage only the third time

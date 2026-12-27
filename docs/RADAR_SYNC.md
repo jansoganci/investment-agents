@@ -5,8 +5,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
 **State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
-anonymous request is refused by Access and the Air's token reaches it. One batch of ten records has been sent; the first
-fill has not been done. Nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+anonymous request is refused by Access and the Air's token reaches it. The first fill is running by hand (run 1 done).
+Package E is prepared in code; nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
 
 ## Packages
 
@@ -15,8 +15,8 @@ fill has not been done. Nothing is scheduled and sync is off (`radar.sync.enable
 | A | sync client, ingest Worker, D1 schema, tests | approval | merged (#77) |
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
 | C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod done |
-| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | first batch of ten records sent; the first fill not started |
-| E | Hermes job, one week of watching | D | not started |
+| D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | first batch of ten records sent; first fill run 1 done, the rest by hand |
+| E | Hermes job, one week of watching | D | [prepared](#scheduled-sync-package-e), job not added |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
 
@@ -88,13 +88,13 @@ Node: full send, the receiver's daily cap, a 503 midway.
 **Run 1 (owner):** 1,940 delivered in all, 3,482 waiting, verification passed, not complete. Read back: 1,940 items, 7,488
 entities, 0 days (they go last), database 5.2 MB. The receiver charged 23,318 rows; D1's own count showed 23,129. Worker: 201
 requests since 19:08 UTC, no error, CPU median 6.1 ms, 90th percentile 9.7 ms, 99th 18.3 ms, highest 22.6 ms. Cloudflare
-tolerates only infrequent overruns of the 10 ms limit, so **runs 2 and 3 use 5 records per batch** (approved 2026-12-27) (about 380
+tolerates only infrequent overruns of the 10 ms limit, so **runs 2 and 3 use 5 records per batch** (approved 2026-12-27; about 380
 requests and 1,000 more rows a day).
 
 ## Flow
 
 ```text
-Air: SQLite -> radar.v1 view -> changed records -> batches (at most 25, about 200 KB)
+Air: SQLite -> radar.v1 view -> changed records -> batches (`radar.batch_size` 5; the receiver takes at most 25)
   -> HTTPS + Access service token -> radar-ingest Worker -> D1
   -> commit: "that was everything", with scan freshness
 ```
@@ -113,6 +113,28 @@ A sync is `sync_id` (the `generated_at` of its batches; the client takes a time 
 syncs never share one). Within it a batch is known by its `batch_id`: sent again, it is
 answered as taken and nothing is written or counted. A completed sync accepts nothing more: another batch or a different
 commit is refused (`sync_closed`), and the same commit again is answered without a write.
+
+## Scheduled sync (package E)
+
+Prepared, **not scheduled**. One Hermes script-only job, separate from the Eye's, so a failed sync cannot stop a pass:
+
+```text
+45 7,13,20 * * *
+cd ~/Downloads/investment-agents && /Users/jans./.local/bin/uv run python -m shared.radar sync --target prod --quiet
+```
+
+- **Waiting for the Eye.** A `--quiet` run first looks for a running Eye pass (`runs`, job `eye`) and waits for it, at most
+  `radar.sync.wait_for_eye_minutes` (45), then sends what there is. A `running` row older than 3 hours is a dead process and is
+  not waited for. A run by hand does not wait. The Eye is never touched.
+- **A pass that starts late, after the sync,** leaves with the next one. The page shows the last scan and the last sync
+  separately, so this is visible.
+- **A missed run** needs nothing: the next one sends whatever the cloud lacks.
+- **Telegram:** nothing when all is well; an error at once, an unreachable receiver on the third failure in a row; a reached
+  daily limit and a token near its end as one line.
+
+**To switch on, in this order:** the first fill is complete → `radar.sync.enabled: true` in a pull request of its own → the Air
+is updated → one run by hand and `--verify` → the job is added. **To switch off:** remove the job; `enabled: false` also stops
+runs by hand.
 
 ## The Worker
 
@@ -196,6 +218,7 @@ longer stops an overrun and the limits above are the only guard.
 | A quota or limit | stops until the next day with a message |
 | Crash, lost answer, batch twice | what was not recorded is sent again; the same record writes nothing and is counted once |
 | Two syncs | the second leaves |
+| The Eye still running at the scheduled time | the sync waits (at most 45 minutes), then sends what there is |
 | An old batch late | 409 `stale`; a record is never replaced by an older one |
 | A restored backup | changed records go again; what only the cloud has stays until `--verify` shows it and `--repair` removes it, at most 1 in 20 a day |
 | Wrong or empty database | no `source_id`, or another one: nothing is sent; `--init` refuses a database without news |
