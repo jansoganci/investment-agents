@@ -1,7 +1,7 @@
 # Radar read API and page (P2.3a, technical design)
 
-2026-12-27 · Approved; P2.3b and P2.3c built in [decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95) (open, not
-merged, no D1 binding, never run on real data). Design reference: the approved prototype `Piyasa-Radari-Gunluk.html` (private; not in
+2026-12-27 · Approved; P2.3b and P2.3c built in [decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95) (merged
+and deployed 2026-12-27, no D1 binding, never run on real data). Design reference: the approved prototype `Piyasa-Radari-Gunluk.html` (private; not in
 Git, it holds article text). Data: [RADAR_CONTRACT.md](RADAR_CONTRACT.md) · cloud copy: [RADAR_SYNC.md](RADAR_SYNC.md) · plan:
 [DAILY_RADAR_PLAN.md](DAILY_RADAR_PLAN.md).
 

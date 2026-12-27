@@ -8,8 +8,9 @@ Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched 
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
 First fill running by hand: run 1 done, 1,940 records **live**, 3,482 waiting, copies match (owner's run, 2026-12-27);
 Worker CPU is over the 10 ms limit in part of the requests, so later runs use 5 per batch (approved). P2.3 [design](docs/RADAR_READ_API.md) approved; read API and daily screens
-**in an open pull request** ([decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95)): not merged, not live,
-tried on made-up data only. Sync and translation stay off, nothing is scheduled.
+**merged** ([decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95), `d1129da`) and deployed to production
+by that merge (2026-12-27), with no D1 binding: the daily tabs have no data yet. Tried on made-up data only; a protected
+preview is up for the owner's review. Sync and translation stay off, nothing is scheduled.
 `token_expires` for `settings.yaml`: 2027-12-27, to be set when sync is enabled. [What exists](docs/RADAR_SYNC.md#what-exists).
 
 Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), on the
