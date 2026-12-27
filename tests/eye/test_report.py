@@ -11,7 +11,7 @@ from shared import clock
 from shared import db as dbmod
 from shared.db import migrations
 
-from .helpers import EMTIA_FULL, EMTIA_GATED
+from .helpers import DRAGONOMI_FULL, EMTIA_FULL, EMTIA_GATED, page
 from .test_run import DR, EM, Web, first_run, go
 
 
@@ -61,32 +61,80 @@ def test_an_older_database_is_unknown_not_empty(env):
     conn.close()
 
 
-def test_unlabelled_passes_are_counted_and_the_missing_slot_stays_unknown(db, started, at):
-    at("2026-12-26 07:05")
-    go(db, started)
-    at("2026-12-26 13:05")
-    go(db, started)
+def day_block(text, day):
+    return text.split(f"\n{day}\n")[1].split("\n\n")[0]
+
+
+def test_unlabelled_passes_never_count_as_scheduled_coverage(db, started, at):
+    for moment in ("2026-12-26 07:05", "2026-12-26 13:05", "2026-12-26 20:05"):      # three of them, at the three slot times
+        at(moment)
+        go(db, started)
     at("2026-12-26 21:00")
     text = report.build(db, "today")
-    assert "2 of 3 expected passes seen; missing slot unknown." in text and "not labelled as scheduled" in text
+    block = day_block(text, "2026-12-26")
+    assert "Confirmed scheduled passes: 0 of 3 due slots." in block
+    assert "Unlabelled passes: 3 (not counted as scheduled coverage)." in block
+    assert "Unknown coverage: 07:00, 13:00, 20:00." in block
+    assert "expected passes seen" not in text and "No pass recorded" not in block and "not labelled as scheduled" in block
 
 
-def test_a_missing_slot_is_named_only_when_every_pass_says_its_slot(db, started, at):
+def test_confirmed_unlabelled_and_unknown_are_reported_separately(db, started, at):
+    at("2026-12-26 07:01")
+    go(db, started, triggered_by="scheduled", slot="07:00")
+    at("2026-12-26 13:01")
+    go(db, started)
+    at("2026-12-26 21:00")
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "Confirmed scheduled passes: 1 of 3 due slots (07:00)." in block
+    assert "Unlabelled passes: 1 (not counted" in block and "Unknown coverage: 13:00, 20:00." in block
+
+
+def test_a_slot_is_named_as_missing_only_when_no_pass_could_have_been_it(db, started, at):
     for moment, slot in (("2026-12-26 07:01", "07:00"), ("2026-12-26 20:01", "20:00")):
         at(moment)
         go(db, started, triggered_by="scheduled", slot=slot)
     at("2026-12-26 21:00")
     text = report.build(db, "today")
-    assert "2 of 3 due passes seen; no pass recorded for 13:00." in text
+    block = day_block(text, "2026-12-26")
+    assert "Confirmed scheduled passes: 2 of 3 due slots (07:00, 20:00)." in block and "Unlabelled passes: 0." in block
+    assert "No pass recorded for: 13:00." in block and "Unknown coverage" not in block
     assert "scheduled for 07:00" in text and "Pass started 2026-12-26 07:01, finished 07:01" in text
+
+
+def test_every_slot_confirmed_leaves_nothing_unknown(db, started, at):
+    for slot in ("07:00", "13:00", "20:00"):
+        at(f"2026-12-26 {slot}")
+        go(db, started, triggered_by="scheduled", slot=slot)
+    at("2026-12-26 21:00")
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "3 of 3 due slots (07:00, 13:00, 20:00)." in block and "Unknown coverage: none." in block
+
+
+def test_an_unlabelled_pass_after_midnight_leaves_the_evening_slot_unknown(db, started, at):
+    for slot in ("07:00", "13:00"):
+        at(f"2026-12-26 {slot}")
+        go(db, started, triggered_by="scheduled", slot=slot)
+    at("2026-12-27 00:30")
+    go(db, started)
+    at("2026-12-27 01:00")
+    block = day_block(report.build(db, "week"), "2026-12-26")
+    assert "Unknown coverage: 20:00." in block and "No pass recorded" not in block
+
+
+def test_a_scheduled_pass_too_late_to_date_is_not_coverage(db, started, at):
+    at("2026-12-26 15:00")                                             # 8 hours after its slot
+    go(db, started, triggered_by="scheduled", slot="07:00")
+    at("2026-12-26 16:00")
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "Confirmed scheduled passes: 0 of 2 due slots." in block
+    assert "cannot be matched to a slot of this day: 1." in block and "Unknown coverage: 07:00, 13:00." in block
 
 
 def test_a_day_with_no_pass_at_all_is_shown_and_days_before_the_records_are_not(db, started, at):
     at("2026-12-28 23:00")
     text = report.build(db, "week")
     assert "Records begin 2026-12-25 07:00" in text and "2026-12-24" not in text.split("Records begin")[1]
-    assert "\n2026-12-26\n  0 of 3 expected passes seen" not in text     # with nothing unlabelled that day, the slots are named
-    assert "no pass recorded for 07:00, 13:00, 20:00" in text
+    assert "No pass recorded for: 07:00, 13:00, 20:00." in day_block(text, "2026-12-26")
 
 
 def test_a_pass_across_midnight_belongs_to_the_day_of_its_slot(db, started, at):
@@ -185,3 +233,125 @@ def test_an_address_marked_seen_without_a_record_is_unknown_not_lost(db, started
     db.commit()                                                          # as the program before the records would have done
     text = report.build(db, "today")
     assert "1 address(es) were marked as seen later without a record of how" in text and "Not collected yet" not in text
+
+
+# --- the day's new addresses, each counted once ----------------------------------------------------------------------------
+
+def day_counts(db, day, site="emtia"):
+    return report.reconcile(db, report.scans_between(db, day, day), report.seen_keys(db))[site]
+
+
+def assert_adds_up(f):
+    assert f["distinct"] == f["collected"] + sum(f["outstanding"].values()) + sum(f["final"].values()) + f["unrecorded"]
+
+
+def test_failed_in_the_morning_and_collected_at_noon_is_one_address(db, started, at):
+    listing(started, "a")
+    started.pages[u("a")] = 500
+    at("2026-12-26 07:00")
+    go(db, started)
+    started.pages[u("a")] = EMTIA_FULL
+    at("2026-12-26 13:00")
+    go(db, started)
+    at("2026-12-26 20:00")
+    go(db, started)                                                      # read already: not new any more
+    f = day_counts(db, "2026-12-26")
+    assert (f["distinct"], f["occurrences"], f["attempts"], f["collected"]) == (1, 2, 2, 1)
+    assert sum(f["outstanding"].values()) == 0 and f["outstanding"]["failed"] == 0 and f["unexplained"] == 0
+    assert_adds_up(f)
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "Emtia Defteri: 1 distinct · seen as new 2 time(s) in 3 scan(s) · 2 attempt(s)" in block
+    assert "collected 1 · outstanding 0 · other final 0 · unexplained 0" in block
+
+
+def test_repeated_guard_trips_count_each_waiting_address_once(db, started, at):
+    listing(started, *[f"n{i}" for i in range(8)])
+    for moment in ("2026-12-26 07:00", "2026-12-26 13:00", "2026-12-26 20:00"):
+        at(moment)
+        with pytest.raises(run.PassStopped):
+            go(db, started, guard=5)
+    f = day_counts(db, "2026-12-26")
+    assert (f["distinct"], f["occurrences"], f["attempts"], f["collected"]) == (8, 24, 0, 0)
+    assert dict(f["outstanding"]) == {"never_tried": 8} and f["unexplained"] == 0
+    assert_adds_up(f)
+
+
+def test_every_disposition_is_counted_apart(db, started, at):
+    listing(started, "cut", "empty", "full", "gloss", "gone", "server", "zz-waiting")
+    started.pages.update({u("cut"): EMTIA_GATED, u("gone"): 404, u("server"): 500,
+                          u("empty"): page('<article class="ghost-content"></article>'),
+                          u("gloss"): page('<article class="ghost-content"><p>x</p></article>', tags=("Emtia Sözlüğü",))})
+    at("2026-12-26 07:00")
+    go(db, started, cap=6)
+    f = day_counts(db, "2026-12-26")
+    assert (f["distinct"], f["attempts"], f["collected"]) == (7, 6, 1)
+    assert dict(f["outstanding"]) == {"failed": 1, "never_tried": 1, "text_missing": 1, "empty": 1}
+    assert dict(f["final"]) == {"gone": 1, "glossary": 1} and f["unexplained"] == 0
+    assert_adds_up(f)
+
+
+def test_the_day_is_the_scans_day_across_midnight(db, started, at):
+    listing(started, "a", "b")
+    started.pages[u("a")] = 500
+    at("2026-12-26 13:00")
+    go(db, started, triggered_by="scheduled", slot="13:00", cap=1)          # 'a' fails, 'b' waits
+    started.pages[u("a")] = EMTIA_FULL
+    at("2026-12-27 00:30")                                              # the 20:00 pass, after midnight
+    go(db, started, triggered_by="scheduled", slot="20:00", cap=1)
+    f = day_counts(db, "2026-12-26")
+    assert (f["distinct"], f["attempts"], f["collected"], dict(f["outstanding"])) == (2, 2, 1, {"never_tried": 1})
+    assert report.scans_between(db, "2026-12-27", "2026-12-27") == []
+    at("2026-12-27 07:00")
+    go(db, started, triggered_by="scheduled", slot="07:00")                  # 'b' is collected the next day
+    before = day_counts(db, "2026-12-26")
+    assert dict(before["outstanding"]) == {"never_tried": 1} and before["resolved_later"] == 1       # yesterday is not rewritten
+    after = day_counts(db, "2026-12-27")
+    assert (after["distinct"], after["collected"]) == (1, 1)
+    assert "1 of the outstanding were resolved on a later day." in day_block(report.build(db, "week"), "2026-12-26")
+
+
+def test_a_first_pass_after_midnight_is_listed_under_the_day_of_its_slot(db, web, at):
+    at("2026-12-27 00:30")
+    web.set_sitemap(EM, ["old-1"])
+    web.set_sitemap(DR, ["old-3"])
+    go(db, web, triggered_by="scheduled", slot="20:00")
+    at("2026-12-27 01:00")
+    assert "Confirmed scheduled passes: 1 of 1 due slots (20:00)" in day_block(report.build(db, "week"), "2026-12-26")
+
+
+def test_two_sources_are_reconciled_apart_and_together(db, started, at):
+    listing(started, "a", "b")
+    started.set_sitemap(DR, ["old-3", "c"])
+    started.pages[u("b")] = 500
+    started.pages[u("c", DR)] = DRAGONOMI_FULL
+    at("2026-12-26 07:00")
+    go(db, started)
+    at("2026-12-26 13:00")
+    go(db, started)
+    em, dr = day_counts(db, "2026-12-26"), day_counts(db, "2026-12-26", "dragonomi")
+    assert (em["distinct"], em["occurrences"], em["attempts"], em["collected"], dict(em["outstanding"])) == (2, 3, 3, 1, {"failed": 1})
+    assert (dr["distinct"], dr["occurrences"], dr["attempts"], dr["collected"]) == (1, 1, 1, 1)
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "All sources: 3 distinct · seen as new 4 time(s) in 4 scan(s) · 4 attempt(s)" in block
+    assert "collected 2 · outstanding 1 (failed 1) · other final 0 · unexplained 0" in block
+
+
+def test_a_source_whose_sitemap_was_not_read_is_unknown_not_zero(db, started, at):
+    listing(started, "a")
+    started.pages[DR.posts_sitemap] = 500
+    at("2026-12-26 07:00")
+    with pytest.raises(run.PassStopped):
+        go(db, started)
+    block = day_block(report.build(db, "today"), "2026-12-26")
+    assert "Dragonomi: unknown — no scan read its sitemap." in block and "All sources (incomplete): 1 distinct" in block
+
+
+def test_a_difference_that_cannot_be_explained_is_shown(db, started, at):
+    listing(started, "a")
+    at("2026-12-26 07:00")
+    go(db, started, cap=0)
+    db.execute("INSERT INTO eye_seen (url, site, seen_at, how) VALUES (?, 'emtia', ?, 'read')", (u("a"), clock.utc_iso()))
+    db.commit()
+    f = day_counts(db, "2026-12-26")
+    assert (f["unrecorded"], f["unexplained"], sum(f["outstanding"].values())) == (1, 1, 0)
+    assert "Unexplained: 1 marked seen with no record of how" in report.build(db, "today")

@@ -161,37 +161,162 @@ def pass_lines(conn, group: list[dict], alive: set[int]) -> list[str]:
     return [head] + [f"    {source_line(conn, s, state)}" for s, state in zip(group, states)]
 
 
-def slot_line(day: str, day_passes: list[list[dict]], now: datetime, tracked_since: datetime) -> str:
-    """Which of the day's expected passes are on record. A slot is named as missing only when every pass of the day says its slot."""
+def unattributed(conn) -> list[tuple[datetime, str | None]]:
+    """(start, declared slot) of every pass that cannot be tied to a slot of a known day: not labelled scheduled, or slot or day unknown."""
+    return [(when(stamp), slot) for stamp, slot in conn.execute(
+        "SELECT DISTINCT created_at, intended_slot FROM eye_scans WHERE triggered_by != 'scheduled' OR intended_date IS NULL")]
+
+
+def coverage(day: str, day_passes: list[list[dict]], now: datetime, tracked_since: datetime, loose: list) -> dict:
+    """Which of the day's slots have a pass on record. Only a pass that says it was scheduled for that slot of that day confirms it.
+    A slot without one is "unknown" when some other pass might have been it, and "missing" only when none could."""
     recorded = [g[0]["configured_slots"] for g in day_passes if g[0]["configured_slots"]]
     current = (config.settings().get("hours") or {}).get("eye") or []
     slots = recorded[-1].split(",") if recorded else list(current)
-    if not slots:
-        return "  No schedule is configured."
     local_now = clock.local(now)
-    due = []
-    for slot in slots:
+
+    def moment(slot: str) -> datetime:
         hour, minute = (int(part) for part in slot.split(":"))
-        moment = datetime.fromisoformat(day).replace(hour=hour, minute=minute, tzinfo=clock.LOCAL)
-        if tracked_since <= moment <= local_now:
-            due.append(slot)
-    labelled = {g[0]["intended_slot"] for g in day_passes if g[0]["intended_slot"] and g[0]["intended_date"] == day}
-    unknown = [g for g in day_passes if not (g[0]["intended_slot"] and g[0]["intended_date"])]
-    covered = len(labelled & set(due))
-    note = "" if recorded else " (today's settings; nothing was recorded that day)"
-    if not due:
-        return f"  Expected {len(slots)} passes{note}; none was due yet since records began."
-    if not unknown:
-        missing = [s for s in due if s not in labelled]
-        tail = f"no pass recorded for {', '.join(missing)}" if missing else "every due slot has a pass"
-        return f"  {covered} of {len(due)} due passes seen{note}; {tail}."
-    seen = len(due) if covered == len(due) else min(covered + len(unknown), len(due))
-    if covered == len(due):
-        tail = "every due slot has a pass"
+        return datetime.fromisoformat(day).replace(hour=hour, minute=minute, tzinfo=clock.LOCAL)
+
+    def matches(group: list[dict]) -> bool:
+        first = group[0]
+        return first["triggered_by"] == "scheduled" and first["intended_date"] == day and first["intended_slot"] in slots
+
+    def might_have_been(slot: str) -> bool:
+        start = moment(slot)
+        return any((declared is None and -scanlog.EARLY <= at - start < scanlog.LATE)        # e.g. after midnight, unlabelled
+                   or (declared == slot and timedelta(0) <= at - start < timedelta(days=1))   # its slot said, its day not
+                   for at, declared in loose)
+
+    confirmed = {g[0]["intended_slot"] for g in day_passes if matches(g)}
+    due = [s for s in slots if s in confirmed or tracked_since <= moment(s) <= local_now]
+    unlabelled = sum(g[0]["triggered_by"] != "scheduled" for g in day_passes)
+    unmatched = sum(g[0]["triggered_by"] == "scheduled" and not matches(g) for g in day_passes)
+    open_slots = [s for s in due if s not in confirmed]
+    unknown = [s for s in open_slots if unlabelled or unmatched or might_have_been(s)]
+    return {"slots": slots, "from_settings": not recorded, "due": due, "confirmed": [s for s in due if s in confirmed],
+            "unlabelled": unlabelled, "unmatched": unmatched, "unknown": unknown, "missing": [s for s in open_slots if s not in unknown]}
+
+
+def coverage_lines(c: dict) -> list[str]:
+    if not c["slots"]:
+        return ["  No schedule is configured."]
+    note = " (today's settings; nothing was recorded that day)" if c["from_settings"] else ""
+    if c["due"]:
+        which = f" ({', '.join(c['confirmed'])})" if c["confirmed"] else ""
+        out = [f"  Confirmed scheduled passes: {len(c['confirmed'])} of {len(c['due'])} due slots{which}{note}."]
     else:
-        tail = "missing slot unknown" if seen < len(due) else "which pass served which slot is unknown"
-    return f"  {seen} of {len(due)} expected passes seen{note}; {tail}." + (
-        "" if covered == len(due) else " Unlabelled passes may be runs by hand.")
+        out = [f"  Confirmed scheduled passes: none of the {len(c['slots'])} slots was due yet since records began{note}."]
+    out.append(f"  Unlabelled passes: {c['unlabelled']}" + (" (not counted as scheduled coverage)." if c["unlabelled"] else "."))
+    if c["unmatched"]:
+        out.append(f"  Scheduled passes that cannot be matched to a slot of this day: {c['unmatched']}.")
+    if c["unknown"]:
+        out.append(f"  Unknown coverage: {', '.join(c['unknown'])}.")
+    if c["missing"]:
+        out.append(f"  No pass recorded for: {', '.join(c['missing'])}.")
+    if c["due"] and not c["unknown"] and not c["missing"]:
+        out.append("  Unknown coverage: none.")
+    return out
+
+
+# --- the day's new addresses, each once -----------------------------------------------------------------------------------
+
+OUTSTANDING = (("failed", "failed"), ("never_tried", "never tried"), ("text_missing", "cut"), ("empty", "empty"))
+FINAL = (("gone", "gone"), ("glossary", "glossary"), ("skipped", "skipped"))
+
+
+def seen_keys(conn) -> set[tuple[str, str]]:
+    return {(site, scanlog.url_key(url)) for url, site in conn.execute("SELECT url, site FROM eye_seen")}
+
+
+def reconcile(conn, scans: list[dict], seen: set) -> dict[str, dict]:
+    """source → the day's new addresses, from the exact set each of the day's scans saw. An address counts once however many scans
+    saw it; its state is that of its last attempt among those scans. Scans, not clock times, decide the day."""
+    out = {}
+    for site in dict.fromkeys(s["site"] for s in scans):
+        mine = [s for s in scans if s["site"] == site]
+        read = [s for s in mine if s["candidate_set_id"] is not None]
+        distinct: set[int] = set()
+        last: dict[int, tuple[int, str]] = {}
+        found = {"scans": len(mine), "unread_scans": len(mine) - len(read), "occurrences": 0, "attempts": 0, "collected": 0,
+                 "outstanding": Counter(), "final": Counter(), "resolved_later": 0, "unrecorded": 0, "outside_set": 0,
+                 "count_mismatch": 0}
+        for scan in read:
+            members = set(scanlog.members(conn, scan["id"]))
+            found["occurrences"] += len(members)
+            found["count_mismatch"] += len(members) != scan["candidates"]
+            distinct |= members
+            for item_id, url_id, result in conn.execute("SELECT id, url_id, result FROM eye_items WHERE scan_id = ? ORDER BY id",
+                                                        (scan["id"],)):
+                if url_id not in members:
+                    found["outside_set"] += 1
+                    continue
+                found["attempts"] += result != "skipped"
+                if url_id not in last or item_id > last[url_id][0]:
+                    last[url_id] = (item_id, result)
+        for url_id in distinct:
+            item_id, result = last.get(url_id, (0, None))
+            if result == "read":
+                found["collected"] += 1
+            elif result in ("gone", "glossary", "skipped"):
+                found["final"][result] += 1
+            elif result in ("text_missing", "empty"):
+                found["outstanding"][result] += 1
+            else:                                    # failed, or never tried, by the end of this day
+                later = conn.execute("SELECT 1 FROM eye_items WHERE url_id = ? AND id > ? AND result != 'failed'",
+                                     (url_id, item_id)).fetchone()
+                key = conn.execute("SELECT url_key FROM eye_urls WHERE id = ?", (url_id,)).fetchone()[0]
+                if later is None and (site, key) in seen:        # marked seen, and no record says how
+                    found["unrecorded"] += 1
+                    continue
+                found["resolved_later"] += later is not None
+                found["outstanding"]["failed" if result else "never_tried"] += 1
+        found["distinct"] = len(distinct)
+        found["unexplained"] = (found["distinct"] - found["collected"] - sum(found["outstanding"].values()) - sum(found["final"].values())
+                                + found["outside_set"] + found["count_mismatch"])
+        out[site] = found
+    return out
+
+
+def _breakdown(found: Counter, labels) -> str:
+    text = ", ".join(f"{label} {found[key]}" for key, label in labels if found[key])
+    return f" ({text})" if text else ""
+
+
+def _reconciled(name: str, f: dict) -> list[str]:
+    scans = f"{f['scans'] - f['unread_scans']} scan(s)"
+    out = [f"    {name}: {f['distinct']} distinct · seen as new {f['occurrences']} time(s) in {scans} · {f['attempts']} attempt(s)",
+           f"      collected {f['collected']} · outstanding {sum(f['outstanding'].values())}{_breakdown(f['outstanding'], OUTSTANDING)}"
+           f" · other final {sum(f['final'].values())}{_breakdown(f['final'], FINAL)} · unexplained {f['unexplained']}"]
+    if f["resolved_later"]:
+        out.append(f"      {f['resolved_later']} of the outstanding were resolved on a later day.")
+    if f["unexplained"]:
+        out.append(f"      Unexplained: {f['unrecorded']} marked seen with no record of how, {f['outside_set']} processed outside its"
+                   f" scan's set, {f['count_mismatch']} scan count(s) that disagree.")
+    if f["unread_scans"]:
+        out.append(f"      {f['unread_scans']} scan(s) never read the sitemap, so there may be more.")
+    return out
+
+
+def reconciliation_lines(found: dict[str, dict]) -> list[str]:
+    if not found:
+        return []
+    out = ["  New addresses of the day, each counted once:"]
+    known = {}
+    for site, f in found.items():
+        if f["scans"] == f["unread_scans"]:
+            out.append(f"    {site_name(site)}: unknown — no scan read its sitemap.")
+        else:
+            known[site] = f
+            out += _reconciled(site_name(site), f)
+    if len(found) > 1 and known:
+        total = {key: sum((f[key] for f in known.values()), Counter() if key in ("outstanding", "final") else 0)
+                 for key in next(iter(known.values()))}
+        partial = len(known) < len(found) or any(f["unread_scans"] for f in found.values())
+        total["scans"], total["unread_scans"] = total["scans"] - total["unread_scans"], 0
+        out += _reconciled("All sources" + (" (incomplete)" if partial else ""), total)
+    return out
 
 
 def pass_section(conn, first_day: str, last_day: str, now: datetime) -> list[str]:
@@ -203,13 +328,16 @@ def pass_section(conn, first_day: str, last_day: str, now: datetime) -> list[str
     by_day: dict[str, list] = {}
     for group in passes(scans):
         by_day.setdefault(group[0]["day"], []).append(group)
-    alive = alive_runs(conn, now)
+    alive, loose, seen = alive_runs(conn, now), unattributed(conn), seen_keys(conn)
     out = [f"Records begin {tracked_since:%Y-%m-%d %H:%M}; nothing before that is known."]
-    day = datetime.fromisoformat(max(first_day, f"{tracked_since:%Y-%m-%d}")).date()
+    # a first pass after midnight can belong to the slot of the day before the records begin
+    begins = min([f"{tracked_since:%Y-%m-%d}", *by_day])
+    day = datetime.fromisoformat(max(first_day, begins)).date()
     while day.isoformat() <= last_day:
         key = day.isoformat()
         out.append(f"\n{key}")
-        out.append(slot_line(key, by_day.get(key, []), now, tracked_since))
+        out += coverage_lines(coverage(key, by_day.get(key, []), now, tracked_since, loose))
+        out += reconciliation_lines(reconcile(conn, [s for s in scans if s["day"] == key], seen))
         for group in by_day.get(key, []):
             out += pass_lines(conn, group, alive)
         day += timedelta(days=1)
@@ -242,7 +370,7 @@ def open_section(conn) -> list[str]:
     listed = listed_now(conn)
     waiting = [a for a in addresses if a["result"] in (None, "failed")]
     # marked seen with no record of how: a run that does not record (the program before this one) collected it
-    seen = {(site, scanlog.url_key(url)) for url, site in conn.execute("SELECT url, site FROM eye_seen")} if waiting else set()
+    seen = seen_keys(conn) if waiting else set()
     unrecorded = sum((a["site"], a["url_key"]) in seen for a in waiting)
     waiting = [a for a in waiting if (a["site"], a["url_key"]) not in seen]
     incomplete = [a for a in addresses if a["result"] in ("text_missing", "empty")]
