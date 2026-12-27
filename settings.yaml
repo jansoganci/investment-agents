@@ -156,7 +156,7 @@ radar:                             # the private news feed for Decision Desk (do
       command: codex               # the CLI on PATH, or its full path
       home: null                   # CODEX_HOME; null = the existing login. A folder of its own if that one holds AGENTS.md
       model: null                  # null = the CLI's default for this account
-      effort: low
+      effort: medium
       timeout_seconds: 600         # one question
   translation:                     # the Turkish text of the Eye's sentence, made once. I read English: stays off (2026-12-27)
     enabled: false                 # no AI call until I turn it on

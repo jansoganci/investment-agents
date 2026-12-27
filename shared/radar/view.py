@@ -28,7 +28,7 @@ READS = {
 DEFAULTS = {"window_days": 90, "batch_size": 25}
 TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a translation log row changes the tries used
 AI_DEFAULTS = {"monthly_max_usd": 0}                                  # one ceiling for all of Radar's paid AI calls
-CODEX_DEFAULTS = {"usage_confirmed": False, "command": "codex", "home": None, "model": None, "effort": "low",
+CODEX_DEFAULTS = {"usage_confirmed": False, "command": "codex", "home": None, "model": None, "effort": "medium",
                   "timeout_seconds": 600}
 ENRICH_DEFAULTS = {"enabled": False, "executor": "none", "since": None, "per_run_max": 120, "per_day_max": 250,
                    "batch_size": 5, "batch_max_chars": 60_000, "max_tokens": 16000, "link_max_tokens": 4000,
