@@ -11,6 +11,8 @@ import textwrap
 import time
 from pathlib import Path
 
+import pytest
+
 from shared import config
 from shared import db as dbmod
 from shared.db import migrations
@@ -203,3 +205,34 @@ def test_switching_to_wal_tries_again_when_another_process_holds_the_file():
     conn = Busy()
     dbmod._switch_to_wal(conn)
     assert conn.calls == 3
+
+
+def test_a_copy_that_cannot_be_removed_does_not_leave_the_upgrade_half_open(env, monkeypatch):
+    """A failing step plus a failing cleanup: the upgrade must still be rolled back, the connection restored and the lock freed,
+    and the caller must see why the upgrade failed, not why the cleanup did."""
+    path = previous_version_database()
+    real_unlink = Path.unlink
+
+    def unlink(self, missing_ok=False):
+        if self.parent.name == "pre-upgrade" and self.suffix == ".sqlite":
+            raise PermissionError("the folder is read-only")
+        return real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    conn = dbmod._open(path)
+    level = conn.isolation_level
+    bad = migrations.STEPS + [(migrations.latest() + 1, "CREATE TABLE half_done (id INTEGER PRIMARY KEY); THIS IS NOT SQL")]
+    with pytest.raises(dbmod.sqlite3.OperationalError, match="syntax error") as failure:
+        dbmod.upgrade(conn, steps=bad)
+    assert not conn.in_transaction
+    assert conn.execute("PRAGMA foreign_keys").fetchone() == (1,)
+    assert conn.execute("PRAGMA busy_timeout").fetchone() == (dbmod._timeout_ms(),)
+    assert conn.isolation_level == level
+    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'half_done'").fetchall() == []
+    assert any("could not be removed" in note for note in failure.value.__notes__)
+    other = dbmod.sqlite3.connect(path, timeout=0)                       # the write lock is free again
+    other.execute("BEGIN IMMEDIATE")
+    other.rollback()
+    other.close()
+    conn.close()
+    assert state(path) == {"version": migrations.latest() - 1, **GOOD}

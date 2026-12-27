@@ -113,12 +113,17 @@ def upgrade(conn: sqlite3.Connection, steps: list[tuple[int, str]] | None = None
                     raise sqlite3.IntegrityError(f"upgrade step {n} breaks links between tables: {broken[:3]}")
                 conn.execute(f"PRAGMA user_version = {int(n)}")
             conn.execute("COMMIT")
-        except BaseException:
-            # nothing changed, so the copy is not needed; removed while the lock is still held, so it can only be our own
-            if copy is not None:
-                copy.unlink(missing_ok=True)
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
+        except BaseException as failure:
+            # nothing changed, so the copy is not needed; removed while the lock is still held, so it can only be our own.
+            # The rollback does not depend on that removal, and the upgrade's own error is the one that goes up.
+            try:
+                if copy is not None:
+                    copy.unlink(missing_ok=True)
+            except OSError as cleanup:
+                failure.add_note(f"the unneeded pre-upgrade copy {copy.name} could not be removed ({type(cleanup).__name__})")
+            finally:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
             raise
         return [n for n, _ in todo]
     finally:
