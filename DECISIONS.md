@@ -22,6 +22,8 @@ copy by mistake, and unable to cost money. Scope: P2.2 only. [Protocol](docs/RAD
   (P2.3). The write limits hold to about three times today's volume and must be raised deliberately for ten times.
 - **Safety** a sync is complete only after a commit; only aged records are removed, a repair by hand at most 1 in 20 a day;
   the two copies are compared weekly.
+- **After the review of #77** a completed sync cannot be changed; a batch sent again counts once; the daily limits are taken
+  in the same transaction as the writes, not from an earlier read.
 - **Turkish** the first sync carries the English sentences; translation is switched on later, on its own approval.
 - **Secrets on the Air** by screen sharing or SSH if set up, else in person. Never through Telegram or chat.
 

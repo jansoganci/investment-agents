@@ -4,7 +4,8 @@
 import { accessVerifier, fetchCerts } from "./access.js";
 import { checkBatch, checkCommit, canonical, sha256, ContractError, HEX32, MAX_BYTES, MAX_RECORDS, SYNC_VERSION, VERSION }
   from "./contract.js";
-import { applyBatch, checkTimes, claimSource, commitSync, lastComplete, manifest, readState, Refused } from "./store.js";
+import { AGAIN, alreadyCompleted, applyBatch, arrived, chargedToday, checkTimes, claimSource, commitSync, lastComplete, manifest,
+  readState, Refused } from "./store.js";
 
 const REQUIRED = ["DB", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ACCESS_CLIENT_ID", "ALLOWED_HOST"];
 
@@ -49,7 +50,7 @@ export function createHandler({ now = () => new Date(), loadCerts = fetchCerts }
         sync_contract: SYNC_VERSION, batch_contract: VERSION, schema_version: Number(meta.schema_version),
         worker_version: env.WORKER_VERSION || "unknown", max_records: MAX_RECORDS, epoch: meta.epoch,
         source_id: meta.source_id || null, watermark: meta.watermark || null, paused: meta.paused !== "0",
-        rows_written_today: Number(meta[`written:${time.toISOString().slice(0, 10)}`] || 0), db_bytes: size,
+        rows_written_today: await chargedToday(env.DB, time), db_bytes: size,
         last_complete: await lastComplete(env.DB),
       });
     }
@@ -75,18 +76,21 @@ export function createHandler({ now = () => new Date(), loadCerts = fetchCerts }
       checkBatch(data);
       const id = (await sha256(canonical([VERSION, data.items, data.days, data.remove]))).slice(0, 32);
       if (id !== data.batch_id) throw new Refused(422, "contract");
+      const answer = (done) => reply(200, { accepted: true, batch_id: data.batch_id, ...done });
+      if (await arrived(env.DB, data.generated_at, data.batch_id)) return answer(AGAIN(data));
       checkTimes(data.generated_at, data.window, time, settings.windowDays);
       if (data.generated_at < meta.watermark) throw new Refused(409, "stale");
       const repair = request.headers.get("x-radar-repair") === "1";
-      const done = await applyBatch(env.DB, data, { now: time, meta, size, repair, ...settings });
-      return reply(200, { accepted: true, batch_id: data.batch_id, ...done });
+      return answer(await applyBatch(env.DB, data, { now: time, size, repair, ...settings }));
     }
 
     checkCommit(data);
+    const committed = () => reply(200, { accepted: true, sync_id: data.sync_id, complete: data.complete });
+    if (await alreadyCompleted(env.DB, data)) return committed();          // a retry: nothing is written
     checkTimes(data.sync_id, data.window, time, settings.windowDays);
     if (data.sync_id < meta.watermark) throw new Refused(409, "stale");
     await commitSync(env.DB, data, { now: time });
-    return reply(200, { accepted: true, sync_id: data.sync_id, complete: data.complete });
+    return committed();
   }
 
   return {

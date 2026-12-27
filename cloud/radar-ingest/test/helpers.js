@@ -30,7 +30,12 @@ export function makeD1() {
   const d1 = {
     raw: db, written: 0, failOn: null, failWith: "boom", sizeOverride: null,
     prepare: (sql) => prepare(sql),
+    // Runs once, between what a request has read and what it writes: the worst moment for another request to arrive.
+    beforeBatch: null,
     async batch(statements) {                     // one transaction, as in D1
+      const meanwhile = d1.beforeBatch;
+      d1.beforeBatch = null;
+      if (meanwhile) await meanwhile();
       db.exec("BEGIN");
       try {
         const results = statements.map((statement) => statement.exec());

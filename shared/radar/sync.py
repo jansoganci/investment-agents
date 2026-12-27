@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from shared import clock
 from shared import db as dbmod
@@ -49,6 +49,7 @@ EXPLAIN = {
     "wrong_source": "The cloud copy belongs to another database.",
     "not_initialised": "Run sync --init once.",
     "stale": "A newer sync has already arrived.",
+    "sync_closed": "That sync was already completed; the next run starts a new one.",
     "clock": "Check this machine's clock.",
     "window": "radar.window_days and the receiver's WINDOW_DAYS differ.",
     "removal_refused": "A removal that age does not explain. Run sync --verify.",
@@ -151,6 +152,13 @@ def _state(conn, transport) -> dict:
     return state
 
 
+def _later(state: dict, now: datetime) -> datetime:
+    """The time of this sync, which is also its id: after anything the receiver has seen, so that two syncs in one second
+    never share an id (a completed one accepts nothing more)."""
+    last = state.get("watermark")
+    return max(now, clock.parse_utc(last) + timedelta(seconds=1)) if last else now
+
+
 def ledger(target: str, state: dict) -> str:
     """The `radar_deliveries` target. A rebuilt cloud database has a new epoch, so everything is sent to it again."""
     return f"{target}:{state['epoch']}"
@@ -241,6 +249,7 @@ def sync(conn, transport, target: str, now: datetime | None = None) -> Report:
     if state.get("paused"):
         report.notes.append("The receiver is paused; nothing was sent.")
         return report
+    now = _later(state, now)
     current, health = _current(now)
     key = ledger(target, state)
     batches = changes.plan(conn, current, key, now)
@@ -315,6 +324,7 @@ def repair(conn, transport, target: str, now: datetime | None = None) -> Report:
     now = now or clock.now_utc()
     report = Report()
     state = _state(conn, transport)
+    now = _later(state, now)
     current, health = _current(now)
     key = ledger(target, state)
     cloud = cloud_records(transport)

@@ -34,8 +34,13 @@ Air: SQLite -> radar.v1 view -> changed records -> batches (at most 25, about 20
 3. Only new, changed and expired records are planned. Removals travel in their own batches, after the rest.
 4. A batch is recorded in `radar_deliveries` only after the Worker accepted it. The delivery target is `dev:<epoch>` or
    `prod:<epoch>`, so a rebuilt cloud database receives everything again and no record is erased.
-5. `POST /v1/commit` with `complete: true` only when nothing was left. The Worker refuses it if fewer records arrived than
-   announced. Until then the sync does not count as complete.
+5. `POST /v1/commit` with `complete: true` only when nothing was left. The Worker refuses it unless the announced batches and
+   records are exactly the distinct batches that arrived. Until then the sync does not count as complete.
+
+A sync is `sync_id` (the `generated_at` of its batches; the client takes a time after the receiver's watermark, so two
+syncs never share one). Within it a batch is known by its `batch_id`: sent again, it is
+answered as taken and nothing is written or counted. A completed sync accepts nothing more: another batch or a different
+commit is refused (`sync_closed`), and the same commit again is answered without a write.
 
 ## The Worker
 
@@ -44,7 +49,7 @@ Air: SQLite -> radar.v1 view -> changed records -> batches (at most 25, about 20
 | `GET /v1/state` | versions, `epoch`, `source_id`, watermark, paused, rows written today, size, last complete sync |
 | `POST /v1/init` | binds an empty copy to one database, once |
 | `POST /v1/batches` | one `radar.v1` batch, one transaction |
-| `POST /v1/commit` | `radar.sync.v1`: closes a sync |
+| `POST /v1/commit` | `radar.sync.v1`: closes a sync, once |
 | `GET /v1/manifest?kind=items\|days&after=` | ids and hashes, 1,000 at a time |
 
 No route returns news. Writes need the header `X-Radar-Source`; a repair also sends `X-Radar-Repair: 1`.
@@ -65,7 +70,8 @@ No route returns news. Writes need the header `X-Radar-Source`; a repair also se
 | 409 `not_initialised`, `wrong_source` | the copy belongs to no database, or to another one |
 | 409 `stale`, `clock`, `window` | older than what arrived before; a clock or window that does not fit |
 | 409 `removal_refused` | a removal that age does not explain |
-| 409 `incomplete` | a commit that announces more than arrived |
+| 409 `incomplete` | a commit that does not add up to the batches that arrived |
+| 409 `sync_closed` | something new for a sync that is already completed |
 | 413, 422 | too large; not exactly `radar.v1` or `radar.sync.v1` |
 | 423 `paused` | switched off |
 | 429 `write_budget`, `d1_quota` | a daily limit: the sender waits for the next day |
@@ -77,10 +83,15 @@ No route returns news. Writes need the header `X-Radar-Source`; a repair also se
 | Where | Limit | When reached |
 |---|---|---|
 | Air | 20,000 expected rows and 500 batches a UTC day | the rest goes the next day |
-| Worker | 25,000 rows a day written by batches, counted from D1's own figures (a commit's few rows are not counted) | 429 |
+| Worker | 25,000 rows a day charged by batches: an upper bound of what D1 counts, taken before writing (commits are not charged) | 429 |
 | Worker | 350 MB database | new records refused, removals accepted |
 | Worker | 256 KB a request, 25 records | refused |
 | Worker | `meta.paused` other than `0` | every write refused |
+
+**What must hold when requests overlap** is enforced in the database, inside the one transaction that writes, not by what
+the Worker read before it: the write and repair limits are a `CHECK` on `counters`, a batch is one row of `sync_batches`, and
+triggers refuse a completed or older sync and a commit that does not add up. So a write is never left uncounted, nor counted
+without being made.
 
 The Air settings are in `settings.yaml` (`radar.sync`). The Worker variables are `DAILY_WRITE_LIMIT`, `MAX_DB_BYTES` and
 `WINDOW_DAYS` (defaults 25000, 350000000, 90). `WINDOW_DAYS` and `radar.window_days` must be changed together.
@@ -110,7 +121,7 @@ would not stop an overrun; the limits above would be the only guard.
 |---|---|
 | Air off, Cloudflare down | the cloud keeps the last data; P2.3 must show it as old. A scheduled run (`--quiet`) reports the third failure in a row |
 | A quota or limit | stops until the next day with a message |
-| Crash, lost answer, batch twice | what was not recorded is sent again; the same record writes nothing |
+| Crash, lost answer, batch twice | what was not recorded is sent again; the same record writes nothing and is counted once |
 | Two syncs | the second leaves |
 | An old batch late | 409 `stale`; a record is never replaced by an older one |
 | A restored backup | changed records go again; what only the cloud has stays until `--verify` shows it and `--repair` removes it, at most 1 in 20 a day |
@@ -119,6 +130,14 @@ would not stop an overrun; the limits above would be the only guard.
 | A record the Worker refuses (422) | the sync stops and says so; nothing is skipped |
 | Expired or wrong token | 401 at once; no retry |
 
+## Known limits
+
+- The charge is an upper bound, so the daily limit can stop writing somewhat before D1 has counted that many rows.
+- A commit's few rows are not charged, and the number of commits a day is not limited (only the token holder can send one).
+- Deliveries are counted by batch: two different batches of one sync holding the same record count as two. The client divides
+  records among its batches, so it does not send such a pair.
+- The pause switch and the size limit are read before the transaction: a request already under way may still be written.
+
 `--verify` compares the hashes stored when each record was written with what was recorded as delivered. It does not read the
 cloud rows again, so a row changed by hand in D1 is not seen.
 
@@ -126,10 +145,12 @@ cloud rows again, so a row changed by hand in D1 is not seen.
 
 The tests run the Worker on Node with Node's SQLite standing in for D1 and a key made in the test standing in for Access.
 
-Checked once by hand on 2026-12-27 in Cloudflare's local emulator (`wrangler` 4.177.0, workerd, local D1, 435 made-up posts;
-not part of the test suite): the migration applies; the client's first sync and `--verify` match; D1 counted 4,392 written rows,
-10.1 a post, against an estimate of 4,414; a second sync wrote nothing; a batch that failed half way was rolled back;
-`wrangler deploy --dry-run` accepts `wrangler.jsonc`.
+Checked by hand on 2026-12-27 in Cloudflare's local emulator (`wrangler` 4.177.0, workerd, local D1, made-up records; not part
+of the test suite): the migration with its triggers applies; `wrangler deploy --dry-run` accepts `wrangler.jsonc`; the
+client's first sync and `--verify` match; of five one-record batches sent at once under a limit of 20 rows, one passed; a batch
+sent three times at once counted once; a completed sync refused a new batch and a `complete: false` commit; of two repairs at
+once, one passed. D1's own row counts never exceeded the charge: 253 of 253 for 25 new items, 653 of 753 and 328 of 603 when
+entities were added and removed, 24 of 54 for a repair.
 
 Package D still has to measure or confirm on the development resources:
 

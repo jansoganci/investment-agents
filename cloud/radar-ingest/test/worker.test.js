@@ -196,7 +196,7 @@ test("a batch that fails half way leaves nothing", async () => {
   const answer = await send({ items: [item(1)], days: [DAY] });
   assert.deepEqual(code(answer), [500, "internal"]);
   assert.equal(JSON.stringify(answer.body).includes("boom"), false);
-  assert.deepEqual([count("items"), count("item_entities"), count("days"), count("syncs")], [0, 0, 0, 0]);
+  assert.deepEqual(["items", "item_entities", "days", "syncs", "sync_batches", "counters"].map(count), [0, 0, 0, 0, 0, 0]);
 });
 
 test("a sync is complete only when everything announced arrived", async () => {
@@ -231,4 +231,151 @@ test("a repair larger than one batch gets its whole allowance", async () => {
   assert.equal((await send({ remove: { items: ids.slice(25, 30) } }, repair)).status, 200);          // 30 of 600: one in twenty
   assert.deepEqual(code(await send({ remove: { items: ids.slice(30, 31) } }, repair)), [409, "removal_refused"]);
   assert.equal(count("items"), 570);
+});
+
+// ---- independent review of PR #77 ----------------------------------------------------------------------------------
+
+const AT = "2026-12-27T18:00:00Z";
+const commitBody = (extra = {}) => ({ contract: "radar.sync.v1", sync_id: AT, complete: true, window: WINDOW, batches: 1,
+  records: 1, health: { sources: [], pending_translations: 0 }, ...extra });
+const statuses = (answers) => answers.map((a) => a.status).sort();
+
+async function probe(extra) {
+  const made = await setup(extra);
+  made.commit = (parts) => made.call("POST", "/v1/commit", { body: commitBody(parts) });
+  made.state = async () => (await made.call("GET", "/v1/state")).body;
+  return made;
+}
+
+test("a batch sent twice counts once", async () => {
+  const { send, commit, state, count } = await probe();
+  assert.equal((await send({ items: [item(1)] })).status, 200);
+  const again = await send({ items: [item(1)] });
+  assert.deepEqual([again.status, again.body.written], [200, 0]);
+  assert.deepEqual(code(await commit({ batches: 2, records: 2 })), [409, "incomplete"]);
+  assert.equal((await state()).last_complete, null);
+  assert.equal((await commit({ batches: 1, records: 1 })).status, 200);
+  assert.equal(count("items"), 1);
+});
+
+// Two requests at the worst moment: `second` runs whole after `first` has read and before it writes.
+async function overlap(DB, first, second) {
+  let inner;
+  DB.beforeBatch = async () => { inner = await second(); };
+  const outer = await first();
+  assert.ok(inner, "the second request did not run");
+  return [code(outer), code(inner)];
+}
+const OK = [200, undefined];
+
+test("the same batch arriving twice at once counts once", async () => {
+  const { send, commit, state, count, DB } = await probe();
+  const one = () => send({ items: [item(1)] });
+  assert.deepEqual(await overlap(DB, one, one), [OK, OK]);
+  assert.deepEqual(code(await commit({ batches: 2, records: 2 })), [409, "incomplete"]);
+  assert.equal((await commit()).status, 200);
+  assert.equal(count("items"), 1);
+  assert.ok((await state()).rows_written_today <= 11);          // charged once
+});
+
+test("a completed sync cannot be changed, and its retries stay harmless", async () => {
+  const { send, commit, state, count, DB } = await probe();
+  await send({ items: [item(1)] });
+  assert.equal((await commit()).status, 200);
+  const done = (await state()).last_complete;
+  const written = DB.written;
+  assert.equal((await commit()).status, 200);                             // the same commit again
+  assert.equal((await send({ items: [item(1)] })).status, 200);          // a batch that was part of it, again
+  assert.equal(DB.written, written, "a retry writes nothing");
+  assert.deepEqual(code(await send({ items: [item(2)] })), [409, "sync_closed"]);
+  assert.deepEqual(code(await commit({ complete: false })), [409, "sync_closed"]);
+  assert.deepEqual(code(await commit({ batches: 2, records: 2 })), [409, "sync_closed"]);
+  assert.deepEqual(code(await commit({ health: { sources: [], pending_translations: 9 } })), [409, "sync_closed"]);
+  assert.deepEqual((await state()).last_complete, done);
+  assert.equal(count("items"), 1);
+  // after a newer sync has arrived, the old one's commit is still answered
+  await send({ items: [item(3)], at: "2026-12-27T18:00:05Z" });
+  assert.equal((await commit()).status, 200);
+});
+
+test("a batch that slips in before a commit makes the commit incomplete", async () => {
+  const { send, commit, state, count, DB } = await probe();
+  await send({ items: [item(1)] });
+  assert.deepEqual(await overlap(DB, () => commit(), () => send({ items: [item(2)] })), [[409, "incomplete"], OK]);
+  assert.equal((await state()).last_complete, null);
+  assert.equal(count("items"), 2);
+});
+
+test("a batch that loses the race with the commit is refused", async () => {
+  const { send, commit, count, DB } = await probe();
+  await send({ items: [item(1)] });
+  assert.deepEqual(await overlap(DB, () => send({ items: [item(2)] }), () => commit()), [[409, "sync_closed"], OK]);
+  assert.equal(count("items"), 1);
+});
+
+test("a request that read before another spent the budget cannot pass the limit", async () => {
+  const { send, state, count, DB } = await probe({ DAILY_WRITE_LIMIT: "20" });
+  assert.deepEqual(await overlap(DB, () => send({ items: [item(1)] }), () => send({ items: [item(2)] })),
+    [[429, "write_budget"], OK]);
+  assert.equal(count("items"), 1);
+  assert.ok((await state()).rows_written_today <= 20);
+});
+
+test("requests at the same time cannot pass the write limit", async () => {
+  const run = async (parallel) => {
+    const { send, state, count } = await probe({ DAILY_WRITE_LIMIT: "20" });
+    const one = (n) => send({ items: [item(n)] });
+    const answers = parallel ? await Promise.all([1, 2, 3, 4, 5].map(one)) : [];
+    if (!parallel) for (const n of [1, 2, 3, 4, 5]) answers.push(await one(n));
+    return { passed: answers.filter((a) => a.status === 200).length, refused: answers.filter((a) => a.status === 429).length,
+      stored: count("items"), charged: (await state()).rows_written_today };
+  };
+  const together = await run(true), inTurn = await run(false);
+  assert.deepEqual(together, inTurn);
+  assert.equal(together.passed + together.refused, 5);
+  assert.equal(together.stored, together.passed);
+  assert.ok(together.charged <= 20, `charged ${together.charged}`);
+});
+
+test("a repair cannot pass its daily share by asking twice at once", async () => {
+  const { send, count, DB } = await setup();
+  const insert = DB.raw.prepare(`INSERT INTO items (id, sort_at, window_day, source, url, first_seen_at, text_status,
+    summary_status, tags, entities, hash, sync_id)
+    VALUES (?, 'a', '2026-12-26', 's', 'u', 'a', 'full', 'none', '[]', '[]', 'h', '')`);
+  const ids = Array.from({ length: 100 }, (_, n) => item(n + 1).id);
+  for (const id of ids) insert.run(id);
+  const repair = { headers: { "x-radar-repair": "1" } };          // the share of 100 is 5
+  const gone = (part) => () => send({ remove: { items: part } }, repair);
+  assert.deepEqual(await overlap(DB, gone(ids.slice(0, 3)), gone(ids.slice(3, 6))), [[409, "removal_refused"], OK]);
+  assert.equal(count("items"), 97);
+});
+
+test("no failure leaves a write that was not counted, or a count without its write", async () => {
+  for (const failOn of ["INSERT INTO items", "item_entities", "watermark", "CAST(meta.value", "counters", "sync_batches"]) {
+    const { send, state, count, DB } = await probe();
+    DB.failOn = failOn;
+    const answer = await send({ items: [item(1)] });
+    DB.failOn = null;
+    const stored = count("items"), charged = (await state()).rows_written_today;
+    assert.equal(stored === 0, charged === 0, `${failOn}: ${answer.status}, stored ${stored}, charged ${charged}`);
+  }
+});
+
+test("an older sync racing with a newer one adds nothing after it", async () => {
+  const { send, count, DB } = await setup();
+  const older = () => send({ items: [item(1)], at: "2026-12-27T18:00:00Z" });
+  const newer = () => send({ items: [item(2)], at: "2026-12-27T18:00:05Z" });
+  assert.deepEqual(await overlap(DB, older, newer), [[409, "stale"], OK]);
+  assert.equal(count("items"), 1);
+});
+
+test("commits racing each other cannot reopen a completed sync", async () => {
+  const late = await probe();
+  await late.send({ items: [item(1)] });
+  assert.deepEqual(await overlap(late.DB, () => late.commit({ complete: false }), () => late.commit()),
+    [[409, "sync_closed"], OK]);
+  assert.equal((await late.state()).last_complete.sync_id, AT);
+  const twins = await probe();
+  await twins.send({ items: [item(1)] });
+  assert.deepEqual(await overlap(twins.DB, () => twins.commit(), () => twins.commit()), [OK, OK]);
 });

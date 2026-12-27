@@ -116,10 +116,32 @@ def test_an_accepted_batch_that_was_never_recorded_is_sent_again_without_harm(ne
     with pytest.raises(sync.Unreachable):
         sync.sync(news, lose_the_answer, "dev", NOW)
     assert news.execute("SELECT count(*) FROM radar_deliveries").fetchone()[0] == 0
-    assert all(s["completed_at"] is None for s in receiver.dump()["syncs"])          # an unfinished upload is not complete
+    assert receiver.http("GET", "/v1/state")["last_complete"] is None          # an unfinished upload is not complete
     report = run(news, receiver, NOW + timedelta(minutes=1))
     assert (report.sent, report.complete) == (6, True)
     assert len(receiver.dump()["items"]) == 3
+
+
+def test_two_syncs_in_the_same_second_do_not_share_an_id(news, receiver):
+    ready(news, receiver)
+    assert run(news, receiver).complete
+    article(news, 4, published="2026-12-26T09:00:00Z")
+    second = run(news, receiver)
+    assert second.sent > 0 and second.complete
+    assert [s["sync_id"] for s in receiver.dump()["syncs"]] == ["2026-12-27T18:00:00Z", "2026-12-27T18:00:01Z"]
+
+
+def test_a_batch_that_arrived_twice_still_completes_the_sync(news, receiver):
+    ready(news, receiver)
+
+    def twice(method, path, *rest):
+        if path == "/v1/batches":
+            receiver.http(method, path, *rest)
+        return receiver.http(method, path, *rest)
+
+    report = sync.sync(news, twice, "dev", NOW)
+    assert (report.sent, report.complete) == (6, True)
+    assert receiver.dump()["syncs"][-1]["completed_at"]
 
 
 def test_a_failure_in_the_middle_keeps_what_was_accepted(news, receiver, monkeypatch):
