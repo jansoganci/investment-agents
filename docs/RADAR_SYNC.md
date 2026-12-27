@@ -76,6 +76,15 @@ earlier single request, five minutes before the run, took 13.2 ms. The free plan
 planned batches hold 25 records, not 10. So the fill should keep 10 records per batch, and CPU should be read again after its
 first day.
 
+## First fill
+
+Prepared 2026-12-27, not started. By hand on the Air, one run per UTC day (the day turns at 03:00 Turkey time), outside the
+Eye's passes, about three runs. As in the first send, the run sets `enabled: true` and `batch_size: 10` in its own memory
+only; it runs one ordinary sync and `--verify`. It stops on its own if the fill is complete or the day's share is used. A
+receiver error (also a CPU limit, which answers 503) ends the run; accepted batches stay recorded and the rest is sent by a
+later run. CPU and D1's own count are read after the first run, before the second. Tried beforehand against the Worker on
+Node: full send, the receiver's daily cap, a 503 midway.
+
 ## Flow
 
 ```text
