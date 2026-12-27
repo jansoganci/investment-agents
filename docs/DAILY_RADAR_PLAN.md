@@ -1,6 +1,6 @@
 # Daily Radar and weekly Research
 
-2026-12-27 · Prototype review pending. Proposed implementation and acceptance checks; only P1 (section 6) has code, not yet merged. Keep the existing morning bulletin separate.
+2026-12-27 · Prototype review pending. P1 and P1.1 deployed (sections 6 and 7). The original P1 prompt is historical. Later phases remain proposed. Keep the existing morning bulletin separate.
 
 ## 1. Review the view before changing collection
 
@@ -98,8 +98,7 @@ Merged in [#73](https://github.com/jansoganci/investment-agents/pull/73). Deploy
 2026-12-27); acceptance of the first scheduled production scan is pending. Names: [glossary](GLOSSARY.md). Command reference:
 [schedule](SCHEDULE.md).
 
-**Tested** on disposable data: full suite 1650 passed, 7 skipped (1535 passed, 7 skipped on `main` before). Not tried on a copy of the
-production database and not run live.
+**Tested** on disposable data: full suite 1650 passed, 7 skipped (1535 passed, 7 skipped on `main` before). No Eye pass had run since deployment at the last check.
 
 **Recorded (database step 20, new tables only).**
 
@@ -231,10 +230,17 @@ database is damaged: it loses everything collected since.
 
 ## 7. P1.1 · recovery, as built
 
-Branch `feat/eye-recovery`. Approved by the owner 2026-12-27; not merged, not deployed. Code: `agents/eye/recovery.py`.
+Approved, independently reviewed, merged in [#74](https://github.com/jansoganci/investment-agents/pull/74) and deployed on 2026-12-27. Code: `agents/eye/recovery.py`.
 
 **Tested** on disposable data: full suite 1687 passed, 7 skipped (1650 passed, 7 skipped on `main` before). Upgrade 20 → 21, a recovery and a run of the merged code on the upgraded database (as after a
-rollback) were rehearsed on a throwaway database. Not tried on a copy of the production database and not run live.
+rollback) were rehearsed on a throwaway database. The independent post-merge suite also passed (1687 passed, 7 skipped).
+
+**Deployment evidence** from the owner-provided Hermes report for `3d611b7` on 2026-12-27. A verified step 20 backup preceded the upgrade to 21. Integrity and foreign keys passed. All 35 existing table counts matched. Both new tables were empty. The today and errors reports ran without changing row counts. Effective limits were three retries per item per stage, 20 hours apart, up to ten items per stage per pass.
+
+**Live checks still pending**
+
+- [ ] Match the first scheduled Eye run to scheduler evidence and reconcile source, item and processing outcomes. Keep undeclared slots unknown.
+- [ ] Verify the first naturally eligible recovery against its original failure, attempt history and final disposition. A quiet scan with no eligible work leaves this check pending. Do not force a failure or backfill historical entries.
 
 **What is taken up.** Only what step 20 recorded.
 

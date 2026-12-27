@@ -4,7 +4,7 @@ Newest first. Each entry has a status: `active`, or `superseded` with a link to 
 
 ## 2026-12-27 | P1.1 recovery of incomplete and failed processing
 
-Status: active (approved; implemented on `feat/eye-recovery`; not merged, not deployed). Reason: what P1 made visible should be completed
+Status: active (approved, reviewed, merged in #74 and deployed 2026-12-27. First live recovery pending). Reason: what P1 made visible should be completed
 once the cause is gone, without hiding what happened. Scope: cut and empty articles, summaries, company extraction, tag classification,
 Inbox lines. [As built](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 - Only what P1 recorded is taken up; no backfill and no reprocessing of older ambiguous records.
@@ -24,7 +24,7 @@ Added at implementation approval, 2026-12-27. Reason: the records must never cla
 - Unrecorded processing is unknown; a failure is never counted as success.
 - Three behaviour fixes: a repeated sitemap address is read once; an unparseable page no longer blocks later pages; an empty post body is reported.
 - Two processes upgrading the database at once must be safe.
-- Recovery of failed or partial work (P1.1) is documented, not implemented. Hermes, schedules and the Air are not changed.
+- P1 excluded recovery. P1.1 added it as recorded above. Hermes scheduling remains unchanged.
 
 Added after the independent review, 2026-12-27. Reason: a report must not read as better coverage than was proven. Scope: P1 report.
 - An unlabelled pass never counts as scheduled coverage; confirmed, unlabelled and unknown are reported separately.

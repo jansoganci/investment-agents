@@ -4,9 +4,9 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-P1.1 recovery: proposed (pull request open for independent review; not merged, not deployed). Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
+P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 
-P1 Eye scan audit: merged ([#73](https://github.com/jansoganci/investment-agents/pull/73)) and live; production database at step 20 (owner's report 2026-12-27, not independently checked). Acceptance of the first scheduled scan is pending. Adding `--scheduled` to Hermes needs separate approval.
+P1 Eye scan audit: merged ([#73](https://github.com/jansoganci/investment-agents/pull/73)) and live; initially step 20, now step 21 (owner's report 2026-12-27, not independently checked). Acceptance of the first scheduled scan is pending. Adding `--scheduled` to Hermes needs separate approval.
 
 Yahoo index validation: proposed fix. The 2026-12-21 03:00 price job (run 2200, ok with partial rejects) refused all five recent rows of both ^GSPC and ^IXIC because every caret-prefixed symbol was classified as a rate. Only known Treasury yield symbols now receive rate checks; other index levels use existing equity-style checks. Five focused unit tests and two isolated in-memory storage regressions passed; the ten old rejects were reproduced. Full repository suite, merge, deployment and next live run pending. No production writes.
 
@@ -88,7 +88,7 @@ Production acceptance of the Yahoo data-quality work on the Air. Yahoo phase 2 a
 3. Reanalyse affected companies so the cards use the current financial analysis.
 4. Export schema 6 and publish to Decision Desk.
 5. Acceptance test on the live site, on mobile and on Telegram.
-6. [Daily Radar plan](docs/DAILY_RADAR_PLAN.md) · P1 scan audit policy approved. [Claude handoff](docs/DAILY_RADAR_PLAN.md#p1-handoff) ready. Implementation, audit and deployment pending.
+6. [Daily Radar plan](docs/DAILY_RADAR_PLAN.md) · P1 scan audit policy approved. P1 and P1.1 deployed. Check the first scheduled scan and first actual recovery separately. The P1 implementation prompt is historical.
 
 ## State of recent work
 
