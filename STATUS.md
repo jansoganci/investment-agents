@@ -4,7 +4,8 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
-Daily Radar P2.2 package A (sync client, ingest Worker, D1 schema; local only): **proposed**, in review, not merged. No
+Daily Radar P2.2 package A (sync client, ingest Worker, D1 schema; local only): **proposed**, in review, not merged; tested
+on `bfa8a32`: 1826 passed, 7 skipped. No
 Cloudflare resource, token or schedule exists and sync is off. Packages B–E not started; before B the owner confirms the
 Cloudflare Workers plan (UNKNOWN). [Protocol and packages](docs/RADAR_SYNC.md).
 
