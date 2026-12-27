@@ -43,6 +43,19 @@ uv run python -m shared.radar enrich-eval --labels FILE
 
 `enrich-report` also takes `--article ID` or `--event ID`. Nothing is scheduled.
 
+## Limits of a run
+
+```bash
+uv run python -m shared.radar enrich --ids FILE --limit 5 --max-calls 6
+```
+
+- **Scope:** with `--ids` or `--limit` the run is about its own articles only, in extraction and in event linking. Claims of
+  other articles that still wait for linking stay waiting, so a small evaluation causes no call for the backlog. (A linking
+  question may still quote an earlier event it is compared with.)
+- **Articles:** `--limit` (never above `per_run_max`).
+- **Model calls:** `max_calls_per_run` (30), extraction and linking together. `--max-calls` can only lower it. Every attempt
+  counts; what is left over waits and loses no try.
+
 ## Executors: money and quota
 
 `shared/radar/executor.py` is the only place that knows a provider. An executor is *paid* or *subscription*.

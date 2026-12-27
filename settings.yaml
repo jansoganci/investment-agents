@@ -143,6 +143,7 @@ radar:                             # the private news feed for Decision Desk (do
     batch_max_chars: 60000         # … and about this much article text
     per_run_max: 120               # most articles in one run
     per_day_max: 250               # … and in one Istanbul day
+    max_calls_per_run: 30          # model calls in one run, extraction and event linking together
     max_tokens: 16000              # one extraction answer (the model's thinking counts too)
     link_max_tokens: 4000          # one "same event?" answer
     max_input_chars: 30000         # of an article's text; a longer one is cut and its claims flagged
@@ -155,7 +156,7 @@ radar:                             # the private news feed for Decision Desk (do
       usage_confirmed: false       # stays false until it is confirmed that this use of the subscription is allowed
       command: codex               # the CLI on PATH, or its full path
       home: null                   # CODEX_HOME; null = the existing login. A folder of its own if that one holds AGENTS.md
-      model: null                  # null = the CLI's default for this account
+      model: gpt-6-sol             # must be set; Codex's default is never used. Not yet verified on the Air's account
       effort: medium
       timeout_seconds: 600         # one question
   translation:                     # the Turkish text of the Eye's sentence, made once. I read English: stays off (2026-12-27)

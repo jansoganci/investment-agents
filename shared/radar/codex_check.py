@@ -100,10 +100,11 @@ class _Local(codex.CodexExecutor):
 
     def __init__(self, settings: dict, url: str):
         def run(argv, text, env, timeout, cwd):
-            if argv[1] == "exec":
+            if argv[1] in ("exec", "debug"):
                 extra = [f'openai_base_url="{url}/v1"', f'chatgpt_base_url="{url}/backend-api"',
                          'cli_auth_credentials_store="file"', "features.enable_request_compression=false"]
-                argv = argv[:-1] + [a for item in extra for a in ("-c", item)] + argv[-1:]
+                at = len(argv) - 1 if argv[1] == "exec" else len(argv)         # exec ends with "-"
+                argv = argv[:at] + [a for item in extra for a in ("-c", item)] + argv[at:]
             return codex.run_process(argv, text, env, timeout, cwd)
         super().__init__(settings, run)
 
@@ -134,7 +135,7 @@ def check(settings: dict) -> tuple[bool, list[str]]:
             local = {**settings, "usage_confirmed": True, "home": str(home), "timeout_seconds": 120}
             executor = _Local(local, f"http://127.0.0.1:{server.server_address[1]}")
             problem = executor.problem()
-            say(problem is None, problem or "version and login status are as expected")
+            say(problem is None, problem or "version, login status and the chosen model are as expected")
             if problem:
                 return passed, lines
 
@@ -148,6 +149,14 @@ def check(settings: dict) -> tuple[bool, list[str]]:
             except Exception as error:  # noqa: BLE001 — a check reports, it does not stop
                 say(False, f"no answer: {type(error).__name__}: {error}")
             sent = " ".join(server.requests)
+            try:
+                body = json.loads(server.requests[0])
+                offered = body.get("tools") or [i for i in body["input"] if i.get("type") == "additional_tools"]
+                say(not offered, "no tool is offered to the model (one call is one request)")
+                say(body.get("model") == settings["model"] and (body.get("reasoning") or {}).get("effort") == settings["effort"],
+                    f"the request asks for {settings['model']} with effort {settings['effort']}")
+            except (IndexError, ValueError, KeyError, AttributeError) as error:
+                say(False, f"the request could not be read: {type(error).__name__}")
             found = [mark for mark in PLANTED if mark in sent]
             say(bool(sent) and not found, f"nothing from the home, the config or parent folders is sent {found or ''}".rstrip())
 

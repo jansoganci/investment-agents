@@ -50,6 +50,16 @@ class Answer:
     cached_input_tokens: int | None = None
     output_tokens: int | None = None
     reasoning_tokens: int | None = None
+    asked: str | None = None       # the model asked for, when `model` can differ from it
+    effort: str | None = None      # reasoning effort, when it was set
+
+    @property
+    def recorded(self) -> str:
+        return f"{self.model} ({self.effort})" if self.effort else self.model
+
+    @property
+    def another_model(self) -> bool:
+        return bool(self.asked) and self.model != self.asked
 
 
 class ApiExecutor:

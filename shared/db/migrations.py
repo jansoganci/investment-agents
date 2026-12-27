@@ -1036,7 +1036,9 @@ CREATE TABLE radar_queue (
 CREATE TABLE radar_executor_calls (
     id                  INTEGER PRIMARY KEY,
     executor            TEXT NOT NULL,
-    model               TEXT,
+    model               TEXT,               -- what answered; NULL when nothing did
+    requested_model     TEXT,
+    effort              TEXT,
     purpose             TEXT NOT NULL CHECK (purpose IN ('extract', 'link')),
     articles            INTEGER NOT NULL,
     outcome             TEXT NOT NULL CHECK (outcome IN ('ok', 'failed', 'quota')),

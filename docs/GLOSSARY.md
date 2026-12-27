@@ -597,3 +597,4 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | Codex (ChatGPT aboneliği) ile çalıştırma | `codex` · kapı `usage_confirmed` · `codex-check` | `radar.enrich.codex`, `docs/RADAR_CODEX.md` |
 | sorulacaklar kuyruğu (adı verilen makaleler) | `radar_queue` | veritabanı adımı 24 |
 | her çağrının tüketimi | `radar_executor_calls` | veritabanı adımı 24 |
+| bir çalıştırmadaki model çağrısı sınırı | `max_calls_per_run` · `--max-calls` | `radar.enrich`, `shared/radar/calls.py` |

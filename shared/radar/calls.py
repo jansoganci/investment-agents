@@ -26,6 +26,9 @@ class Asker:
     executor: object
     ceiling: float
     quota_wait_hours: int
+    max_calls: int                   # model calls in this run, extraction and linking together
+    made: int = 0
+    blocked: str = ""                # why this run asks nothing more
 
     def paused_until(self, conn, now: datetime) -> datetime | None:
         row = conn.execute("SELECT resume_at FROM radar_ai_pauses WHERE executor = ? ORDER BY id DESC LIMIT 1",
@@ -36,11 +39,11 @@ class Asker:
     def _record(self, conn, run, purpose: str, articles: int, outcome: str, seconds: float, stamp: str, answer=None) -> None:
         """What each call used: the measure of subscription consumption and throughput."""
         used = (answer.input_tokens, answer.cached_input_tokens, answer.output_tokens, answer.reasoning_tokens) if answer else (None,) * 4
-        conn.execute("INSERT INTO radar_executor_calls (executor, model, purpose, articles, outcome, input_tokens, "
-                     "cached_input_tokens, output_tokens, reasoning_tokens, seconds, run_id, created_at) "
-                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                     (self.executor.name, answer.model if answer else None, purpose, articles, outcome, *used, round(seconds, 1),
-                      run.id, stamp))
+        conn.execute("INSERT INTO radar_executor_calls (executor, model, requested_model, effort, purpose, articles, outcome, "
+                     "input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, seconds, run_id, created_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (self.executor.name, answer.model if answer else None, self.executor.model(conn),
+                      getattr(self.executor, "effort", None), purpose, articles, outcome, *used, round(seconds, 1), run.id, stamp))
         conn.commit()
 
     def ask(self, conn, run, system: str, payload: str, max_tokens: int, now: datetime, started, *, schema: dict,
@@ -50,6 +53,10 @@ class Asker:
         until = self.paused_until(conn, now)
         if until:
             raise Stop("quota", f"paused until {clock.utc_iso(until)}: the {self.executor.name} limit was reached")
+        if self.blocked:
+            raise Stop("other_model", self.blocked)
+        if self.made >= self.max_calls:
+            raise Stop("call_limit", f"the run's model-call limit is reached ({self.max_calls})")
         stamp = clock.utc_iso(now)
         paid, most = self.executor.billing == "paid", 0.0
         if paid:
@@ -68,6 +75,7 @@ class Asker:
             if paid:
                 budget.settle(conn, run.id, most, calls_before, stamp, sent=sent)
 
+        self.made += 1                   # an attempt counts, whatever comes of it
         began = time.monotonic()
 
         def record(outcome: str, answer=None) -> None:
@@ -92,4 +100,6 @@ class Asker:
             raise
         settle(True)
         record("ok", answer)
+        if answer.another_model:           # this answer is kept and named for what it is; no more quota goes to it
+            self.blocked = f"another model answered: {answer.model}, asked for {answer.asked}; nothing more was asked"
         return answer

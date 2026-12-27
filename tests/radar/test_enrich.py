@@ -152,7 +152,8 @@ def test_articles_go_in_batches_and_one_that_failed_is_asked_alone(db, monkeypat
     assert [len(json.loads(prompt)["articles"]) for _, _, prompt in model.calls][2:] == [1, 1]
     assert rows(db, "SELECT purpose, articles, outcome, input_tokens FROM radar_executor_calls WHERE id = 1") == [
         ("extract", 2, "ok", 1000)]
-    assert any("Calls (api): 4" in line for line in report.period(db, 7, NOW + timedelta(hours=21)))
+    line = next(line for line in report.period(db, 7, NOW + timedelta(hours=21)) if line.startswith("Calls (api, deepseek:"))
+    assert "): 4 · 5 article(s) in answered calls" in line          # the failed one was sent twice
 
 
 def test_named_articles_stay_in_the_queue_until_answered(db, monkeypatch):
@@ -318,6 +319,48 @@ def test_stored_claims_are_measured_against_labels(db, monkeypatch, on, copper):
     assert any(line.startswith("effect_correct: 1.00 (pass") for line in evaluate.lines(values))
 
 
+def backlog(db, monkeypatch):
+    """Two extracted posts; the second one's claim still waits for a "same event?" question."""
+    radar_settings(monkeypatch, enrich={"batch_size": 1})
+    post(db, 1, COURT, day=23)
+    post(db, 2, LATER, day=25)
+    answers = Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER)),
+                     OTHER: answer(claim(OTHER, anchor=None, country="Zambia", cause="weather"))}, link="development")
+    model = fake(monkeypatch, answers)
+    stats = run(db, max_calls=2)
+    assert (stats.ok, stats.links.waiting, answers.links) == (2, 1, []) and "model-call limit" in stats.links.note
+    return model, answers
+
+
+@pytest.mark.parametrize("limited", [{"ids": [3]}, {"limit": 1}, {"ids": [3], "limit": 5}])
+def test_a_limited_run_makes_no_call_for_the_backlog(db, monkeypatch, on, copper, limited):
+    model, answers = backlog(db, monkeypatch)
+    post(db, 3, OTHER, day=26)
+    before = len(model.calls)
+    stats = run(db, **limited)
+    assert (stats.ok, len(model.calls) - before, answers.links) == (1, 1, [])
+    assert [c["article_id"] for c in events.waiting(db)] == [2]          # still there, for a run that is not limited
+    assert run(db).links.joined == 1 and len(answers.links) == 1
+
+
+def test_naming_an_article_links_its_own_waiting_claim(db, monkeypatch, on, copper):
+    _, answers = backlog(db, monkeypatch)
+    assert run(db, ids=[2]).links.joined == 1 and len(answers.links) == 1
+
+
+def test_a_run_makes_no_more_model_calls_than_its_limit(db, monkeypatch, on, copper):
+    radar_settings(monkeypatch, enrich={"batch_size": 1})
+    for n, body in enumerate((COURT, LATER, OTHER), 1):
+        post(db, n, body, day=22 + n)
+    model = fake(monkeypatch, Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER))}))
+    stats = run(db, max_calls=2)
+    assert len(model.calls) == 2 and "model-call limit" in stats.note and stats.waiting == 1
+    assert rows(db, "SELECT count(*) FROM radar_enrichments WHERE article_id = 3")[0][0] == 0      # its try is not used
+    radar_settings(monkeypatch, enrich={"max_calls_per_run": 0})
+    run(db, max_calls=50)                                                       # a run can lower the limit, not raise it
+    assert len(model.calls) == 2
+
+
 def test_the_commands(db, monkeypatch, tmp_path, capsys):
     post(db, 1, STRIKE)
     model = fake(monkeypatch, Model())
@@ -330,6 +373,10 @@ def test_the_commands(db, monkeypatch, tmp_path, capsys):
     assert cli.main(["enrich-report", "--article", "1"]) == 0
     assert "Article 1" in capsys.readouterr().out
     assert cli.main(["enrich", "--limit", "x"]) == 2 and cli.main(["enrich-report", "--days"]) == 2
+    assert cli.main(["enrich", "--limit", "-1"]) == 2 and cli.main(["enrich", "--max-calls", "-1"]) == 2
+    capsys.readouterr()
+    assert cli.main(["enrich", "--dry", "--ids", str(ids), "--limit", "5", "--max-calls", "6"]) == 0
+    assert "Model calls: at most 6" in capsys.readouterr().out
     assert model.calls == [] and rows(db, "SELECT count(*) FROM radar_enrichments")[0][0] == 0
 
 

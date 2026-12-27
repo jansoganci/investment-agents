@@ -8,6 +8,8 @@ Status: active (approved; pull request open, not merged; off). Reason: the Air's
 subscription, so enrichment needs no separately billed API. Scope: [Codex executor](docs/RADAR_CODEX.md).
 
 - **Path** Python prepares batches, `codex exec` analyses, Python checks and writes, Hermes schedules later.
+- **Model** `gpt-6-sol`, effort `medium`, both set explicitly; to be verified on the Air. No default model is used.
+- **Limits** a limited run stays on its own articles; model calls per run are capped (independent review).
 - **Never** a paid API fallback, an automatic credit purchase or a handled login token. A reached limit pauses.
 - **Gate** no real call until it is confirmed that this use of the subscription is allowed (`codex.usage_confirmed: false`).
 - **Unchanged** the DeepSeek jobs in production.

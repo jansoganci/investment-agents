@@ -77,11 +77,13 @@ def article(conn, article_id: int) -> list[str]:
 def consumption(conn, since: str) -> list[str]:
     """What the calls used, per executor: the measure of quota use and throughput."""
     lines = []
-    for name, calls, articles, quota, failed, tokens_in, cached, tokens_out, seconds in conn.execute(
-            "SELECT executor, count(*), sum(CASE WHEN outcome = 'ok' AND purpose = 'extract' THEN articles ELSE 0 END), "
+    for name, model, asked, effort, calls, articles, quota, failed, tokens_in, cached, tokens_out, seconds in conn.execute(
+            "SELECT executor, coalesce(model, requested_model) AS answered, requested_model, effort, count(*), sum(CASE WHEN outcome = 'ok' AND purpose = 'extract' THEN articles ELSE 0 END), "
             "sum(outcome = 'quota'), sum(outcome = 'failed'), sum(input_tokens), sum(cached_input_tokens), sum(output_tokens), "
-            "sum(seconds) FROM radar_executor_calls WHERE created_at >= ? GROUP BY executor ORDER BY executor", (since,)):
-        lines.append(f"Calls ({name}): {calls} · {articles} article(s) answered · limit reached {quota} · failed {failed} · "
+            "sum(seconds) FROM radar_executor_calls WHERE created_at >= ? "
+            "GROUP BY executor, answered, requested_model, effort ORDER BY executor, answered, effort", (since,)):
+        who = f"{name}, {model}" + (f", effort {effort}" if effort else "") + (f", asked for {asked}" if model != asked else "")
+        lines.append(f"Calls ({who}): {calls} · {articles} article(s) in answered calls · limit reached {quota} · failed {failed} · "
                      f"tokens in {tokens_in or 0} (cached {cached or 0}), out {tokens_out or 0} · {seconds / 60:.1f} min")
     return lines
 

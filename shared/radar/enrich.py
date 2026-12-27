@@ -192,7 +192,7 @@ def batches(todo: list[dict], size: int, max_chars: int) -> list[list[dict]]:
 def _take(conn, run, batch: list, answer, resolver: Resolver, now: datetime, stats: Stats) -> None:
     """Store what one answer says about each article of its batch."""
     def fail(item, reason):
-        _log(conn, run.id, item, "failed", now, reason=reason, model=answer.model, answer=answer.text)
+        _log(conn, run.id, item, "failed", now, reason=reason, model=answer.recorded, answer=answer.text)
         stats.failed += 1
 
     try:
@@ -206,7 +206,7 @@ def _take(conn, run, batch: list, answer, resolver: Resolver, now: datetime, sta
             fail(item, "bad_schema" if number in entries else "not_answered")
             continue
         article_kind, own, claims = entries[number]
-        enrichment = _log(conn, run.id, item, "ok", now, model=answer.model, article_kind=article_kind, answer=own)
+        enrichment = _log(conn, run.id, item, "ok", now, model=answer.recorded, article_kind=article_kind, answer=own)
         stats.rejected += _store_claims(conn, enrichment, item, article_kind, claims, resolver, clock.utc_iso(now))
         stats.claims += len(claims)
         stats.ok += 1
@@ -251,6 +251,19 @@ def _extract(conn, run, asker: calls.Asker, resolver: Resolver, todo: list, sett
             break
         _take(conn, run, batch, answer, resolver, now, stats)
         conn.commit()
+        if asker.blocked:
+            stats.note = asker.blocked
+            break
+
+
+def _scope(conn, taken: list[int], ids: list[int] | None, limit: int | None) -> set[int]:
+    """The articles a limited run may link: those it took, then those named whose claims still wait; at most `limit`. The
+    backlog of other articles is left alone, so it can cause no model call."""
+    out = list(taken)
+    if ids is not None:
+        out += [c["article_id"] for c in events.waiting(conn, set(ids))]
+    out = list(dict.fromkeys(out))
+    return set(out if limit is None else out[:limit])
 
 
 def off_reason(settings: dict, executor) -> str | None:
@@ -264,8 +277,10 @@ def off_reason(settings: dict, executor) -> str | None:
 
 
 def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, seclist=None, ids: list[int] | None = None,
-                   limit: int | None = None) -> Stats:
-    """Extract, then link into events. A model, budget or quota problem never raises. `now` and `executor` are for tests."""
+                   limit: int | None = None, max_calls: int | None = None) -> Stats:
+    """Extract, then link into events. A model, budget or quota problem never raises. With `ids` or `limit` the run is about
+    its own articles only, in both steps. `max_calls` can lower the set limit, never raise it. `now` and `executor` are for
+    tests."""
     radar = cfg()
     settings = radar["enrich"]
     executor = executor or executors.chosen(settings)
@@ -276,7 +291,8 @@ def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, sec
         return stats
     if limit is not None:
         settings = {**settings, "per_run_max": min(limit, settings["per_run_max"])}
-    asker = calls.Asker(executor, radar["ai"]["monthly_max_usd"], settings["quota_wait_hours"])
+    cap = settings["max_calls_per_run"] if max_calls is None else min(max_calls, settings["max_calls_per_run"])
+    asker = calls.Asker(executor, radar["ai"]["monthly_max_usd"], settings["quota_wait_hours"], cap)
     with lock.single_run(LOCK_FILE) as ours:
         if not ours:
             stats.note = "another enrichment run is at work (or the lock could not be taken); nothing was asked"
@@ -286,11 +302,16 @@ def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, sec
         if ids:
             enqueue(conn, run.id, ids, start)                           # kept even while paused
         paused = asker.paused_until(conn, start)
+        todo = []
         if paused:
             stats.note = f"paused until {clock.utc_iso(paused)}: the {executor.name} limit was reached"
         else:
             todo = pending(conn, settings, start, ids)                  # named: these only; else the whole queue
             _extract(conn, run, asker, Resolver(conn, seclist), todo, settings, now, stats)
-        stats.links = events.assign(conn, run, asker, settings, now)     # linking by code costs nothing, paused or not
-        stats.waiting = len(pending(conn, settings, now or clock.now_utc()))
+        scope = None
+        if ids is not None or limit is not None:
+            taken = [item["id"] for item in todo[:settings["per_run_max"]]]
+            scope = _scope(conn, taken, ids, None if limit is None else settings["per_run_max"])
+        stats.links = events.assign(conn, run, asker, settings, now, scope)  # linking by code costs nothing, paused or not
+        stats.waiting = len(pending(conn, settings, now or clock.now_utc(), ids))
     return stats

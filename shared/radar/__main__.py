@@ -2,7 +2,7 @@
 uv run python -m shared.radar build --out DIR     write the radar.v1 batches a receiver `--target` (default: local) lacks into
                                                   DIR, for reading; nothing is sent and nothing is recorded as delivered
 uv run python -m shared.radar translate           the Turkish sentences, when radar.translation.enabled is true
-uv run python -m shared.radar enrich [--dry] [--limit N | --ids FILE]
+uv run python -m shared.radar enrich [--dry] [--ids FILE] [--limit N] [--max-calls N]
                                                   extract claims and events from new articles, when radar.enrich is on.
                                                   --dry says what would be sent and its worst case (reads only)
 uv run python -m shared.radar enrich-report [--days N | --article ID | --event ID]
@@ -32,7 +32,7 @@ from shared.radar import budget, changes, codex_check, enrich, evaluate, extract
 from shared.radar import executor as executors
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
-         "enrich [--dry] [--limit N | --ids FILE] | enrich-report [--days N | --article ID | --event ID] | "
+         "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | enrich-report [--days N | --article ID | --event ID] | "
          "enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
 ENRICH_STEP = 24         # … and the enrichment tables, with the queue
@@ -109,7 +109,7 @@ def _enrich_lines(stats: enrich.Stats) -> list[str]:
     return lines + [note for note in (stats.note, links.note if links else "") if note]
 
 
-def _dry(ids: list[int] | None, limit: int | None) -> str:
+def _dry(ids: list[int] | None, limit: int | None, max_calls: int | None = None) -> str:
     """What a run would send now. Reads only; no model is asked."""
     _ready(ENRICH_STEP)
     radar = view.cfg()
@@ -131,19 +131,21 @@ def _dry(ids: list[int] | None, limit: int | None) -> str:
         spent = budget.month_spend(conn)
         paused = conn.execute("SELECT resume_at FROM radar_ai_pauses WHERE executor = ? AND resume_at > ? ORDER BY id DESC LIMIT 1",
                               (executor.name if executor else "", clock.utc_iso())).fetchone()
+        cap = settings["max_calls_per_run"] if max_calls is None else min(max_calls, settings["max_calls_per_run"])
     finally:
         conn.close()
     ready = enrich.off_reason({**settings, "enabled": True}, executor)
     return notify.message("RADAR · enrich (dry run)", [
         f"Enabled: {settings['enabled']} · executor: {settings['executor']} · since: {settings['since']}.",
         f"Waiting: {len(todo)} article(s); this run would ask about {len(taken)} in {len(groups)} batch(es).",
+        f"Model calls: at most {cap}, extraction and event linking together.",
         cost if settings["executor"] != "codex" else "On the subscription: no charge per call; its quota is used.",
         f"Executor: {ready or 'ready'}" + (f" Paused until {paused[0]}." if paused else ""),
         f"Radar AI this month: ${spent:.2f} of ${radar['ai']['monthly_max_usd']}. Nothing was sent.",
     ])
 
 
-def _enrich(ids: list[int] | None, limit: int | None) -> int:
+def _enrich(ids: list[int] | None, limit: int | None, max_calls: int | None = None) -> int:
     settings = view.cfg()["enrich"]
     executor = executors.chosen(settings)
     off = enrich.off_reason(settings, executor)
@@ -155,7 +157,7 @@ def _enrich(ids: list[int] | None, limit: int | None) -> int:
     def work(run) -> str:
         conn = dbmod.connect()
         try:
-            stats = enrich.enrich_pending(conn, run, executor=executor, ids=ids, limit=limit)
+            stats = enrich.enrich_pending(conn, run, executor=executor, ids=ids, limit=limit, max_calls=max_calls)
         finally:
             conn.close()
         return notify.message("RADAR · enrich", _enrich_lines(stats))
@@ -195,16 +197,19 @@ def _enrich_command(argv: list[str]) -> int | None:
         return 0 if passed else 1
     try:
         if command == "enrich":
-            flags = _flags(rest, {"--dry": False, "--limit": True, "--ids": True})
-            if flags is None or ("--limit" in flags and "--ids" in flags):
+            flags = _flags(rest, {"--dry": False, "--limit": True, "--ids": True, "--max-calls": True})
+            if flags is None:
                 return None
             limit = int(flags["--limit"]) if "--limit" in flags else None
+            max_calls = int(flags["--max-calls"]) if "--max-calls" in flags else None
+            if min(limit or 0, max_calls or 0) < 0:
+                return None
             ids = ([int(n) for n in Path(flags["--ids"]).read_text(encoding="utf-8").split()]
                    if "--ids" in flags else None)
             if "--dry" in flags:
-                print(_dry(ids, limit))
+                print(_dry(ids, limit, max_calls))
                 return 0
-            return _enrich(ids, limit)
+            return _enrich(ids, limit, max_calls)
         if command == "enrich-report":
             flags = _flags(rest, {"--days": True, "--article": True, "--event": True})
             if flags is None or len(flags) > 1:
