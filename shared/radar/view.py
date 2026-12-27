@@ -30,7 +30,7 @@ TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a tran
 TRANSLATION_DEFAULTS = {"enabled": False, "monthly_max_usd": 0, "per_day_max": 600, "per_run_max": 200, "batch_size": 10,
                         "max_tokens": 16000, "max_attempts": 3, "hours_between": 20}
 SYNC_DEFAULTS = {"enabled": False, "targets": {}, "max_batch_bytes": 200_000, "daily_write_limit": 20_000,
-                 "daily_request_limit": 500, "token_expires": None}
+                 "daily_request_limit": 500, "token_expires": None, "wait_for_eye_minutes": 45}
 
 
 def cfg() -> dict:

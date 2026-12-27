@@ -575,7 +575,7 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | Radar'ın AI harcama kaydı | `radar_ai_spend` · `reserved` (çağrı öncesi en kötü durum) / `settled` (düzeltme) | aylık tavan buradan denetlenir |
 | tek koşu kilidi | `radar-translate.lock` | veritabanının yanında; aynı anda tek çeviri koşusu |
 | Radar'ın AI sınırları | `radar.translation`: `enabled` · `monthly_max_usd` · `per_day_max` · `per_run_max` | `settings.yaml` |
-| buluta gönderme | `python -m shared.radar sync` · iş adı `radar-sync` · kilit `radar-sync.lock` | `docs/RADAR_SYNC.md` |
+| buluta gönderme | `python -m shared.radar sync` · iş adı `radar-sync` · kilit `radar-sync.lock` · `radar.sync.wait_for_eye_minutes`: zamanlanmış koşu süren taramayı en çok bu kadar bekler | `docs/RADAR_SYNC.md` |
 | gönderme ayarları | `radar.sync`: `enabled` · `targets` · `max_batch_bytes` · `daily_write_limit` · `daily_request_limit` · `token_expires` | `settings.yaml`; sır `.env` içinde `RADAR_ACCESS_CLIENT_ID` / `RADAR_ACCESS_CLIENT_SECRET` |
 | senkronu kapatan mesaj | `radar.sync.v1` · `sync_id` · `complete` · `health` | `shared/radar/contract.py` |
 | bu veritabanının kimliği | `radar_source_id` | yerel `settings` tablosu |

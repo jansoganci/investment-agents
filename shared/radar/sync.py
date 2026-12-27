@@ -17,13 +17,14 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from shared import clock
+from shared import clock, runlog
 from shared import db as dbmod
 from shared.radar import changes, contract, view
 
 JOB = "radar-sync"
 LOCK_FILE = "radar-sync.lock"
 SOURCE_KEY = "radar_source_id"           # the `settings` row that names this database to the receiver
+EYE_JOB, EYE_POLL_SECONDS = "eye", 60
 ID_VAR, SECRET_VAR = "RADAR_ACCESS_CLIENT_ID", "RADAR_ACCESS_CLIENT_SECRET"
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 # D1 rows one record is expected to cost, index entries included (the receiver counts the real number).
@@ -239,6 +240,28 @@ def _expiry_note(now: datetime) -> str | None:
         return None
     left = (date.fromisoformat(str(last)) - clock.local(now).date()).days
     return f"The service token expires in {left} day(s), on {last}." if left <= 30 else None
+
+
+def eye_is_running(now: datetime | None = None) -> bool:
+    """An Eye pass is under way. A row older than any job can run belongs to a dead process and does not count."""
+    since = clock.utc_iso((now or clock.now_utc()) - runlog.ABANDONED_AFTER)
+    conn = dbmod.connect_readonly()
+    try:
+        return conn.execute("SELECT 1 FROM runs WHERE job = ? AND status = 'running' AND started_at >= ? LIMIT 1",
+                            (EYE_JOB, since)).fetchone() is not None
+    finally:
+        conn.close()
+
+
+def wait_for_eye(sleep=time.sleep) -> bool:
+    """Before a scheduled sync: let a late or long Eye pass end, so its articles leave with this sync. Waits at most
+    `wait_for_eye_minutes` and then lets the sync go on. Only the sync waits; the Eye is not touched.
+    Returns whether the pass is still running."""
+    for _ in range(int(settings()["wait_for_eye_minutes"])):
+        if not eye_is_running():
+            return False
+        sleep(EYE_POLL_SECONDS)
+    return eye_is_running()
 
 
 def sync(conn, transport, target: str, now: datetime | None = None) -> Report:

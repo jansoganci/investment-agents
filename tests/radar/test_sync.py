@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from shared import clock
 from shared.radar import __main__ as cli
 from shared.radar import changes, sync, view
 from tests.radar.helpers import NOW, SECRET_BODY, article, radar_settings, tag
@@ -310,6 +311,53 @@ def test_a_second_sync_at_the_same_time_leaves_quietly(db, capsys, monkeypatch):
     with lock.single_run(sync.LOCK_FILE):
         assert cli.main(["sync", "--target", "dev"]) == 0
     assert capsys.readouterr().out == ""
+
+
+def eye_run(db, started: datetime, status="running"):
+    db.execute("INSERT INTO runs (job, started_at, status) VALUES ('eye', ?, ?)", (clock.utc_iso(started), status))
+    db.commit()
+
+
+def test_a_scheduled_sync_waits_until_the_eye_pass_ends(db):
+    eye_run(db, clock.now_utc() - timedelta(minutes=20))
+    waits = []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 3:
+            db.execute("UPDATE runs SET status = 'ok' WHERE job = 'eye'")
+            db.commit()
+
+    assert sync.wait_for_eye(sleep) is False
+    assert waits == [60, 60, 60]
+
+
+def test_the_wait_for_the_eye_is_bounded(db, monkeypatch):
+    sync_settings(monkeypatch, wait_for_eye_minutes=4)
+    eye_run(db, clock.now_utc())
+    waits = []
+    assert sync.wait_for_eye(waits.append) is True and len(waits) == 4
+
+
+def test_a_finished_or_dead_eye_run_is_not_waited_for(db):
+    eye_run(db, clock.now_utc(), status="error")
+    eye_run(db, clock.now_utc() - timedelta(hours=4))       # killed: its row was never closed
+    assert sync.wait_for_eye(lambda _: pytest.fail("nothing to wait for")) is False
+
+
+def test_only_a_scheduled_run_waits_for_the_eye(db, monkeypatch):
+    sync_settings(monkeypatch, enabled=True)
+    waited = []
+
+    def gone(target):
+        raise sync.Unreachable("the receiver could not be reached (test)")
+
+    monkeypatch.setattr(sync, "transport_for", gone)
+    monkeypatch.setattr(sync, "wait_for_eye", lambda: waited.append(True))
+    cli.main(["sync", "--target", "dev"])
+    assert waited == []
+    cli.main(["sync", "--target", "dev", "--quiet"])
+    assert waited == [True]
 
 
 def test_the_command_from_init_to_verify(news, receiver, capsys, monkeypatch):

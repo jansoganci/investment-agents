@@ -2,9 +2,21 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2.2 package E: prepare the scheduled sync
+
+Status: active (approved; pull request open, not merged). Reason: the daily screens are only useful if the cloud copy follows
+each scan, and a late or failed scan must not look like a quiet day. Scope: [preparation only](docs/RADAR_SYNC.md#scheduled-sync-package-e).
+
+- **Job** separate from the Eye, 07:45, 13:45 and 20:45; a scheduled run waits at most 45 minutes for a running pass.
+- **Batch** `radar.batch_size` is 5 for every sync.
+- **Page** shows scan freshness and sync freshness separately and tells "no new post" from a failed or missed scan; the UI
+  design is approved.
+- **Not included** merge, deploy, enabling sync, adding the Hermes job, any Cloudflare change. The running first fill is not
+  touched.
+
 ## 2026-12-27 | P2.3: build the read API and the daily screens
 
-Status: active (approved; pull request open, not merged). Reason: the design is approved and the screens can be built and
+Status: active (merged in decision-desk#95 and deployed without the database). Reason: the design is approved and the screens can be built and
 tested while the first fill runs. Scope: P2.3b and P2.3c. [Design](docs/RADAR_READ_API.md).
 
 - **Screens** the approved prototype's layout; a field nothing produces yet shows "—".

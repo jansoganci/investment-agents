@@ -122,16 +122,17 @@ commodity_symbols:
 
 radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Nothing is scheduled; sync is off.
   window_days: 90                  # Istanbul days shown; the local database keeps everything for good
-  batch_size: 25                   # most records in one batch (the receiver takes no more)
+  batch_size: 5                    # records in one batch: larger batches came close to the Worker's free CPU time (receiver: at most 25)
   sync:                            # to the cloud copy (docs/RADAR_SYNC.md). The token comes from .env, never from here
     enabled: false                 # nothing is sent until I turn it on
-    targets:                       # the two receivers; neither exists yet
+    wait_for_eye_minutes: 45       # a scheduled sync waits this long for a running Eye pass, then sends what there is
+    targets:                       # prod is in use; dev is switched off
       dev: https://radar-ingest-dev.truecost.lol
       prod: https://radar-ingest.truecost.lol
     max_batch_bytes: 200000        # … and about this many bytes of records
     daily_write_limit: 20000       # D1 rows this machine causes in one UTC day (free plan: 100,000 for the whole account)
     daily_request_limit: 500       # batches sent in one UTC day
-    token_expires: null            # the service token's last day (YYYY-MM-DD); a warning starts 30 days before
+    token_expires: 2027-12-27      # the service token's last day (YYYY-MM-DD); a warning starts 30 days before
   translation:                     # the Turkish text of the Eye's sentence, made once
     enabled: false                 # no AI call until I turn it on
     monthly_max_usd: 10            # Radar's own ceiling, inside budget.ai_monthly_max_usd
