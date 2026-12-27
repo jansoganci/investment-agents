@@ -4,6 +4,11 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Daily Radar P2.1 (private feed, local part): **proposed** on `claude/friendly-ptolemy-yne558`, waiting for independent review;
+not merged, not on the Air, nothing sent, no paid AI call. `shared/radar/`, database step 22, translation off by default.
+P2.2 (Cloudflare) and P2.3 (activation) not started. Before P2.2 the owner checks the Cloudflare Workers plan (unverified).
+[Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).
+
 P1.1 recovery: approved, independently reviewed, merged ([#74](https://github.com/jansoganci/investment-agents/pull/74)), tested and deployed at `3d611b7` (owner-provided Hermes report, 2026-12-27). First live recovery pending. Retries cut and empty articles and failed summaries, companies, tags and Inbox lines, three times at most; database step 21. Tests and limits: [plan section 7](docs/DAILY_RADAR_PLAN.md#7-p11--recovery-as-built).
 
 P1 Eye scan audit: merged ([#73](https://github.com/jansoganci/investment-agents/pull/73)) and live; initially step 20, now step 21 (owner's report 2026-12-27, not independently checked). Acceptance of the first scheduled scan is pending. Adding `--scheduled` to Hermes needs separate approval.

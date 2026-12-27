@@ -120,6 +120,19 @@ commodity_symbols:
   hogs: HE=F
   uranium: URA        # an ETF: Yahoo has no uranium future
 
+radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Nothing is scheduled or sent yet.
+  window_days: 90                  # Istanbul days shown; the local database keeps everything for good
+  batch_size: 50                   # most records in one batch
+  translation:                     # the Turkish text of the Eye's sentence, made once
+    enabled: false                 # no AI call until I turn it on
+    monthly_max_usd: 10            # Radar's own ceiling, inside budget.ai_monthly_max_usd
+    per_day_max: 600               # most sentences asked in one Istanbul day
+    per_run_max: 200               # … and in one run
+    batch_size: 10                 # sentences in one model call
+    max_tokens: 16000              # one answer (the model's thinking counts too)
+    max_attempts: 3                # tries for one sentence in total; 0 switches translation off
+    hours_between: 20              # two tries of one sentence are at least this far apart
+
 portfolio:
   goal_usd: 800000                 # total wealth goal (agent 4 rule 4)
   dividend_withholding: 0.20       # 20%, user-confirmed (agent 4 rule 1)

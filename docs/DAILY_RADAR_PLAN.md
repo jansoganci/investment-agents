@@ -1,6 +1,6 @@
 # Daily Radar and weekly Research
 
-2026-12-27 · Prototype review pending. P1 and P1.1 deployed (sections 6 and 7). The original P1 prompt is historical. Later phases remain proposed. Keep the existing morning bulletin separate.
+2026-12-27 · Prototype review pending. P1 and P1.1 deployed (sections 6 and 7). P2 architecture approved; P2.1 built locally (section 8). The original P1 prompt is historical. Later phases remain proposed. Keep the existing morning bulletin separate.
 
 ## 1. Review the view before changing collection
 
@@ -59,6 +59,8 @@ Prototype pitfalls: IDs and dates inferred from row order, single-topic lines an
 - Fixture expectations: 4605–4662 = 58, 4663–4708 = 46, combined = 104 posts. The prototype groups 4615/4617/4619/4704 into one sale. Keep 4640 and 4662 separately traceable. Check 4644 as a multi-topic bulletin. Validate against original IDs before expanding to the full week. No private fixtures in Git.
 
 ### C. Private delivery and cost experiment
+
+Decided on 2026-12-27: Workers + D1 ([section 8](#8-p2--private-feed-approved-architecture)).
 
 - Keep local SQLite authoritative. Propose separate radar.v1 allowlist and read model, independent of weekly schema 7. Deliver manifest (schema, snapshot ID, as-of, coverage, source status, counts, checksum), topic summaries, paginated feed, event detail and sanitized health. Snapshot ID and filters must match across drill-downs. Reject incompatible versions. Never export raw text, holdings, internal logs or credentials.
 - First compare a private versioned JSON snapshot with Worker + D1 using the same 104-record sample and projected 5,000+ volume. A static snapshot with local filtering may suffice. Choose D1 if query volume, growing history or incremental updates justify it. No Git push per scan required in either proposed path. Check actual plan, build minutes, read/write volume, storage, request costs and access boundaries before choosing. Three pushes alone cannot establish a bill.
@@ -293,3 +295,92 @@ collected". The report shows retries of the period, items given up on, and where
 `uv run python -m shared.db upgrade`, check version 21. No Hermes or schedule change. The first pass afterwards starts on what failed since
 P1 went live, so old posts can appear in that day's Inbox. **Rollback:** revert the code but keep steps 20 and 21 in `migrations.py`; the
 previous program works on the upgraded database. Do not restore the pre-upgrade copy unless the database is damaged.
+
+## 8. P2 · private feed, approved architecture
+
+Approved by the owner on 2026-12-27. Replaces the comparison asked for in section 5C. Data shape: [RADAR_CONTRACT.md](RADAR_CONTRACT.md).
+
+### Permanent constraint: Cloudflare costs $0 a month
+
+No paid plan and no paid feature, ever. If P2 cannot run inside the free limits, it is reduced or stopped, not paid for.
+AI spend is separate and stays inside `budget.ai_monthly_max_usd`.
+
+### Architecture
+
+```text
+Air: SQLite (source of truth, keeps everything)
+  -> Turkish sentence, made once
+  -> radar.v1 view (last 90 days, allowlisted) -> only what changed, in batches
+  -> HTTPS, Access service token -> small ingest Worker (write only) -> D1 (a disposable copy)
+Reader: karar.truecost.lol behind Access -> Pages Functions /api/radar/* (read only) -> D1
+```
+
+The D1 copy can always be rebuilt from the Air. No article data goes into Git. News needs no frontend deploy. The weekly
+export and publishing do not change.
+
+### Phases and acceptance
+
+| Phase | Content | Accepted when |
+|---|---|---|
+| P2.1 | local only: contract, view, change detection, 90-day window, stored Turkish sentences, AI limits, tests with a stand-in model | full suite passes; no body or portfolio field can be read or written; a sentence is asked once; an unchanged record is never resent; independent review done |
+| P2.2 | ingest Worker, D1 schema, read API and page in Decision Desk, sync command; a development database first | the free plan is confirmed by the owner; anonymous requests are refused on every route and preview; duplicate, out-of-order and interrupted deliveries end right; reads and writes are measured against the limits below; rollback written |
+| P2.3 | activation: Air upgrade, translation switched on, first fill over several days, sync added to Hermes | each step approved separately; live check on phone and desktop; one week of quota use observed; a stopped sync shows as stale, not as empty |
+
+Each phase starts only when the owner says so.
+
+### P2.2 · Cloudflare usage safeguards (design requirements, not built)
+
+Known on 2026-12-27 from a read-only inspection:
+
+- The account's Workers plan is **unverified** (the billing API refused). The owner confirms it before any resource is made.
+  On a paid plan, going over a limit is billed instead of refused, so the caps below are the only protection.
+- Free limits: D1 5,000,000 rows read and 100,000 written a day for the **whole account**, 500 MB a database, 5 GB in all;
+  Workers and Pages Functions 100,000 requests a day, 10 ms CPU a request; Pages 500 builds a month.
+- Other projects in the account already use about 45% of the daily D1 read quota on average and 63% at the peak seen.
+  Radar running out of quota can stop them too.
+
+Requirements:
+
+1. Only D1, one Worker, Pages Functions and Access. No R2, KV, Queues, Durable Objects, cron, Workers AI or Vectorize.
+2. Writes: at most 10,000 rows a day and 50 records a request; the first fill is spread over days. A quota error stops the
+   sync until the next day, with a message; no retry loop.
+3. Reads: Radar aims to stay under 500,000 rows a day (10%). Stored day counts, indexed queries, at most 50 items a page,
+   search limited to 30 days by default, cached answers. How the cap is enforced is designed and tested in P2.2.
+4. Storage: above 350 MB the cloud window is shortened. The Air keeps everything.
+5. Access: every data route checks the Access token and refuses when it cannot; previews use the development database.
+6. Ingest: service token, a size limit, the radar.v1 check again, no replacement by an older batch.
+7. A switch that turns the sync and the read API off.
+8. News never triggers a Pages build; preview pushes are kept few.
+9. Cloudflare budget alerts only send mail. They are a warning, not a limit.
+
+### P2.1 as built
+
+Code: `shared/radar/`. Database step 22 adds three tables and changes nothing existing: `radar_translations`,
+`radar_translation_log`, `radar_deliveries`. The Eye, its recovery, the bulletin, the weekly export and the schedule are not
+changed, and nothing calls Radar by itself.
+
+| Command | Does |
+|---|---|
+| `python -m shared.radar status` | reads only: window, Turkish states, batches waiting, Radar's AI spend |
+| `python -m shared.radar build --out DIR` | writes the batches to a folder outside the repository; sends and records nothing |
+| `python -m shared.radar translate` | the Turkish sentences; does nothing while `radar.translation.enabled` is `false` |
+
+**Translation.** The Eye's English sentence only, through the `cheap` model chain. Stored under the hash of the sentence, so it
+is asked once; a later model or prompt change does not ask it again. An answer with different numbers, advice, or no usable
+text is not stored. At most 3 tries, 20 hours apart, a retry on its own.
+
+**AI limits** (`settings.yaml`, `radar.translation`): off by default · Radar's own ceiling $10 a month, checked before every
+call against the worst case of that call · 600 sentences a day, 200 a run · the program-wide monthly limit on top. Two runs
+at the same moment cannot take the same sentence; they can each pass the ceiling check, so it can be passed by one call.
+
+**Cost, estimate, not measured:** about $1 a month at today's volume (606 posts a week), about $9 at ten times; the first fill
+of 90 days about $2–3 once, over about two weeks at 600 a day.
+
+**Known limits.**
+- A run killed between the model's answer and the save pays for that call again after 20 hours.
+- `build` and `status` read all articles each time; fine at today's size.
+- The view does not know whether a post's body was empty, because it may not read bodies: such a post shows `summary_status:
+  none`.
+
+**Deployment (not done).** Pulling is migrating, as in section 6: no pass running or due, backup checked, pull,
+`uv run python -m shared.db upgrade`, version 22. **Rollback:** revert the code but keep step 22 in `migrations.py`.

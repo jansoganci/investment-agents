@@ -2,6 +2,17 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | P2 private feed: Workers + D1, and Cloudflare costs $0
+
+Status: active (approved; P2.1 built on a branch, not merged). Reason: news must reach the private site without a Git push or
+a frontend deploy, and incrementally. Scope: the Daily Radar feed only; the weekly export does not change.
+[Architecture, phases, safeguards](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture) ·
+[radar.v1](docs/RADAR_CONTRACT.md).
+- The Air's SQLite stays the source of truth; D1 is a disposable 90-day copy.
+- The Cloudflare budget is permanently $0 a month: no paid plan, no paid feature.
+- No portfolio data and no article body leaves the database. A Turkish sentence is made once and stored.
+- P2.1 is local code and tests with a stand-in model. P2.2 and P2.3 each need a separate go-ahead.
+
 ## 2026-12-27 | P1.1 recovery of incomplete and failed processing
 
 Status: active (approved, reviewed, merged in #74 and deployed 2026-12-27. First live recovery pending). Reason: what P1 made visible should be completed
