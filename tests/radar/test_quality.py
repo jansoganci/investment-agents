@@ -8,7 +8,7 @@ import pytest
 from agents.eye.tags import SecList
 from shared import clock
 from shared.radar import __main__ as cli
-from shared.radar import aliases, enrich, events, executor as executors, impacts, replay, report, view, wording
+from shared.radar import aliases, checks, enrich, events, executor as executors, impacts, replay, report, view, wording
 from shared.radar.entities import Resolver
 from tests.radar.helpers import NOW, article, radar_settings, tag
 from tests.radar.test_enrich import Model, Subscription, answer, claim, fake, on, post, rows, run  # noqa: F401  (on: a fixture)
@@ -73,12 +73,12 @@ def test_synonyms_give_one_key_and_my_tags_win(db):
     resolver = Resolver(db, SecList(lambda: []))
 
     def key(name, text, kind="commodity"):
-        out, doubtful = resolver.resolve({"type": kind, "name": name, "role": "subject"}, None, text, [])
-        return out["key"], doubtful
+        out, reason = resolver.resolve({"type": kind, "name": name, "role": "subject"}, None, text, [])
+        return out["key"], reason
 
-    assert key("crude oil", "Petrol arzı azaldı.") == ("commodity:oil", False)        # what my tag says
-    assert key("aluminum", "Alüminyum arzı azaldı.") == ("commodity:aluminium", False)
-    assert key("USA", "ABD açıkladı.", "region") == ("region:united-states", False)
+    assert key("crude oil", "Petrol arzı azaldı.") == ("commodity:oil", None)         # what my tag says
+    assert key("aluminum", "Alüminyum arzı azaldı.") == ("commodity:aluminium", None)
+    assert key("USA", "ABD açıkladı.", "region") == ("region:united-states", None)
 
 
 def seen(quote, change, subject="copper", **more):
@@ -169,6 +169,111 @@ def test_a_forecast_does_not_cancel_a_fact_and_a_contradicted_claim_gives_nothin
     assert impacts.price_directions(found) == {"commodity:copper": "positive"}
     assert impacts.price_directions(found, "forecast") == {"commodity:copper": "negative"}
     assert impacts.impacts([stored_claim(reasons=("change_negated",))]) == []
+
+
+# --- where a name is supported ------------------------------------------------------------------------------------------
+
+STRIKE_QUOTE = "Grev nedeniyle madende üretim tamamen durdu."
+UNRELATED = "Nikel stokları Londra'da bu hafta yeniden arttı."
+
+
+def resolved(db, text, quote=STRIKE_QUOTE, name="copper", title=None, tags=(), kind="commodity", companies=(), **more):
+    claimed = {"kind": "driver", "metric": "supply_volume", "quote": quote, "quote_start": checks.locate(quote, text), **more}
+    out, reason = Resolver(db, SecList(lambda: [])).resolve({"type": kind, "name": name, "role": "direct"}, title, text,
+                                                            list(tags), claimed, list(companies))
+    return out and out["evidence"], reason
+
+
+@pytest.mark.parametrize("text, extra, expected", [
+    # named in the passage
+    (f"Bakır madeninde {STRIKE_QUOTE}", {"quote": f"Bakır madeninde {STRIKE_QUOTE}"}, "quote"),
+    # implicit: the sentence before, in the same paragraph, is about it alone
+    (f"Şili'de bakır piyasasının gözü Kurgu sahasında. {STRIKE_QUOTE}", {}, "context"),
+    (f"Bakırda gözler sahada. İşçiler pazartesi toplandı. {STRIKE_QUOTE}", {}, "context"),
+    # implicit: a post about one thing
+    (f"İşçiler pazartesi toplandı.\n{STRIKE_QUOTE}", {"title": "Bakırda arz endişesi"}, "topic"),
+    (f"İşçiler pazartesi toplandı.\n{STRIKE_QUOTE}", {"tags": ["Bakır"]}, "topic"),
+])
+def test_a_name_in_or_clearly_around_the_passage_is_supported(db, text, extra, expected):
+    assert resolved(db, text, **extra) == (expected, None)
+
+
+@pytest.mark.parametrize("text, extra", [
+    # the nearest sentence that names anything is about another metal
+    (f"Bakır fiyatı haftaya yükselişle başladı. {UNRELATED} {STRIKE_QUOTE}", {}),
+    # the sentence before names two: which one is not for code to say
+    (f"Bakır yükseldi, nikel ise geriledi. {STRIKE_QUOTE}", {}),
+    # named only in another paragraph of a post about several things, whatever the title says
+    (f"{UNRELATED}\n{STRIKE_QUOTE}\nBakır ayrı bir konu olarak izleniyor.", {"title": "Bakır ve nikel"}),
+    # too far back
+    (f"Bakır izleniyor. Bir. İki cümle daha var. Üçüncü cümle burada. {STRIKE_QUOTE}\n{UNRELATED}", {}),
+    # a tag alone does not make a claim about it when the post has another metal
+    (f"{UNRELATED}\n{STRIKE_QUOTE}", {"tags": ["Bakır"]}),
+    # a bulletin's items are unrelated: its title says nothing about one of them
+    (f"Merkez bankası toplandı.\n{STRIKE_QUOTE}", {"title": "Bakır ve gündem", "article_kind": "bulletin"}),
+])
+def test_a_name_elsewhere_in_the_post_supports_nothing(db, text, extra):
+    assert resolved(db, text, **extra) == (None, "entity_not_local")
+
+
+def test_the_passage_about_another_metal_is_not_the_claimed_one(db):
+    quote = "Nikel madeninde grev nedeniyle üretim durdu."
+    assert resolved(db, f"Bakır yükseldi. {quote}", quote) == (None, "entity_not_local")
+    mixed = "Bakır yükselirken nikel madeninde üretim durdu."
+    assert resolved(db, mixed, mixed) == (None, "entity_not_local")                      # the production is the nickel's
+    assert resolved(db, mixed, mixed, "nickel") == ("quote", None)
+    strike = "Bakır yükselirken nikel madeninde grev var."                           # no metric word, still the nickel's
+    assert resolved(db, strike, strike) == (None, "entity_not_local")
+    because = "Bakır fiyatları yükseldi, çünkü Şili'deki sahada grev var."
+    assert resolved(db, because, because) == ("quote", None)
+    both = "Bakır ve nikel üretimi aynı ayda düştü."
+    assert resolved(db, both, both) == ("quote", None)
+
+
+def test_lng_beside_natural_gas_is_one_thing_and_a_company_needs_the_passage_too(db):
+    text = f"LNG terminalinde doğal gaz akışı izleniyor. {STRIKE_QUOTE}"
+    assert resolved(db, text, name="natural gas") == ("context", None)
+    near = f"Kurgu Madencilik sahayı işletiyor. {STRIKE_QUOTE}"
+    assert resolved(db, near, name="Kurgu Madencilik", kind="company") == ("context", None)
+    far = f"Kurgu Madencilik temettü açıkladı. Uydurma Metals ise sahayı işletiyor. {STRIKE_QUOTE}"
+    assert resolved(db, far, name="Kurgu Madencilik", kind="company", companies=["Uydurma Metals"]) == (None, "entity_not_local")
+
+
+BOARD = ("Bakır fiyatı haftaya yükselişle başladı.\n"
+         "Nikel tarafında Uydurma sahasında grev nedeniyle üretim tamamen durdu.\n"
+         "Kurgu sahasında ise bakır üretimi grev yüzünden kesildi.")
+
+
+def test_a_post_about_several_metals_counts_only_what_its_passages_support(db, monkeypatch, on, copper):
+    tag(db, "Nikel", "commodity", maps_to="nickel")
+    post(db, 1, BOARD)
+    nickel_line, copper_line = BOARD.split("\n")[1:]
+    wrong = claim(nickel_line, anchor="Uydurma")                              # the model says copper for the nickel strike
+    right = claim(copper_line, ref="c2", anchor="Kurgu")
+    fake(monkeypatch, Model({"Nikel tarafında": answer(wrong, right, kind="bulletin")}))
+    run(db)
+    first, second = report.claims(db)
+    assert (first["verdict"], first["reasons"]) == ("flagged", ["entity_not_local"])
+    assert first["subjects"][0]["key"] == "commodity:copper" and first["subjects"][0]["evidence"] is None    # kept
+    assert second["verdict"] == "accepted" and second["subjects"][0]["evidence"] == "quote"
+    found = impacts.impacts([first])
+    assert {r["status"] for r in found} == {"unsupported"} and impacts.price_directions(found) == {}
+    assert impacts.price_directions(impacts.impacts([first, second])) == {"commodity:copper": "positive"}
+    assert "(not supported here)" in "\n".join(report.article(db, 1))
+
+
+def test_an_unsupported_name_brings_no_claims_together(db, monkeypatch, on, copper):
+    post(db, 1, BOARD)
+    nickel_line, copper_line = BOARD.split("\n")[1:]
+    fake(monkeypatch, Model({"Nikel tarafında": answer(claim(nickel_line, anchor=None), claim(copper_line, ref="c2", anchor=None))}))
+    stats = run(db).links
+    assert (stats.new, stats.joined, stats.asked) == (2, 0, 0)
+
+
+def test_claims_stored_before_the_check_are_not_counted_when_flagged_for_their_name():
+    old = stored_claim(reasons=("entity_not_named",))
+    assert impacts.price_directions(impacts.impacts([old])) == {}
+    assert impacts.price_directions(impacts.impacts([stored_claim()])) == {"commodity:copper": "positive"}
 
 
 # --- events -----------------------------------------------------------------------------------------------------------------
@@ -354,7 +459,23 @@ def test_replay_shows_what_todays_rules_change_and_writes_nothing(db, monkeypatc
     assert "stored 1 / 1 / 0 → now 2 / 0 / 0" in text and "entity_not_named: 1 → 0" in text
     assert "Events over these claims: stored 1 → now 1." in text and "joined from a recorded link 1" in text
     assert "article 1 · claim 1: flagged (entity_not_named) → accepted (-)" in text
+    assert "commodity:copper · price · positive: 1 (2) → 1 (2)" in text and "total:" in text
     assert "\n".join(db.iterdump()) == before and MINE not in text
+
+
+def test_replay_reports_how_the_confirmed_counts_change(db, monkeypatch, on, copper, capsys):
+    post(db, 1, BOARD)
+    nickel_line, copper_line = BOARD.split("\n")[1:]
+    said = claim(copper_line, ref="c2", anchor="Kurgu", attribution="forecast", state="forecast")
+    fake(monkeypatch, Model({"Nikel tarafında": answer(claim(nickel_line, anchor="Uydurma"), said, kind="bulletin")}))
+    run(db)
+    before = "\n".join(db.iterdump())
+    assert cli.main(["enrich-replay"]) == 0
+    text = capsys.readouterr().out
+    # the first rules counted both as copper pressure; now one is not supported and the other is a forecast
+    assert "commodity:copper · price · positive: 2 (2) → 0 (0)" in text
+    assert "commodity:copper · supply_volume · negative: 2 (2) → 0 (0)" in text and "total: 4 (4) → 0 (0)" in text
+    assert "\n".join(db.iterdump()) == before
 
 
 def test_replay_skips_a_post_whose_text_changed(db, monkeypatch, on, copper):

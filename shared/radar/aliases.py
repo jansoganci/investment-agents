@@ -155,7 +155,8 @@ TABLES = {"commodity": COMMODITIES, "region": REGIONS, "sector": SECTORS}
 # Turkish names whose endings make other words ("altında" = below, "boru" = pipe): only these exact forms count
 ONLY_FORMS = {"altın": {"altın", "altının"}, "bor": {"bor", "borda", "bordan", "borlu"}, "üre": {"üre", "ürenin", "üreye"}}
 NOT_AFTER = {"gaz": {"sera", "egzoz", "biber", "yaşartıcı"},           # "sera gazı" is not natural gas
-             "amerika": {"latin", "güney", "orta"}, "amerikan": {"latin", "güney", "orta"}}
+             "amerika": {"latin", "güney", "orta"}, "amerikan": {"latin", "güney", "orta"},
+             "oil": {"palm", "olive", "soybean"}}
 NO_APOSTROPHE = {"mısır"}                                              # "Mısır'da" is Egypt, not corn
 
 _ENDINGS = re.compile(r"(?:c[ıiuü]|ç[ıiuü])?(?:l[ıiuü](?:k|ğ)?|s[ıiuü]z)?(?:l[ae]r)?(?:s[ıiuü]|[ıiuü])?"

@@ -591,9 +591,10 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | makalenin sorulma kaydı | `radar_enrichments` · `started` / `ok` / `failed` / `not_sent` / `interrupted` / `not_attempted` | veritabanı adımı 23 |
 | olay (tek gerçek gelişme) | `event` · `event_id` · `relation`: `first` / `same_report` / `development` / `related` / `removed` | `radar_events`, `radar_event_claims` |
 | etki (yön) | `impact` · `direction` · `basis`: `reported` / `rule` / `hypothesis` · `status` · `confidence` | `shared/radar/impacts.py` (saklanmaz, okurken hesaplanır) |
-| sinyalin türü (yalnız `confirmed` sayılır) | `status`: `confirmed` / `planned` / `forecast` / `allegation` / `capacity` / `unconfirmed` | `shared/radar/impacts.py` |
+| sinyalin türü (yalnız `confirmed` sayılır) | `status`: `confirmed` / `unsupported` / `planned` / `forecast` / `allegation` / `capacity` / `unconfirmed` | `shared/radar/impacts.py` |
 | alıntının sözü iddiayla uyuşmuyor | `change_word_mismatch` · `change_negated` · `effect_change_mismatch` · `forecast_wording` · `allegation_wording` · `capacity_wording` | `shared/radar/wording.py` |
 | İngilizce adın Türkçe karşılıkları | `aliases` | `shared/radar/aliases.py` |
+| varlığın alıntıdaki dayanağı | `evidence`: `quote` / `context` / `topic` / yok · `entity_not_local` | `shared/radar/evidence.py` |
 | kanıt olan ama olay açmayan açıklama | supporting statement · `supported` | `shared/radar/events.py` |
 | saklı yanıtları bugünkü kurallarla yeniden işleme (model sorulmaz) | `enrich-replay` · `replay` | `shared/radar/replay.py` |
 | hakkı düşmeyen arıza | `interrupted`: `infrastructure` / `batch_…` | `radar_enrichments.reason` |

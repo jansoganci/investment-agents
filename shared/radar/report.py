@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 from shared import clock
 from shared.radar import events, impacts
+from shared.radar.evidence import supported
 
 CURRENT = events.CURRENT             # the current claims of an article: those of its newest answer
 
@@ -26,7 +27,8 @@ def claims(conn, where: str = "1", args: tuple = ()) -> list[dict]:
 
 
 def _who(claim: dict) -> str:
-    return ", ".join(s["key"] for s in claim["subjects"]) or "-"
+    return ", ".join(s["key"] + ("" if supported(s, claim["reasons"]) else " (not supported here)")
+                     for s in claim["subjects"]) or "-"
 
 
 def _claim_lines(claim: dict) -> list[str]:

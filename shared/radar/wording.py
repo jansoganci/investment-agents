@@ -25,7 +25,7 @@ _NOT = re.compile(r"(?:m[ae](?:d[ıiuü]|m[ıiuü]ş|z\b|y[ae]c[ae][kğ])|m[ıiu
 _NOT_STOPPED = re.compile(r"\b(?:(?:durdurma|durdurulma|durma|etkilenme|aksama)(?:d[ıiuü]|m[ıiuü]ş|z\b|y[ae]c[ae][kğ])\w*|"
                           r"(?:etkilenmiyor|durmuyor|durdurulmuyor)\w*|kesinti (?:yok|olmadı|yaşanmadı))")
 
-_METRIC_WORDS = {"price": r"fiyat", "supply_volume": r"üretim|arz|ihracat|sevkiyat", "demand_volume": r"talep|talebi|tüketim|ithalat",
+METRIC_WORDS = {"price": r"fiyat", "supply_volume": r"üretim|arz|ihracat|sevkiyat", "demand_volume": r"talep|talebi|tüketim|ithalat",
                  "inventory": r"stok", "input_cost": r"maliyet", "selling_price": r"fiyat", "margin": r"marj",
                  "revenue": r"gelir|satış|ciro", "capex": r"yatırım"}
 _EFFECT_METRIC = {"supply": "supply_volume", "demand": "demand_volume", "inventory": "inventory", "input_cost": "input_cost",
@@ -68,7 +68,7 @@ def _about(claim: dict, parts: list[str]) -> tuple[list[str], list[str]]:
     subjects = [s for s in claim.get("subjects") or [] if s["type"] in aliases.TABLES]
     subjects = [s for s in subjects if s["type"] == "commodity"] or subjects       # "Çin'de bakır": the copper, not China
     named = [p for p in parts if any(aliases.mentions(s["type"], s["name"], aliases.words(p)) for s in subjects)]
-    pattern = _METRIC_WORDS.get(claim.get("metric"))
+    pattern = METRIC_WORDS.get(claim.get("metric"))
     measured = [p for p in parts if pattern and re.search(rf"\b(?:{pattern})", p)]
     return named, measured
 

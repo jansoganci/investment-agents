@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from shared import clock, sec
 from shared import db as dbmod
-from shared.radar import enrich, events, extract, report
+from shared.radar import enrich, events, extract, impacts, report
 from shared.radar.entities import Resolver
 
 VERDICTS = ("accepted", "flagged", "rejected")
@@ -36,6 +36,35 @@ def _copy(source, target, table: str, where: str = "1", args: tuple = ()) -> Non
     names = [d[0] for d in cursor.description]
     insert = f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})"
     target.executemany(insert, cursor.fetchall())
+
+
+def _confirmed(rows: list[dict]) -> set[tuple]:
+    """{(entity, metric, direction)} that these rows count: confirmed, not a hypothesis, the two bases put together."""
+    found: dict = {}
+    for row in rows:
+        if row["status"] == "confirmed" and row["basis"] in impacts.COUNTED:
+            found.setdefault((row["entity"], row["metric"]), set()).add(row["direction"])
+    return {(*key, impacts.combine(directions)) for key, directions in found.items()}
+
+
+def _counts(conn, claims: dict, version: int) -> tuple[Counter, Counter]:
+    """(events per counted direction, claims per counted direction)."""
+    per_claim = Counter(k for claim in claims.values() for k in _confirmed(impacts.impacts([claim], version)))
+    per_event = Counter()
+    for members in events.memberships(conn).values():
+        group = [claims[i] for i in members if i in claims]
+        per_event.update(_confirmed(impacts.impacts(group, version)))
+    return per_event, per_claim
+
+
+def _count_lines(was: tuple, now: tuple) -> list[str]:
+    lines = ["Confirmed directional counts, events (claims): the first rules on the stored claims → today's on the replayed."]
+    keys = sorted(set(was[1]) | set(now[1]) | set(was[0]) | set(now[0]))
+    for key in keys:
+        lines.append(f"  {' · '.join(key)}: {was[0][key]} ({was[1][key]}) → {now[0][key]} ({now[1][key]})")
+    total = [sum(c.values()) for c in (was[0], was[1], now[0], now[1])]
+    lines.append(f"  total: {total[0]} ({total[1]}) → {total[2]} ({total[3]})")
+    return lines
 
 
 def _events_of(conn, claim_ids: set[int]) -> int:
@@ -75,8 +104,8 @@ def _replay(source, target, settings: dict) -> list[str]:
     skipped = []
     for enrichment_id, article_id, digest, answer in target.execute(
             "SELECT id, article_id, input_hash, answer FROM radar_enrichments ORDER BY article_id").fetchall():
-        row = target.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing FROM articles "
-                             "WHERE id = ?", (article_id,)).fetchone()
+        row = target.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing, companies "
+                             "FROM articles WHERE id = ?", (article_id,)).fetchone()
         item = enrich.prepare(row, settings["max_input_chars"])
         read = extract.stored(answer)
         if item["hash"] != digest or read is None:
@@ -116,6 +145,8 @@ def _replay(source, target, settings: dict) -> list[str]:
                  f"{_events_of(target, {c['id'] for c in new.values()})}.")
     lines.append(f"  supporting statements {links.supported} · \"same event?\" questions the rules would ask {links.asked}, "
                  f"of them joined from a recorded link {reused}")
+    replayed = {c["id"]: c for c in report.claims(target)}
+    lines += _count_lines(_counts(source, {i: old[i] for i in new}, 1), _counts(target, replayed, impacts.RULES_VERSION))
     changed = [(i, old[i], new[i]) for i in sorted(new)
                if (old[i]["verdict"], old[i]["reasons"], _keys(old[i])) != (new[i]["verdict"], new[i]["reasons"], _keys(new[i]))]
     lines.append(f"Changed claims: {len(changed)}.")

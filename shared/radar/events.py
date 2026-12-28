@@ -18,6 +18,7 @@ from agents.eye.extract import slugify
 from shared import ai, clock
 from shared.bulletin import check
 from shared.radar import calls, extract
+from shared.radar.evidence import supported
 from shared.radar.executor import Failed
 from shared.radar.view import window_day
 
@@ -90,9 +91,11 @@ def anchor_key(anchor: str | None) -> str:
 
 def _profile(row: dict) -> dict:
     subjects = json.loads(row["subjects"])
+    reasons = json.loads(row["reasons"])
+    mine = [s for s in subjects if supported(s, reasons)]      # an unsupported name never brings two claims together
     return {**row, "subjects": subjects, "day": window_day(row["published_at"], row["article_saved"]),
-            "companies": {s["key"] for s in subjects if s["type"] == "company"},
-            "commodities": {s["key"] for s in subjects if s["type"] == "commodity"},
+            "companies": {s["key"] for s in mine if s["type"] == "company"},
+            "commodities": {s["key"] for s in mine if s["type"] == "commodity"},
             "anchor_key": anchor_key(row["anchor"]),
             "country_key": " ".join((row["country"] or "").casefold().split()),
             "family": _family(row["effect"], row["cause"]), "numbers": _numbers(row["quote"])}

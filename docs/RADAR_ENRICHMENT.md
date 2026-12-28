@@ -6,7 +6,7 @@ published, no page reads it, and no stock score, card or rule of any agent chang
 ```text
 new article (full text on the Air)
   -> one question per batch: claims with verbatim quotes          extract.py
-  -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py
+  -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py, evidence.py
   -> code: candidate events -> only then one small question        events.py
   -> code: drivers -> directional impacts, status, confidence    impacts.py (computed when read, not stored)
   -> local tables -> report                                      report.py
@@ -47,7 +47,9 @@ uv run python -m shared.radar enrich-replay
 
 `enrich-replay` runs today's checks, keys and event rules over the answers already stored, in a copy in memory
 (`replay.py`). No model and no SEC call, and the database is only read: stored claims keep their old verdicts. It prints the
-verdicts, reasons, events and changed claims, stored against replayed. Where a "same event?" question would be needed, two
+verdicts, reasons, events, confirmed directional counts and changed claims, stored against replayed. A directional count is one
+(entity, metric, direction) that is counted, as events (and as claims); the stored side is counted with the first rules, which
+counted every usable claim. Where a "same event?" question would be needed, two
 claims that were in one event join again and any other pair stays apart.
 
 `enrich-report` also takes `--article ID` or `--event ID`. Nothing is scheduled.
@@ -107,7 +109,8 @@ A call that was made still counts against the run's and the day's limits.
 | `advice` | an order to trade in the quote | rejected |
 | `too_many_claims` | over 8 (25 for a bulletin) | rejected |
 | `company_not_named` | the post does not name the company | company dropped, claim flagged |
-| `entity_not_named` | the post does not name the commodity, region or sector (`aliases.py`) | flagged |
+| `entity_not_named` | the post does not name the commodity, region or sector (`aliases.py`) | flagged, not counted for it |
+| `entity_not_local` | the post names it, but not in or clearly around the passage (below) | flagged, not counted for it |
 | `date_implausible` | after the post or more than a year before | date cleared, flagged |
 | `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
 | `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |
@@ -120,6 +123,18 @@ A call that was made still counts against the run's and the day's limits.
 **Names** (`aliases.py`): an English name is matched to its Turkish words, whole words with Turkish endings only ("bakırda",
 "çeliğin"; not "altında" for gold or "borsada" for boron). A country needs its capital letter. A name missing from the table
 is flagged, never passed; add it there. Synonyms give one key ("oil" and "crude oil"), the one your tags already use.
+
+**Where a name is supported** (`evidence.py`), for commodities, regions, sectors and companies; kept per subject as `evidence`:
+
+| `evidence` | When |
+|---|---|
+| `quote` | the passage names it. In a passage about several assets, not when the claim's metric (or the stoppage) is in another one's clause |
+| `context` | the passage names none of its kind, and the nearest sentence that names any (its own, then two before, same paragraph) names only this one |
+| `topic` | nothing nearby names any, the title or a tag names it and the whole post names no other; never in a bulletin |
+| none | anything else: the entity stays on the claim for review, gives no counted direction and brings no claims together in an event |
+
+A claim stored before this rule has no `evidence`. It counts as before unless it was flagged `entity_not_named`;
+`enrich-replay` shows what the rule would say about it.
 
 **Not checkable by code:** whether `effect` and `change` mean what the passage says beyond the verbs above, causality, whether two posts are one event,
 and whether the report is true. With one publisher nothing is independently confirmed. These are for the evaluation.
@@ -168,6 +183,7 @@ Every row also has a **status**. Only `confirmed` rows are counted and give a hy
 
 | `status` | When (first that fits) |
 |---|---|
+| `unsupported` | the entity has no `evidence` in the claim's passage |
 | `allegation` | said or worded as one |
 | `forecast` | said or worded as expected |
 | `capacity` | about capacity, not a volume |

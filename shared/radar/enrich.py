@@ -55,18 +55,23 @@ def _log(conn, run_id, item: dict, status: str, now: datetime, **extra) -> int:
                           "created_at": clock.utc_iso(now), **extra})
 
 
+def _names(value: str | None) -> list[str]:
+    try:
+        return [n for n in json.loads(value or "[]") if isinstance(n, str)]
+    except (ValueError, TypeError):
+        return []
+
+
 def prepare(row: tuple, max_chars: int) -> dict:
     """What would be sent about one article."""
-    article_id, title, text, published, created, tags, missing = row
+    article_id, title, text, published, created, tags, missing, companies = row
     published_day = window_day(published, None) if published else None
     full = (text or "").strip()
     source = full[:max_chars]
     post = extract.post(title, published_day, source)
-    try:
-        names = [n for n in json.loads(tags or "[]") if isinstance(n, str)]
-    except ValueError:
-        names = []
-    return {"id": article_id, "title": title, "day": published_day, "tags": names, "source": source, "post": post,
+    names, listed = _names(tags), _names(companies)          # the post's tags; the companies the Eye found in it
+    return {"id": article_id, "title": title, "day": published_day, "tags": names, "companies": listed, "source": source,
+            "post": post,
             "cut": len(full) > max_chars, "missing": bool(missing) or not full,
             "hash": hashlib.sha256(json.dumps(post, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()}
 
@@ -144,7 +149,7 @@ def pending(conn, settings: dict, now: datetime, ids: list[int] | None = None) -
         return []
     history = _history(conn)
     out = []
-    for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing FROM articles "
+    for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing, companies FROM articles "
                             "ORDER BY created_at, id"):
         new = ids is None and since is not None and window_day(None, row[4]) >= since
         if not new and row[0] not in named:
@@ -180,17 +185,17 @@ def _close_dead_runs(conn, run_id, now: datetime) -> None:
 def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str) -> int:
     """Check every claim, give its subjects keys, store it. Returns how many were rejected."""
     rejected = 0
+    companies = item["companies"] + [s["name"] for claim in claims for s in claim["subjects"] if s["type"] == "company"]
     for number, claim in enumerate(claims, 1):
         claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"])
+        claim["article_kind"] = article_kind
         subjects = []
         for subject in claim["subjects"]:
-            found, doubtful = resolver.resolve(subject, item["title"], item["source"], item["tags"])
+            found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
             if found:
                 subjects.append(found)
-            if doubtful:
-                code = "company_not_named" if found is None else "entity_not_named"
-                if code not in claim["reasons"]:
-                    claim["reasons"].append(code)
+            if code and code not in claim["reasons"]:
+                claim["reasons"].append(code)
         if item["cut"]:
             claim["reasons"].append("input_cut")
         claim = checks.finish(claim)

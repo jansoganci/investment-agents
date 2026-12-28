@@ -7,6 +7,7 @@ Three bases, never mixed:
     hypothesis   for groups only ("producers of copper"), from the price direction; never a company, never counted
 
 Each row also says what kind of signal it is (`status`); only `confirmed` ones are counted, the others are kept apart:
+    unsupported  the claim's passage does not support this entity (evidence.py); whatever else it says
     confirmed    a fact that happened            planned       decided or proposed, not happened
     forecast     expected, said or worded so     allegation    claimed, not established
     capacity     about capacity, not a volume    unconfirmed   the claim does not say it happened
@@ -16,6 +17,7 @@ A seen price move is not a driver and takes no part, and neither is a claim whos
 
 from __future__ import annotations
 
+from shared.radar.evidence import supported
 from shared.radar.wording import CONTRADICTED
 
 PRESSURE = {"supply_down": "positive", "inventory_down": "positive", "demand_up": "positive",
@@ -79,16 +81,18 @@ def combine(directions: set) -> str:
 
 
 def _usable(claim: dict) -> bool:
-    return (claim["verdict"] != "rejected" and claim["kind"] not in ("observation", "opinion") and claim["attribution"] != "opinion"
-            and not CONTRADICTED & set(claim.get("reasons") or ()))
+    return claim["verdict"] != "rejected" and claim["kind"] not in ("observation", "opinion") and claim["attribution"] != "opinion"
 
 
-def impacts(claims: list[dict]) -> list[dict]:
-    """[{entity, metric, direction, basis, status, confidence, claim_ids}], sorted."""
+def impacts(claims: list[dict], version: int = RULES_VERSION) -> list[dict]:
+    """[{entity, metric, direction, basis, status, confidence, claim_ids}], sorted. `version` 1 = the first rules, which
+    counted every usable claim; only the replay asks for them, to show what changed."""
     found: dict = {}
+    first = version == 1
 
-    def add(entity, metric, direction, basis, claim):
-        row = found.setdefault((entity, metric, basis, status(claim)),
+    def add(entity, metric, direction, basis, claim, subject):
+        kind = "confirmed" if first else status(claim) if supported(subject, claim.get("reasons")) else "unsupported"
+        row = found.setdefault((entity, metric, basis, kind),
                                {"directions": set(), "confidence": "low", "claim_ids": set()})
         row["directions"].add(direction)
         row["claim_ids"].add(claim["id"])
@@ -97,6 +101,8 @@ def impacts(claims: list[dict]) -> list[dict]:
             row["confidence"] = level
 
     for claim in filter(_usable, claims):
+        if not first and CONTRADICTED & set(claim.get("reasons") or ()):
+            continue
         for subject in claim["subjects"]:
             kind = subject["type"]
             if kind not in ("commodity", "company"):
@@ -106,9 +112,9 @@ def impacts(claims: list[dict]) -> list[dict]:
             if direct and metric and change and not (kind == "company" and metric == "price"):     # a share price is seen, not caused
                 direction = _reported(kind, metric, change)
                 if direction:
-                    add(subject["key"], metric, direction, "reported", claim)
+                    add(subject["key"], metric, direction, "reported", claim, subject)
             if direct and kind == "commodity" and claim["kind"] == "driver" and claim["effect"] in PRESSURE:
-                add(subject["key"], "price", PRESSURE[claim["effect"]], "rule", claim)
+                add(subject["key"], "price", PRESSURE[claim["effect"]], "rule", claim, subject)
 
     rows = [{"entity": entity, "metric": metric, "basis": basis, "status": kind, "direction": combine(row["directions"]),
              "confidence": row["confidence"], "claim_ids": sorted(row["claim_ids"])}
