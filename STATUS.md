@@ -26,9 +26,10 @@ Radar trial scripts (2026-12-28): **proposed**, in `research_prototypes/radar/`,
 stored answers with fields derived by code; `deepseek_trial` makes one measured DeepSeek call over five articles on a
 throwaway copy, at most $0.30 in the worst case, booked in a record of its own (`~/radar-trials/spend.jsonl`), not in the
 system's database. First paid trial (owner, on the Air, five articles): **0 of 5 usable**, the answer was cut at 64,000 tokens, 59,198 of them
-thinking; 209 s, $0.04 by balance. `--no-thinking` added for the next trial, tested on made-up data only. Found on the way: the
-`api` executor does not send the JSON schema and does not record cached and thinking tokens. Next: the owner repeats the same
-five articles without thinking, at most 16,000 tokens.
+thinking; 209 s, $0.04 by balance. Second (same articles, `--no-thinking`): **3 of 5 usable**, 10,997 output tokens, 26 s, $0.015
+at list price. The other two broke the schema only by `role: "context"`, three times. The trial script now reads that as "only
+named" (no signal), and `--replay` reads a kept answer again for free; production code is unchanged. Found on the way: the `api`
+executor does not send the JSON schema and does not record cached and thinking tokens. Next: the owner replays the second answer.
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed

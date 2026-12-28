@@ -2,6 +2,7 @@
 
     uv run python -m research_prototypes.radar.deepseek_trial             free: what would be sent, its worst case, the balance
     uv run python -m research_prototypes.radar.deepseek_trial --pay       the same, then ONE model call
+    uv run python -m research_prototypes.radar.deepseek_trial --replay DIR    free: read the kept answer of an earlier trial again
 
     --ids 11,12,13,14,15   these articles (default: the newest five with text that were never analysed)
     --db FILE              read the articles from this database instead of the system's
@@ -13,6 +14,10 @@
 The database is opened read-only. The chosen articles, my tags and my name decisions are copied into a new database in the
 output folder, and today's prompt, checks and event rules run on that copy. No fallback, no automatic resend and no "same
 event?" question: after the one call every further question is refused.
+
+One slip of the model is repaired here and nowhere else: `role: "context"`, a word of the neighbouring field `affects`. Such a
+subject is read as only named (`affects: "context"`), so it never gives a signal. Any other break of the schema still costs the
+article. The kept raw answer is never changed.
 
 Money: one call may cost at most $0.30 in the worst case, and nothing raises that; a call that could cost more is not made. The
 system's database does not learn of the spend, so the trials keep their own record, a file that is only added to. The worst case
@@ -93,6 +98,7 @@ class OneCall(executors.ApiExecutor):
         self.seconds: float | None = None
         self.usage: dict = {}
         self.finish = self.served = None
+        self.repaired = 0
 
     def model(self, conn) -> str:
         return f"{self.entry['provider']}:{self.entry['model']}"
@@ -119,14 +125,50 @@ class OneCall(executors.ApiExecutor):
             self.seconds = time.monotonic() - began
         raw = got.model_dump(mode="json")
         (self.out / "answer.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
+        return self.read(raw, conn)
+
+    def read(self, raw: dict, conn) -> executors.Answer:
         self.usage = tokens(raw.get("usage") or {})
         choice = (raw.get("choices") or [{}])[0]
         self.finish, self.served = choice.get("finish_reason"), raw.get("model")
         if self.finish == "length":
             raise executors.Failed("the answer was cut at the token limit", cut=True)
         used = self.usage
-        return executors.Answer((choice.get("message") or {}).get("content") or "", self.model(conn), used["input"],
-                                used["cached"], used["output"], used["thinking"])
+        text, self.repaired = repair((choice.get("message") or {}).get("content") or "")
+        return executors.Answer(text, self.model(conn), used["input"], used["cached"], used["output"], used["thinking"])
+
+
+class Kept(OneCall):
+    """The answer an earlier trial kept, given again: no client, no network, no cost."""
+
+    def __init__(self, raw: dict, entry: dict, out: Path):
+        super().__init__(None, entry, out)
+        self.raw = raw
+
+    def worst_case(self, system: str, payload: str, max_tokens: int, conn) -> float:
+        return 0.0
+
+    def ask(self, system: str, payload: str, max_tokens: int, *, schema: dict, run, conn) -> executors.Answer:
+        if self.sent:
+            raise executors.NotSent("a replay reads one answer only")
+        self.sent = True
+        return self.read(self.raw, conn)
+
+
+def repair(answer: str) -> tuple[str, int]:
+    """(the answer, how many subjects were repaired). A subject whose `role` is "context" becomes one that is only named: the
+    role is then harmless, because `affects: "context"` keeps it out of every signal. Untouched when there is none."""
+    try:
+        data, count = ai.parse_json(answer), 0
+        for entry in data["articles"]:
+            for claim in entry["claims"]:
+                for subject in claim["subjects"]:
+                    if subject["role"] == "context" and subject["affects"] in extract.AFFECTS:
+                        subject.update(role="subject", affects="context")
+                        count += 1
+    except (ValueError, KeyError, TypeError):           # broken in another way: the schema check says so
+        return answer, 0
+    return (json.dumps(data, ensure_ascii=False), count) if count else (answer, 0)
 
 
 def tokens(usage: dict) -> dict:
@@ -327,6 +369,10 @@ def settled(key: str, before: dict, read=balance, sleep=time.sleep) -> tuple[dic
     return last, waited
 
 
+def repair_line(one: OneCall) -> list[str]:
+    return [f'Repaired: {one.repaired} subject(s) with role "context", read as only named'] if one.repaired else []
+
+
 def quality(target) -> list[str]:
     states = dict(target.execute("SELECT status, count(*) FROM radar_enrichments GROUP BY status").fetchall())
     claims = report.claims(target)
@@ -396,10 +442,53 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-tokens", type=int)
     parser.add_argument("--no-thinking", action="store_true", help="turn DeepSeek's thinking mode off")
     parser.add_argument("--ledger", type=Path, default=LEDGER)
+    parser.add_argument("--replay", type=Path, metavar="DIR", help="read the kept answer of an earlier trial again (free)")
     args = parser.parse_args(argv)
+    if args.replay and (args.pay or args.ids or args.db or args.max_tokens or args.no_thinking):
+        parser.error("--replay takes no other option than --out")
     if args.ids is not None and (len(set(args.ids)) != len(args.ids) or not 1 <= len(args.ids) <= ARTICLES):
         parser.error(f"--ids takes 1 to {ARTICLES} different article numbers")
     return args
+
+
+def again(args, seclist=None) -> int:
+    """Read a kept answer once more, over the articles, tags and name decisions its own trial copied."""
+    folder = args.replay.expanduser().resolve()
+    try:
+        kept = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        raw = json.loads((folder / "answer.json").read_text(encoding="utf-8"))
+        ids, model = [int(n) for n in kept["articles"]], str(kept["model"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Refused(f"{folder} holds no trial that can be read again ({type(error).__name__})") from None
+    source = open_readonly(folder / "trial.sqlite")
+    try:
+        settings = dict(view.cfg()["enrich"])
+        items = choose(source, ids, settings["max_input_chars"])
+        settings.update(batch_size=len(items), per_run_max=len(items), per_day_max=len(items), batch_max_chars=sys.maxsize)
+        out = prepared(args.out)
+        target = throwaway(source, out / "trial.sqlite", ids)
+    finally:
+        source.close()
+    one = Kept(raw, {"provider": "deepseek", "model": model}, out)
+    problem = analyse(target, items, settings, one, MAX_USD, seclist)
+    if one.finish == "length":
+        problem = "the kept answer was cut at the token limit, so nothing of it could be used"
+    lines = [f"Read again from {folder}. No model was asked and nothing was paid.", *repair_line(one), *quality(target)]
+    claims = [line for item in items for line in report.article(target, item["id"])]
+    (out / "claims.txt").write_text("\n".join(claims) + "\n", encoding="utf-8")
+    target.close()
+    print("\n".join([*lines, *([f"Problem: {problem}"] if problem else []), f"Files: {out} (claims.txt, trial.sqlite)."]))
+    return 1 if problem else 0
+
+
+def prepared(wanted: Path | None) -> Path:
+    """The output folder: outside the repository, and never one that already holds a trial."""
+    out = (wanted or Path(tempfile.mkdtemp(prefix="radar-deepseek-"))).expanduser().resolve()
+    outside(out)
+    out.mkdir(parents=True, exist_ok=True)
+    if (out / "trial.sqlite").exists():
+        raise Refused(f"{out} already holds a trial")
+    return out
 
 
 def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, seclist=None) -> int:
@@ -438,11 +527,7 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
         with ledger.alone():
             if most > month_room(system_db) - ledger.spent(clock.utc_iso()[:7]):
                 raise Refused("the program's monthly AI limit has no room for the worst case")
-            out = (args.out or Path(tempfile.mkdtemp(prefix="radar-deepseek-"))).expanduser().resolve()
-            outside(out)
-            out.mkdir(parents=True, exist_ok=True)
-            if (out / "trial.sqlite").exists():
-                raise Refused(f"{out} already holds a trial")
+            out = prepared(args.out)
             target = throwaway(source, out / "trial.sqlite", [item["id"] for item in items])
             client = make_client(api_key=key, base_url=BASE, timeout=float(config.settings()["ai"]["timeout_s"]), max_retries=0)
             return _paid(OneCall(client, entry, out, not args.no_thinking), target, items, settings, most, ledger, key, before, read, sleep, seclist)
@@ -488,14 +573,14 @@ def _paid(one: OneCall, target, items, settings, most, ledger, key, before, read
     problem = _late(problem, lambda: ledger.add(trial_id, "balance", None, before=before, after=after))
     lines = measured(one, len(items), before, after, waited, others(config.db_path(), since))
     problem = _late(problem, lambda: lines.extend(money_lines(cost, most, ledger)))
-    lines += quality(target)
+    lines += repair_line(one) + quality(target)
     if problem:
         lines.append(f"Problem: {problem}")
     claims = [line for item in items for line in report.article(target, item["id"])]
     (out / "claims.txt").write_text("\n".join(claims) + "\n", encoding="utf-8")
     (out / "result.json").write_text(json.dumps({
         "trial": trial_id, "asked_at": since, "articles": [item["id"] for item in items], "model": model, "served": one.served,
-        "thinking": one.thinking, "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "worst_case_usd": most, "list_price_peak_usd": cost,
+        "thinking": one.thinking, "repaired": one.repaired, "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "worst_case_usd": most, "list_price_peak_usd": cost,
         "balance_before": before, "balance_after": after, "problem": problem}, default=str, ensure_ascii=False, indent=1),
         encoding="utf-8")
     target.close()
@@ -505,7 +590,8 @@ def _paid(one: OneCall, target, items, settings, most, ledger, key, before, read
 
 def main(argv: list[str] | None = None) -> int:
     try:
-        return trial(arguments(argv))
+        args = arguments(argv)
+        return again(args) if args.replay else trial(args)
     except (Refused, ai.AIError, budget.CostUnknown, config.UnsafePath) as error:
         print(f"Stopped, nothing was paid: {redact.clean(str(error))}")
         return 2

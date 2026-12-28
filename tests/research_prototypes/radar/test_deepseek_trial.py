@@ -318,3 +318,76 @@ def test_the_free_look_says_thinking_is_off_and_asks_nothing(ready, tmp_path, ca
     client = Client(ANSWERS)
     go(tmp_path, client, Balance("5.00"), "--no-thinking", "--max-tokens", "16000")
     assert client.requests == [] and "Thinking: off" in capsys.readouterr().out
+
+
+# --- the one repair, and reading a kept answer again ----------------------------------------------------------------------
+
+def slipped(text, **more):
+    """An answer whose second subject has a word of `affects` as its role, as DeepSeek wrote on 2026-12-28."""
+    one = claim(text)
+    named = {**one["subjects"][0], "role": "context", **more}
+    return answer({**one, "subjects": [*one["subjects"], named]})
+
+
+def test_a_role_called_context_is_read_as_only_named(ready, tmp_path, capsys):
+    client = Client({**ANSWERS, STRIKE: slipped(STRIKE, affects="own")})
+    code, out = go(tmp_path, client, Balance("5.00"), "--pay")
+    said = capsys.readouterr().out
+    assert code == 0 and "Articles answered: 5" in said and "Repaired: 1 subject(s)" in said
+    assert json.loads((out / "result.json").read_text(encoding="utf-8"))["repaired"] == 1
+    assert '\\"role\\": \\"context\\"' in (out / "answer.json").read_text(encoding="utf-8")       # the raw answer stays
+
+
+def test_the_repair_adds_no_signal():
+    wrong = json.dumps({"articles": [slipped(STRIKE, affects="own")]}, ensure_ascii=False)
+    text, count = trial.repair(wrong)
+    first, second = json.loads(text)["articles"][0]["claims"][0]["subjects"]
+    assert count == 1 and first["affects"] == "own" and (second["role"], second["affects"]) == ("subject", "context")
+    said = {"id": 1, "verdict": "accepted", "reasons": [], "kind": "driver", "attribution": "fact", "state": "happened",
+            "reading": "stated", "effect": "supply_down", "metric": "supply_volume", "change": "down", "version": 4,
+            "source_class": "none", "source_name": None, "compared_to": None, "market": None, "product": None, "country": None}
+    signals = lambda subject: trial.impacts.impacts([{**said, "subjects": [{**subject, "key": "commodity:copper",      # noqa: E731
+                                                                            "name": "copper", "evidence": "quote"}]}])
+    assert signals(first) and not signals(second)
+
+
+@pytest.mark.parametrize("text", [
+    "not json", "[]", '{"articles": [{"article": 1}]}',
+    json.dumps({"articles": [slipped(STRIKE, affects="somebody")]}),              # `affects` is broken too: not guessed
+    json.dumps({"articles": [slipped(STRIKE, role="bystander")]}),                # another word: not guessed
+    json.dumps({"articles": [answer(claim(STRIKE))]}),
+])
+def test_nothing_else_is_repaired(text):
+    assert trial.repair(text) == (text, 0)
+
+
+def test_another_unknown_role_still_costs_the_article(ready, tmp_path, capsys):
+    go(tmp_path, Client({**ANSWERS, STRIKE: slipped(STRIKE, role="bystander")}), Balance("5.00"), "--pay")
+    assert "Articles answered: 4 · unusable: 1 (bad_schema)" in capsys.readouterr().out
+
+
+def test_a_kept_answer_is_read_again_without_key_network_or_spend(ready, tmp_path, capsys, monkeypatch):
+    with monkeypatch.context() as patch:                                          # as the trial was before the repair
+        patch.setattr(trial, "repair", lambda text: (text, 0))
+        _, old = go(tmp_path, Client({**ANSWERS, STRIKE: slipped(STRIKE)}), Balance("5.00"), "--pay")
+    assert "unusable: 1" in capsys.readouterr().out
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
+    monkeypatch.setattr(trial, "balance", lambda *a, **k: pytest.fail("the balance was read"))
+    monkeypatch.setattr(trial.openai, "OpenAI", lambda *a, **k: pytest.fail("a client was made"))
+    kept = {p.name: p.read_bytes() for p in old.iterdir()}
+    system, spend = fingerprint(), (tmp_path / "spend.jsonl").read_bytes()
+    new = tmp_path / "new"
+    code = trial.again(trial.arguments(["--replay", str(old), "--out", str(new)]), SecList(lambda: []))
+    said = capsys.readouterr().out
+    assert code == 0 and "Articles answered: 5 · unusable: 0" in said and "nothing was paid" in said and "Repaired: 1" in said
+    assert (new / "claims.txt").exists() and {p.name: p.read_bytes() for p in old.iterdir()} == kept
+    assert fingerprint() == system and (tmp_path / "spend.jsonl").read_bytes() == spend
+    with pytest.raises(trial.Refused, match="already holds a trial"):
+        trial.again(trial.arguments(["--replay", str(old), "--out", str(old)]))
+
+
+def test_a_folder_without_a_trial_and_mixed_options_are_refused(tmp_path):
+    with pytest.raises(trial.Refused, match="holds no trial"):
+        trial.again(trial.arguments(["--replay", str(tmp_path)]))
+    with pytest.raises(SystemExit):
+        trial.arguments(["--replay", str(tmp_path), "--pay"])
