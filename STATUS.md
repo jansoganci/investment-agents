@@ -9,18 +9,16 @@ Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live*
 are stopped by Access. The screens are not yet checked by a signed-in person; no v2 data yet. This replaces the older
 "incomplete" and "binding pending" lines below.
 
-<<<<<<< HEAD
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; no authenticated request yet). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
-=======
+
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
 measured**. Decision Desk must read the new scope codes before v4 data is synced: [decision-desk#99](https://github.com/jansoganci/decision-desk/pull/99), **merged** (owner reviewed, 2026-12-28). Comparison lengths (day to year) are kept apart; their Decision
 Desk labels are [decision-desk#100](https://github.com/jansoganci/decision-desk/pull/100), open, not merged.
 Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
->>>>>>> origin/main
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed

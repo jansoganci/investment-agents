@@ -2,14 +2,13 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
-<<<<<<< HEAD
 ## 2026-12-28 | Production `DAILY_WRITE_LIMIT` raised to 50,000 rows
 
 Status: active; applied on Cloudflare by my approval. Reason: the day's 25,000 was almost used (24,942) with the transfer
 unfinished. Scope: the `radar-ingest` production Worker variable only; the code default stays 25,000,
 `ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
 whole account).
-=======
+
 ## 2026-12-28 | E1a: comparisons of different lengths are never mixed
 
 Status: active (my instruction; in #91, not merged).
@@ -41,7 +40,6 @@ Status: active (asked for by me; implemented with mocks in #91, not merged; off)
 word rules, after two real runs (15 articles): the model says how the measure moved, its product, market and comparison, and
 whether each asset's own measure changes; code derives and counts from those answers. No second AI call.
 Scope: [design](docs/RADAR_EXTRACT_V4.md).
->>>>>>> origin/main
 
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 
