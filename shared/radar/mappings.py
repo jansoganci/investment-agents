@@ -14,7 +14,7 @@ from shared.radar.evidence import supported
 
 KINDS = ("commodity", "company", "region", "sector")
 # code cannot tell which identity these are
-AMBIGUOUS = ("similar_company", "mention_unverified", "similar_asset")
+AMBIGUOUS = ("similar_company", "longer_name", "mention_unverified", "similar_asset")
 _PRESSURE_EFFECTS = ("supply_up", "supply_down", "demand_up", "demand_down", "inventory_up", "inventory_down")
 
 
@@ -34,6 +34,8 @@ def decisions(conn) -> dict[tuple[str, str], tuple[str, str | None]]:
 def label(subject: dict) -> str:
     """What a decision is about: the name. Where the words written are not the name the model gave, the pair of the two, so
     that deciding about a subsidiary never decides about its parent."""
+    if subject.get("pending") == "longer_name":
+        return f"{subject.get('written')} = {subject.get('name')}"
     if subject.get("pending") == "mention_unverified":
         return f"{mention.without_endings(subject.get('mention') or '')} = {subject.get('name')}"
     return subject.get("name") or ""

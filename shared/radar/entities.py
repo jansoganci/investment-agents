@@ -85,11 +85,17 @@ class Resolver:
     def _similar_companies(self, name: str) -> list[str]:
         return sorted(n for n, t in self.tags.items() if t["kind"] == "company" and names_close(n, name))
 
-    def _company_v3(self, out: dict, subject: dict, evidence_at: str | None) -> str | None:
+    def _company_v3(self, out: dict, subject: dict, evidence_at: str | None, texts: tuple) -> str | None:
         name = out["name"]
         tag = self._same_company(name)
         out["key"], out["verified_by"] = self._company_key(name, tag)
         said = mention.without_endings(subject.get("mention") or "")
+        written = evidence_at and (mention.longer_name(said, texts) or said)
+        if written and tokens(written) > tokens(name):
+            # the post writes more than the model did ("Glencore Nickel"): it never gets the shorter company's key by itself
+            out.update(key=f"company:name:{slugify(written)}", verified_by="none", counted=False, pending="longer_name",
+                       written=written, similar=[name])
+            return "company_longer_name"
         if evidence_at and tokens(said) != tokens(name):
             theirs = self._same_company(said)
             if not (tag and theirs and tag["maps_to"] and tag["maps_to"] == theirs["maps_to"]):
@@ -152,7 +158,7 @@ class Resolver:
         if why == "mention_title_only":
             out["seen"] = "title"
         if kind == "company":
-            problem = self._company_v3(out, subject, at)
+            problem = self._company_v3(out, subject, at, (title, text))
         else:
             problem = self._asset_v3(out, subject, quote, at, vetoes)
         if claim.get("quote_start", 0) < 0:          # no passage to be local to: the claim is rejected for that already

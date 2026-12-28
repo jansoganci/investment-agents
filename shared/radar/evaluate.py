@@ -14,6 +14,7 @@ article when one passage holds the other; `event` is any name, shared by the cla
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta
@@ -73,16 +74,51 @@ def scored(labels: dict) -> dict[int, dict]:
     return {int(key): label for key, label in (labels.get("articles") or {}).items() if label.get("set", "test") != "dev"}
 
 
-def counted(claim: dict) -> set[tuple[str, str]]:
-    """(type, entity as compared) of every entity this claim counts a signal for."""
+def known_names(conn) -> dict[str, set[str]]:
+    """company key → the names that reached it without a decision of mine: a confirmed tag's symbol, or a counted claim."""
+    out: dict = {}
+    for name, symbol, exchange, us in conn.execute("SELECT tag, maps_to, exchange, us_listed FROM tags "
+                                                   "WHERE status = 'confirmed' AND kind = 'company' AND maps_to IS NOT NULL"):
+        key = f"company:us:{symbol.upper()}" if us else f"company:{slugify(exchange or '').upper()}:{symbol.upper()}"
+        out.setdefault(key, set()).add(name)
+    for subjects, in conn.execute("SELECT subjects FROM radar_claims"):
+        for s in json.loads(subjects):
+            if s["type"] == "company" and s.get("counted") is not False:
+                out.setdefault(s["key"], set()).add(s["name"])
+    return out
+
+
+def identity(subject: dict, known: dict | None = None) -> tuple[str, str, frozenset]:
+    """(type, what to call it, everything it is compared by). It follows the key, so a decision of mine changes what a subject
+    is compared as, not only what it is called in a report."""
+    kind, key = subject["type"], subject.get("key") or ""
+    if kind == "company":
+        if key.startswith("company:name:"):
+            names = [key.split(":", 2)[2]]
+        elif subject.get("mapped") == "same":
+            names = sorted((known or {}).get(key, ()))
+        else:
+            names = [subject["name"]]
+    else:
+        names = [key.split(":", 1)[1].removeprefix("unlisted:") if key else subject["name"]]
+    compared = [_name(kind, n) for n in names]
+    return kind, (compared[0] if compared else key), frozenset(compared + ([key] if key else []))
+
+
+def _is(kind: str, written: str, entity: tuple) -> bool:
+    """Is a name (or a key) that I wrote this entity?"""
+    return entity[0] == kind and (written in entity[2] or _name(kind, written) in entity[2])
+
+
+def counted(claim: dict, known: dict | None = None) -> set[tuple]:
+    """The entities (see `identity`) this claim counts a signal for."""
     keys = {row["entity"] for row in impacts.impacts([claim])
             if row["status"] == "confirmed" and row["basis"] in impacts.COUNTED}
-    return {(s["type"], _name(s["type"], s["name"])) for s in claim["subjects"] if s.get("key") in keys}
+    return {identity(s, known) for s in claim["subjects"] if s.get("key") in keys}
 
 
-def _with_evidence(claim: dict) -> set[tuple[str, str]]:
-    return {(s["type"], _name(s["type"], s["name"])) for s in claim["subjects"]
-            if s["type"] in ENTITY_TYPES and s.get("evidence") is not None}
+def _with_evidence(claim: dict, known: dict) -> set[tuple]:
+    return {identity(s, known) for s in claim["subjects"] if s["type"] in ENTITY_TYPES and s.get("evidence") is not None}
 
 
 def verdicts(labels: dict) -> dict[tuple, list]:
@@ -96,17 +132,16 @@ def verdicts(labels: dict) -> dict[tuple, list]:
     return out
 
 
-def verdict_of(judged: dict, article_id: int, ref: str, entity: tuple[str, str]) -> str | None:
-    kind, name = entity
-    return next((word for written, word in reversed(judged.get((article_id, ref), [])) if _name(kind, written) == name), None)
+def verdict_of(judged: dict, article_id: int, ref: str, entity: tuple) -> str | None:
+    return next((word for written, word in reversed(judged.get((article_id, ref), [])) if _is(entity[0], written, entity)), None)
 
 
 def signals(conn, article_ids) -> dict[tuple, dict]:
     """(article id, claim ref, entity) → its claim, for every counted signal of these articles' current claims."""
-    out = {}
+    out, known = {}, known_names(conn)
     for article_id in article_ids:
         for claim in report.claims(conn, f"c.article_id = ? AND {report.CURRENT}", (article_id,)):
-            for entity in counted(claim):
+            for entity in counted(claim, known):
                 out[(article_id, claim["ref"], entity)] = claim
     return out
 
@@ -114,7 +149,7 @@ def signals(conn, article_ids) -> dict[tuple, dict]:
 def measure(conn, labels: dict, now: datetime | None = None) -> dict:
     """measure name → value, or None when the labels say nothing about it."""
     now = now or clock.now_utc()
-    judged = verdicts(labels)
+    judged, known = verdicts(labels), known_names(conn)
     articles = produced = rejected = 0
     words: Counter = Counter()                  # verdicts of counted signals
     entities = wrong_entities = unjudged = 0
@@ -132,13 +167,13 @@ def measure(conn, labels: dict, now: datetime | None = None) -> dict:
         produced += len(stored)
         rejected += sum(c["verdict"] == "rejected" for c in stored)
         for claim in stored:
-            for entity in counted(claim):
+            for entity in counted(claim, known):
                 word = verdict_of(judged, article_id, claim["ref"], entity)
                 if word is None:
                     unjudged += 1
                 else:
                     words[word] += 1
-            for entity in _with_evidence(claim):
+            for entity in _with_evidence(claim, known):
                 word = verdict_of(judged, article_id, claim["ref"], entity)
                 if word is not None and word != "unsure":
                     entities += 1
@@ -157,12 +192,12 @@ def measure(conn, labels: dict, now: datetime | None = None) -> dict:
                 right += (claim["effect"] if claim else None) == item["effect"]
             direction = item.get("direction") or {}
             if item.get("countable") and direction:
-                have = counted(claim) if claim else set()
+                have = counted(claim, known) if claim else set()
                 for entity in item.get("entities") or []:
                     if entity.get("type") not in ("commodity", "company"):
                         continue
                     wanted_signals += 1
-                    found_signals += ((entity["type"], _name(entity["type"], entity.get("canonical"))) in have
+                    found_signals += (any(_is(entity["type"], entity.get("canonical") or "", one) for one in have)
                                       and claim["metric"] == direction.get("metric")
                                       and claim["change"] == direction.get("change"))
             if claim and item.get("event"):

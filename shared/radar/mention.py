@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import re
 
+from agents.eye.tags import tokens
 from shared.radar import aliases, checks, evidence
 
 MAX_WORDS = 6               # a name, not a sentence
 _APOSTROPHE = re.compile(r"'[^\W\d_]+")
+_NEXT_WORD = re.compile(r"(?:\s&\s|[ -])([^\W\d_]+)((?:'[^\W\d_]+)?)")
+_PLACE_ENDING = re.compile(r"'(?:[dt][ae](?:ki|n)?|y?[ae])$")          # "Şili'deki", "Peru'da": where, not who
+_OFFICERS = {"CEO", "CFO", "COO"}
 
 
 def whole(mention: str, text: str) -> bool:
@@ -47,6 +51,36 @@ def place(subject: dict, quote: str, title: str | None, source: str, article_kin
 def without_endings(name: str) -> str:
     """A proper noun as compared: "Glencore'un" is "Glencore"."""
     return _APOSTROPHE.sub("", checks.plain(name))
+
+
+def _sentence_cased(line: str) -> bool:
+    """A headline written In Title Case does not show where a name ends."""
+    return any(word[0].islower() for word in line.split())
+
+
+def longer_name(name: str, texts) -> str | None:
+    """A longer name the post writes that begins with this one ("Glencore Nickel" for "Glencore"), or None: the capitalised
+    words right after it, unless an ending closed the name first. Legal words make no other name, and neither does a listed
+    place that says where ("Glencore Şili'deki")."""
+    if not name:
+        return None
+    start = re.compile(rf"(?<![^\W_]){re.escape(name)}(?![^\W_'])")
+    for line in (checks.plain(part) for text in texts for part in (text or "").split("\n")):
+        if not _sentence_cased(line):
+            continue
+        for found in start.finditer(line):
+            end, last = found.end(), None
+            while following := _NEXT_WORD.match(line, end):
+                word, ending = following.groups()
+                if (not word[0].isupper() or word in _OFFICERS
+                        or _PLACE_ENDING.search(ending) and _named("region", word + ending)):
+                    break
+                last, end = following.end(1), following.end()
+                if ending:
+                    break
+            if last and tokens(line[found.start():last]) != tokens(name):
+                return line[found.start():last]
+    return None
 
 
 def _named(kind: str, text: str) -> set[str]:

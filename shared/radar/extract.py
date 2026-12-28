@@ -127,7 +127,8 @@ Each claim:
   subjects       [{{"type": "...", "canonical": "...", "mention": "...", "context_quote": "...", "role": "..."}}], [] when none
                  type: {", ".join(SUBJECT_TYPES)}. role: {", ".join(ROLES)}.
                  canonical: the English name. theme: {", ".join(THEMES)}. macro: {", ".join(MACRO)}. chain: {", ".join(CHAINS)}.
-                 mention: the words of this post that name it, copied exactly. A proper noun without the ending after its
+                 mention: the words of this post that name it, copied exactly, and the whole name: never shorten "Kurgu Nikel"
+                 to "Kurgu", in mention or in canonical. A proper noun without the ending after its
                  apostrophe ("Şili" from "Şili'de"); any other word whole ("Bakırda"). null when no words of the post name it.
                  context_quote: when the mention is not inside quote, the sentence that holds it, copied verbatim; it must be in
                  the same paragraph as quote. Else null.

@@ -74,6 +74,13 @@ merely close ("X Nickel" and "X") is `company_ambiguous`, keeps its own key and 
 comes from tags and SEC's list; the model is never asked for a ticker. (Stricter than the first design, which allowed close
 names: a subsidiary must never become its parent.)
 
+**A shortened name** (`company_longer_name`). The model can return "Glencore" for "Glencore Nickel" in both fields, so code
+also reads the words after the name: capitalised words that follow it make it a longer name, which keeps its own key, is not
+counted and goes to the review list as `Glencore Nickel = Glencore` when significant. An ending closes a name ("Glencore'un
+…"), legal words are not a longer name, and a listed place saying where is skipped ("Glencore Şili'deki …"). A post that
+writes the longer name once holds its short form too. This errs towards holding: a site name after a company ("Glencore
+Mutanda madeni") is held as well. Not seen: a word **before** the name, a lower-case continuation, a headline In Title Case.
+
 **Unchanged, deterministic:** quote exists and its length, `value_not_in_quote`, numbers and units, `happened_on` window,
 advice, claim count, `effect_change_mismatch` (two fields of the answer, no language involved), the direction table, combining
 and confidence.
@@ -99,6 +106,8 @@ only wait); `enrich-report --days N` includes it. Nothing is scheduled.
 
 **Decisions** are rows of `radar_mappings`, append-only, and are applied when claims are read, so the history stays and a
 decision can be corrected. They apply to every stored claim with that name; events already made are not re-clustered.
+`enrich-eval` compares a subject by its key, so a correction also changes the next evaluation; a verdict I gave on the old
+identity is not carried over (the signal asks to be judged again).
 
 ```bash
 uv run python -m shared.radar enrich-map --kind commodity --name "copper concentrate" --same commodity:copper

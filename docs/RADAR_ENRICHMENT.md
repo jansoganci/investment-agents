@@ -123,7 +123,7 @@ A call that was made still counts against the run's and the day's limits.
 | `entity_not_local` (`v2`) | the post names it, but not in or clearly around the passage (below) | flagged, not counted for it |
 | `mention_missing`, `mention_not_found`, `mention_not_local` | the words the model says name it are absent, not in the post, or not in or beside the passage | flagged, not counted for it |
 | `mention_contradicts`, `quote_names_other` | a frozen table says those words, or the passage, are about another asset (veto) | flagged, not counted for it |
-| `mention_unverified`, `company_ambiguous`, `entity_unlisted` | the name is not settled ([policy](RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names)) | flagged, not counted for it |
+| `mention_unverified`, `company_ambiguous`, `company_longer_name`, `entity_unlisted` | the name is not settled ([policy](RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names)) | flagged, not counted for it |
 | `date_implausible` | after the post or more than a year before | date cleared, flagged |
 | `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
 | `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |

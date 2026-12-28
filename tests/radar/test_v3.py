@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from agents.eye.extract import slugify
 from shared import config
 from shared.db import migrations
 from shared.radar import __main__ as cli
@@ -248,7 +249,7 @@ def test_replay_reads_v2_answers_and_keeps_their_rules(db, monkeypatch, on, meta
     built = replay.rebuild(db, target, view.cfg()["enrich"])
     [found] = report.claims(target)
     assert built.skipped == [] and found["reading"] is None and found["subjects"][0]["evidence"] == "quote"
-    assert evaluate.counted(found) == {("commodity", "copper")}
+    assert {(kind, name) for kind, name, _ in evaluate.counted(found)} == {("commodity", "copper")}
     target.close()
     assert cli.main(["enrich-replay"]) == 0
     assert "Replay of 1 stored answer(s)" in capsys.readouterr().out
@@ -357,3 +358,104 @@ def test_consumption_is_read_from_the_recorded_calls(db, monkeypatch, on, metals
 def test_the_labels_template_is_readable():
     template = json.loads((Path(config.ROOT) / "docs" / "radar_eval" / "labels.template.json").read_text(encoding="utf-8"))
     assert evaluate.verdicts(template) and evaluate.scored(template)
+
+
+# --- a part of a longer company name -----------------------------------------------------------------------------------------
+
+UNIT = "Glencore Nickel sahasında grev nedeniyle nikel üretimi durdu."
+
+
+def glencore_claim(db, monkeypatch, body, quote=None, n=1, title=None, mention="Glencore"):
+    """A post whose model answer names only "Glencore", as mention and as canonical name."""
+    quote = quote or body
+    post(db, n, body, title=title)
+    fake(monkeypatch, Model({body: answer(claim(quote, subjects=[subject("Glencore", mention, "company", "direct")]))}))
+    run(db)
+    return stored(db, n)[(n, "c1")]
+
+
+@pytest.fixture
+def parent(db):
+    tag(db, "Glencore", "company", maps_to="GLEN", us=1)
+
+
+@pytest.mark.parametrize("body, extra", [
+    (UNIT, {}),
+    ("Glencore Nickel'in sahasında grev nedeniyle nikel üretimi durdu.", {}),
+    ("Glencore-Nickel sahasında grev nedeniyle nikel üretimi durdu.", {}),
+    ("Glencore Nickel açıklama yaptı. Glencore sahasında grev nedeniyle üretim durdu.",                   # shorthand later on
+     {"quote": "Glencore sahasında grev nedeniyle üretim durdu"}),
+    ("Glencore sahasında grev nedeniyle üretim durdu.", {"title": "Glencore Nickel sahasında grev var"}),
+])
+def test_a_part_of_a_longer_name_never_becomes_the_parent(db, monkeypatch, on, parent, body, extra):
+    found = glencore_claim(db, monkeypatch, body, **extra)
+    [company] = found["subjects"]
+    assert not evaluate.counted(found) and not any(r["status"] == "confirmed" for r in impacts.impacts([found]))
+    assert company["key"] == "company:name:glencore-nickel" and found["reasons"] == ["company_longer_name"]
+    [item] = mappings.pending([found])
+    assert slugify(item["name"]) == "glencore-nickel-glencore" and item["escalate"]           # "Written = Given"
+
+
+@pytest.mark.parametrize("body", [
+    "Glencore sahasında grev nedeniyle üretim durdu.",
+    "Glencore'un Kurgu sahasında grev nedeniyle üretim durdu.",
+    "Glencore Şili'deki sahada grev nedeniyle üretimi durdurdu.",           # where, not a part of the name
+    "Glencore CEO'su üretimin grev nedeniyle durduğunu açıkladı.",
+    "Glencore Plc sahasında grev nedeniyle üretim durdu.",                  # only a legal word
+    "Ancak İsviçreli Glencore sahasında grev nedeniyle üretim durdu.",
+])
+def test_the_parent_written_by_itself_is_still_the_parent(db, monkeypatch, on, parent, body):
+    found = glencore_claim(db, monkeypatch, body)
+    assert found["reasons"] == [] and found["subjects"][0]["key"] == "company:us:GLEN" and evaluate.counted(found)
+
+
+def test_a_headline_in_title_case_names_no_longer_company(db, monkeypatch, on, parent):
+    found = glencore_claim(db, monkeypatch, "Glencore sahasında grev nedeniyle üretim durdu.", title="Glencore Üretimi Durdurdu")
+    assert found["reasons"] == [] and evaluate.counted(found)
+
+
+# --- a correction of mine and the evaluation ---------------------------------------------------------------------------------
+
+def glencore_labels(canonical):
+    return {"articles": {"1": {"set": "test", "claims": [{
+        "quote": UNIT, "entities": [{"type": "company", "canonical": canonical}], "countable": True,
+        "direction": {"metric": "supply_volume", "change": "down"}}]}},
+        "judgments": [{"article_id": 1, "claim_ref": "c1", "entity": canonical, "verdict": "right"}]}
+
+
+@pytest.mark.parametrize("target, canonical", [("company:us:GLEN", "Glencore"),                  # it was the parent
+                                               ("company:name:glencore-nickel", "Glencore Nickel")])
+def test_a_correction_changes_the_next_evaluation_and_no_history(db, monkeypatch, on, parent, target, canonical, capsys):
+    glencore_claim(db, monkeypatch, UNIT)
+    mine = glencore_labels(canonical)
+    history = lambda: rows(db, "SELECT * FROM radar_claims") + rows(db, "SELECT * FROM radar_enrichments") + rows(  # noqa: E731
+        db, "SELECT * FROM radar_event_claims")
+    before = history()
+    first = evaluate.measure(db, mine, NOW)
+    assert (first["counted_precision"], first["counted_signal_recall"]) == (None, 0)
+    argv = ["enrich-map", "--kind", "company", "--name", "Glencore Nickel = Glencore"]
+    assert cli.main(argv + ["--same", target]) == 0
+    after = evaluate.measure(db, mine, NOW)
+    assert (after["counted_precision"], after["counted_signal_recall"], after["unjudged"]) == (1, 1, 0)
+    assert cli.main(argv + ["--reset"]) == 0
+    assert evaluate.measure(db, mine, NOW) == first and history() == before
+    capsys.readouterr()
+
+
+def test_a_corrected_commodity_is_compared_as_what_it_is_now(db, monkeypatch, on, metals, capsys):
+    sentence = "Bakır konsantresi üretimi grev nedeniyle durdu."
+    post(db, 1, sentence)
+    fake(monkeypatch, Model({sentence: answer(claim(sentence, subjects=[subject("copper concentrate", "Bakır konsantresi")]))}))
+    run(db)
+    mine = {"articles": {"1": {"set": "test", "claims": [{
+        "quote": sentence, "entities": [{"type": "commodity", "canonical": "copper"}], "countable": True,
+        "direction": {"metric": "supply_volume", "change": "down"}}]}}}
+    assert evaluate.measure(db, mine, NOW)["counted_signal_recall"] == 0
+    assert cli.main(["enrich-map", "--kind", "commodity", "--name", "copper concentrate", "--same", "commodity:copper"]) == 0
+    assert evaluate.measure(db, mine, NOW)["counted_signal_recall"] == 1
+    assert "article 1 · c1 · copper ·" in "\n".join(evaluate.to_judge(db, mine))          # judged under its new identity
+    old = {**mine, "judgments": [{"article_id": 1, "claim_ref": "c1", "entity": "copper concentrate", "verdict": "wrong_entity"}]}
+    assert evaluate.measure(db, old, NOW)["unjudged"] == 1                               # a verdict on the old one is not carried
+    capsys.readouterr()
+    assert cli.main(["enrich-replay"]) == 0
+    assert "commodity:copper · price · supply · positive" in capsys.readouterr().out
