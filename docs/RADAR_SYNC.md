@@ -5,8 +5,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 [DECISIONS.md](../DECISIONS.md), 2026-12-27.
 
 **State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
-anonymous request is refused by Access and the Air's token reaches it. The first fill is running by hand (run 1 done).
-Package E is prepared in code; nothing is scheduled and sync is off (`radar.sync.enabled: false`).**
+anonymous request is refused by Access and the Air's token reaches it. The first fill completed on 2026-12-28.
+Package E enables radar.v1 in settings. Air rollout and the Hermes schedule are pending.**
 
 ## Packages
 

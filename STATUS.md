@@ -2,6 +2,8 @@
 
 Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
+2026-12-28 · Radar E (proposed). Air reported a complete first fill at 15:58 UTC and matching delivery hashes. [Enable v1](docs/RADAR_SYNC.md#scheduled-sync-package-e) in settings. Air update, manual verification and Hermes scheduling remain pending.
+
 ## Active work
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill

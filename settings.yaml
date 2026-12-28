@@ -120,11 +120,11 @@ commodity_symbols:
   hogs: HE=F
   uranium: URA        # an ETF: Yahoo has no uranium future
 
-radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Nothing is scheduled; both syncs are off.
+radar:                             # the private news feed for Decision Desk (docs/RADAR_CONTRACT.md). Scheduling is managed separately by Hermes.
   window_days: 90                  # Istanbul days shown; the local database keeps everything for good
   batch_size: 5                    # records in one batch: larger batches came close to the Worker's free CPU time (receiver: at most 25)
   sync:                            # to the cloud copy (docs/RADAR_SYNC.md). The token comes from .env, never from here
-    enabled: false                 # nothing is sent until I turn it on
+    enabled: true                  # allow radar.v1 when sync is invoked
     wait_for_eye_minutes: 45       # a scheduled sync waits this long for a running Eye pass, then sends what there is
     targets:                       # prod is in use; dev is switched off
       dev: https://radar-ingest-dev.truecost.lol

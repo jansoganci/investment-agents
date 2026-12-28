@@ -9,6 +9,8 @@ unfinished. Scope: the `radar-ingest` production Worker variable only; the code 
 `ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
 whole account).
 
+2026-12-28 · Radar E (active). Enable radar.v1 sync on invocation after the verified first fill to keep Decision Desk current. Scheduling is separate. Keep enrichment, translation and radar.v2 delivery disabled.
+
 ## 2026-12-28 | E1a: comparisons of different lengths are never mixed
 
 Status: active (my instruction; in #91, not merged).
