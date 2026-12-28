@@ -38,6 +38,15 @@ _FUTURE = re.compile(r"\b(?!gelecek (?:yıl|ay|hafta|dönem|çeyrek))(?!yiyecek|
 _ALLEGATION = re.compile(r"\b(?:iddia(?!l[ıi])\w*|öne sür\w*|söylenti\w*|doğrulanma(?:dı|mış)\w*)")
 _CAPACITY = re.compile(r"\b(?:kapasite\w*|(?:mega|giga)vat(?!\s?saat)\w*)|\b\d[\d.,]*\s?(?:mw|gw)\b")
 
+# A seen price move is judged by the words of the move itself: "faiz indirimi beklentisiyle yükseldi" was seen, "yükselecek"
+# was not. A passage that also reports the move as done ("yükseldi, sürmesi bekleniyor") stays seen.
+_MOVE = r"(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|sıçra|zayıfla|güçlen|kazan|kaybed|sür|sürdür)"
+_AHEAD = re.compile(rf"\b{_MOVE}y?(?:[ae]c[ae][kğ]|[ae]bil)\w*|\bdevam ed(?:ecek|eceğ|ebil)\w*|"
+                    r"\b(?:bekleniyor|beklenmekte|tahmin ed|öngör(?:ülüyor|üyor)|olabil)\w*")
+_DONE = re.compile(r"\b(?:(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|sıçra|zayıfla|güçlen|kazan|kaybet|kapat|kapan|kır)"
+                   r"(?:[dt][ıiuü]|m[ıiuü]ş)(?:l[ae]r)?|(?:yüksel|art|düş|geril|azal|çık|in|toparlan|tırman|sıçr|zayıfl|güçlen|"
+                   r"kazan|kaybed)[ıiuü]yor)\b")
+
 _SENTENCE = re.compile(r"[;!?]|\.\s")                      # nothing is carried across these
 _SPLIT = re.compile(r"(?:,\s|\s(?:ancak|ama|fakat|oysa|buna karşın|ve)\s|(?<=ken)\s)")
 _LIST_ITEM = 3               # a part this short with no movement word is an item of a list, not a clause of its own
@@ -121,6 +130,19 @@ def movement_problem(claim: dict) -> str | None:
     return "change_word_mismatch" if other or flat else None
 
 
+def observed_wording(claim: dict) -> list[str]:
+    """`forecast_wording` / `allegation_wording` of a price observation said as fact; nothing for any other claim."""
+    if claim.get("kind") != "observation" or claim.get("metric") != "price" or claim.get("attribution") != "fact":
+        return []
+    quote = aliases.lower_tr(claim.get("quote") or "")
+    out = []
+    if _AHEAD.search(quote) and not _DONE.search(quote):
+        out.append("forecast_wording")
+    if _ALLEGATION.search(quote):
+        out.append("allegation_wording")
+    return out
+
+
 def reasons(claim: dict) -> list[str]:
     """Every wording reason of a claim, from its quote."""
     out = []
@@ -128,7 +150,7 @@ def reasons(claim: dict) -> list[str]:
     if problem:
         out.append(problem)
     if claim.get("kind") in ("observation", "opinion"):
-        return out
+        return out + observed_wording(claim)
     parts = clauses(claim.get("quote") or "")
     named, measured = _about(claim, parts)
     text = " ".join(measured or named or parts)

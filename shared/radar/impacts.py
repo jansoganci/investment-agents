@@ -24,7 +24,7 @@ never "neutral"."""
 from __future__ import annotations
 
 from shared.radar.evidence import supported
-from shared.radar.wording import CONTRADICTED
+from shared.radar.wording import CONTRADICTED, observed_wording
 
 PRESSURE = {"supply_down": "positive", "inventory_down": "positive", "demand_up": "positive",
             "supply_up": "negative", "inventory_up": "negative", "demand_down": "negative"}
@@ -41,7 +41,7 @@ _RANK = {"low": 0, "medium": 1, "high": 2}
 def confidence(claim: dict) -> str:
     """A rule, not a model's opinion of itself."""
     if (claim["verdict"] == "flagged" or claim["attribution"] in ("forecast", "allegation", "opinion")
-            or claim["state"] == "forecast" or not claim["source_name"]):
+            or claim["state"] == "forecast" or not claim["source_name"] or observed_wording(claim)):
         return "low"
     if claim["state"] in ("planned", "proposed"):
         return "medium"
@@ -50,7 +50,8 @@ def confidence(claim: dict) -> str:
 
 def status(claim: dict) -> str:
     """What kind of signal the claim is: the model's own fields, overruled by what the words of its passage say."""
-    said = set(claim.get("reasons") or ())
+    # the wording of a price observation is read here too: claims stored before that check carry no reason for it
+    said = set(claim.get("reasons") or ()) | set(observed_wording(claim))
     if claim.get("reading") == "inferred":
         return "hypothesis"
     if claim["attribution"] == "allegation" or "allegation_wording" in said:
