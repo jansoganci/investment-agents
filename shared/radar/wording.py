@@ -34,10 +34,14 @@ _EFFECT_METRIC = {"supply": "supply_volume", "demand": "demand_volume", "invento
 _FORECAST = re.compile(r"\b(?:bekleniyor|beklenmekte\w*|olasılı\w*|beklentisi(?:yle)?\b|öngör(?:ülüyor|üyor|üldü|dü)\w*|"
                        r"tahmin (?:ediliyor|ediyor|edildi|etti)\w*|olabil\w*|\w+[ae]bil(?:ir|ecek|eceğ)\w*|olası\b|muhtemel\w*|"
                        r"tehdit\w*|riski?\b|risk altında|endişe\w*|kaygı\w*)")
-# "koklaşabilir kömür", "yenilenebilir enerji": an adjective that ends like "may", written before what it describes, says nothing
-# about the future. The same word closing its clause ("anlaşma yenilenebilir") is still "may".
-_ADJECTIVE = re.compile(r"\b(?:koklaş|yenilen|sürdürül|kullanıl|yenil|ekil)[ae]bilir(?:li[kğ]\w*|"
-                        r"(?!di|se|ken|miş)\w*(?=\s+(?!m[ıi]\b|de(?:di|nil|niyor)|diy|ancak\b|ama\b|fakat\b)\w))")
+# "koklaşabilir kömür", "yenilenebilir enerji": an adjective that ends like "may" says nothing about the future. Only these pairs
+# of adjective and noun are known as one; the same word anywhere else ("anlaşma yenilenebilir", "kullanılabilir ve …") is "may".
+_COMMODITY = "|".join(re.escape(name) for _, turkish in aliases.COMMODITIES.values() for name in turkish)
+_ADJECTIVE = re.compile(
+    r"\b(?:koklaşabilir(?= kömür)|yenilenebilir(?= (?:enerji|elektrik|kaynak|güç\b|gücü|yakıt))|"
+    r"sürdürülebilir(?= (?:havacılık|yakıt|enerji|tarım|büyüme|kalkınma))|"
+    rf"kullanılabilir(?= (?:(?:{_COMMODITY}) )?(?:stok|rezerv))|yenilebilir(?= yağ(?!m|ış))|ekilebilir(?= (?:arazi|alan|toprak))|"
+    r"yenilenebilirler(?:in|i|e|de|den|deki)\b|(?:yenilen|sürdürül)ebilirli[kğ]\w*|kullanılabilirli[kğ]\w*)")
 _FUTURE = re.compile(r"\b(?!gelecek (?:yıl|ay|hafta|dönem|çeyrek))(?!yiyecek|içecek|alacak)\w{2,}[ae](?:cak|cek|cağ|ceğ)\w*")
 _ALLEGATION = re.compile(r"\b(?:iddia(?!l[ıi])\w*|öne sür\w*|söylenti\w*|doğrulanma(?:dı|mış)\w*)")
 _CAPACITY = re.compile(r"\b(?:kapasite\w*|(?:mega|giga)vat(?!\s?saat)\w*)|\b\d[\d.,]*\s?(?:mw|gw)\b")
@@ -171,10 +175,12 @@ def reasons(claim: dict) -> list[str]:
         return out + observed_wording(claim)
     parts = clauses(claim.get("quote") or "")
     named, measured = _about(claim, parts)
-    text = " ".join(measured or named or parts)
     if claim.get("attribution") == "fact" and claim.get("state") == "happened":
-        for word in set(_ADJECTIVE.findall(aliases.lower_tr(claim.get("quote") or ""))):    # there the commas still stand
-            text = re.sub(rf"\b{word}\b", " ", text)
+        chosen = measured or named or parts
+        # each adjective is blanked where it stands, in the whole passage: a clause no longer shows the comma after a word. One word
+        # for one word, so the clauses are cut at the same places
+        blanked = clauses(_ADJECTIVE.sub("_", aliases.lower_tr(claim.get("quote") or "")))
+        text = " ".join(bare for part, bare in zip(parts, blanked, strict=True) if part in chosen)
         if _FORECAST.search(text) or _FUTURE.search(text):
             out.append("forecast_wording")
     if claim.get("attribution") == "fact" and _ALLEGATION.search(aliases.lower_tr(claim.get("quote") or "")):
