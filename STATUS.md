@@ -4,6 +4,13 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+`radar.v2` integration (2026-12-28): **proposed**, pull request open, not merged; tested locally with made-up data; **not
+live**. Migration 0002 in the D1 migration directory (not applied), local database step 26, combined Worker as `main` (not
+deployed), `enrich-sync` command and switches (both off), news-first guard. Cloudflare was only read
+([preflight](docs/RADAR_EXPORT_V2.md#preflight)): the first news fill is unfinished, Decision Desk has no D1 binding, and the
+dev database and Worker no longer exist. Next: independent review, then the [rollout](docs/RADAR_EXPORT_V2.md#rollout), one
+approval a step.
+
 Daily Radar E1a (enrichment engine, shadow mode): engine and Codex CLI executor **merged** (#81, #82). First live test on the
 Air, Run #2434 (owner's report, 2026-12-28): 5 articles, 6 calls, 36 claims, 15 accepted, 21 flagged, 17 events, 2 waiting.
 Deterministic quality fixes and offline replay **merged** ([#83](https://github.com/jansoganci/investment-agents/pull/83));

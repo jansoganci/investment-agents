@@ -1,6 +1,6 @@
--- PROPOSED D1 migration for radar.v2 (docs/RADAR_EXPORT_V2.md). It lives here, outside `migrations/`, so that nothing applies
--- it by accident; integration moves it to cloud/radar-ingest/migrations/. Only new tables and new `meta` keys: nothing of
--- radar.v1 changes. Disposable like the rest of the cloud copy: the Air can rebuild it.
+-- D1 tables of radar.v2 (docs/RADAR_EXPORT_V2.md). Only new tables and new `meta` keys: nothing of radar.v1 changes, and the
+-- radar.v1 Worker runs as before with these tables there. Disposable like the rest of the cloud copy: the Air can rebuild it.
+-- A file here says what the database should hold, not what it holds: applying it is its own, approved step (Integration).
 
 INSERT INTO meta (key, value) VALUES ('enrich_schema_version', '2'), ('enrich_epoch', lower(hex(randomblob(8)))),
     ('enrich_watermark', ''), ('enrich_paused', '0');

@@ -3,12 +3,14 @@
 What the AI enrichment found, projected into the cloud copy for the frontend. News itself stays `radar.v1`
 ([RADAR_CONTRACT.md](RADAR_CONTRACT.md), [RADAR_SYNC.md](RADAR_SYNC.md)); `radar.v2` only adds beside it.
 
-**State: built and tested locally. Not wired in, not deployed, no cloud operation made.** The tables, routes and local ledger
-below exist only as files until the [integration steps](#integration) are done.
+**State (2026-12-28): wired into the code and tested locally with made-up data; off; not deployed.** No cloud resource was
+changed and nothing ran on the Air. The D1 tables and the `radar.v2` routes are not on Cloudflare until the
+[rollout](#rollout) is done.
 
 Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables) · [Records](#records) ·
-[Queries](#queries) · [Synchronization](#synchronization) · [Cost](#cost) · [Limitations](#limitations) ·
-[Integration](#integration)
+[Queries](#queries) · [Synchronization](#synchronization) · [Switches and commands](#switches-and-commands) ·
+[Cost](#cost) · [Limitations](#limitations) · [Integration](#integration) · [Preflight](#preflight) · [Rollout](#rollout) ·
+[Rollback](#rollback) · [Tests](#tests)
 
 ## Rules for the frontend
 
@@ -38,7 +40,8 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
 
 ## Tables
 
-D1, `cloud/radar-ingest/src/enrichment/migrations/0002_enrichment.sql` (proposed).
+D1, [`cloud/radar-ingest/migrations/0002_enrichment.sql`](../cloud/radar-ingest/migrations/0002_enrichment.sql) (not yet applied
+to `radar-prod`).
 
 | Table | One row per | Key | Read it for |
 |---|---|---|---|
@@ -109,7 +112,8 @@ one of the four. Themes, macro items and value chains are not exported. A reject
 
 ## Queries
 
-The frontend has no read API yet (as for `radar.v1`); these are what one would run. `?1` is a bound value.
+The read API is Decision Desk's (`/api/radar/v2/*`, its `sunucu/radar-api.js`); these show what the tables answer.
+`?1` is a bound value.
 
 ```sql
 -- What moves a commodity, column by column, last 7 days. GROUP BY keeps the columns apart.
@@ -138,8 +142,14 @@ A signal of `signals` does not carry `claims`; read them from the owner's `body`
 ## Synchronization
 
 ```text
-Air: SQLite -> projection -> records that changed -> batches -> /v2/enrichment/* -> D1 -> commit
+Air: SQLite -> radar.v1 sync, committed as complete
+          -> projection -> records that changed -> batches -> /v2/enrichment/* -> D1 -> commit
 ```
+
+**News first.** Nothing of `radar.v2` is sent or repaired unless the cloud's newest `radar.v1` sync is complete
+(`GET /v1/state`: its watermark is the last complete sync). A failed, interrupted, limited or paused news sync and an
+unfinished first fill all keep it back. The command adds a second guard: it starts `radar.v2` only after the `radar.v1` run of
+the same command completed.
 
 Same Worker, Access service token and database binding as `radar.v1` (its `--init` must have run). Own routes, watermark,
 epoch, pause switch, delivery ledger and daily write share.
@@ -157,6 +167,7 @@ epoch, pause switch, delivery ledger and daily write share.
 | correction, reclassification, link removed, newer answer | the record is sent again whole and replaces its index rows; a record that no longer holds is removed as `retracted` |
 | left the 90-day window | removed as `expired`; the Worker believes it only if the stored day is old |
 | nothing changed | nothing is sent: an unchanged record has the same hash |
+| the newest news sync is not complete | nothing is sent; one line says so |
 | the same batch twice, or a lost answer | recognized by `batch_id`; nothing is written or charged twice |
 | interrupted | what was accepted stays recorded; the next run sends the rest; the sync counts as complete only after a commit with `complete: true` |
 | cloud database rebuilt | new epoch: everything goes again |
@@ -168,7 +179,7 @@ A sender against an old Worker gets 404 and sends nothing; a new Worker without 
 `radar.v2` routes and serves `radar.v1` as before.
 
 **Refusals** beyond `radar.v1`'s: 409 `retraction_limit` (more retractions in a day than 50, or a fifth of the records), 429
-`write_budget`, 507 `storage_full` (only removals are taken), 503 `schema`.
+`write_budget`, 507 `storage_full` (only removals are taken), 503 `schema` (told at once, not retried as an outage).
 
 **Privacy.** The sender reads the database through an SQLite authorizer that refuses article text and title, every quotation
 column, the stored model answer and every portfolio table. The contract has no free-text field.
@@ -176,6 +187,40 @@ One fixed query is the exception: it hands the passage of a price observation to
 ([`wording.py`](../shared/radar/wording.py)) inside SQLite and gets back only reason codes (`forecast_wording`,
 `allegation_wording`), so that a claim stored before that check is classified here as it is in the report. No passage is
 kept or sent.
+
+## Switches and commands
+
+Both switches are in `settings.yaml`, `radar.enrich_sync`, and both are **off**. `radar.sync.enabled` must be on as well.
+
+| Switch | When true |
+|---|---|
+| `enabled` | `radar.v2` may be sent, by hand with `enrich-sync` |
+| `after_sync` | an ordinary `sync` (also `--quiet`) goes on with `radar.v2` once `radar.v1` is complete; needs `enabled` |
+
+```text
+python -m shared.radar enrich-sync --target dev|prod              radar.v1, then radar.v2
+python -m shared.radar enrich-sync --target dev|prod --verify     compare the cloud with the delivery record; reads only
+python -m shared.radar enrich-sync --target dev|prod --repair     radar.v1, then make the cloud's radar.v2 copy match
+python -m shared.radar.export_v2 [--out FILE]                     look at what would go; no network
+```
+
+`sync --init`, `--verify` and `--repair` are `radar.v1` only. `radar.v2` needs no init of its own: it uses the database
+identity that `sync --init` set.
+
+`radar.v2` is its own job (`radar-enrich-sync` in `runs`, lock `radar-enrich-sync.lock` inside the `radar-sync.lock` of the
+command). Its failure never marks the news sync as failed. With `--quiet`, an unreachable receiver is reported the third time
+in a row, anything else at once.
+
+**Recovery**
+
+| Situation | Do |
+|---|---|
+| interrupted run, lost answer, a reached daily limit | nothing: the next run sends the rest |
+| `--verify` shows differences | check that this is the right database, then `--repair` |
+| cloud database rebuilt | `sync --init`, then `sync` (`radar.v1` first, over as many days as it needs), then `enrich-sync`; the new epoch sends everything again |
+| restored or older local database | `--verify`; `--repair` removes what only the cloud has, at most 1 record in 20 a run |
+| `no radar.v2 routes` | the deployed Worker is `radar.v1` only: [rollout](#rollout) step 3 |
+| `schema` | migration 0002 is not on that D1 database: rollout step 2 |
 
 ## Cost
 
@@ -232,24 +277,84 @@ or repair (up to 20,000 rows a day) enrichment can be refused and goes the next 
 
 ## Integration
 
-Nothing here is done by this branch. In this order:
+Done in the repository (2026-12-28), with nothing applied or deployed:
 
-1. **D1:** move `src/enrichment/migrations/0002_enrichment.sql` to `cloud/radar-ingest/migrations/` and update the two test
-   paths (`tests/radar/export_v2/serve.mjs`, `worker.test.mjs`). Tried: the `radar.v1` tests pass with it there.
-2. **Local database:** add `shared/radar/export_v2/ledger.sql` as the next step of `shared/db/migrations.py` (26, after
-   `extract.v3`'s step 25); update the latest step in `tests/test_db.py`; point `tests/radar/export_v2/helpers.install_ledger` at it.
-3. **Worker:** set `main` in `wrangler.jsonc` to `src/enrichment/entry.js`; upload the new modules; optionally set
-   `ENRICH_DAILY_WRITE_LIMIT`, `ENRICH_MAX_DB_BYTES`.
-4. **Settings and command:** add `radar.enrich_sync` to `settings.yaml`; add a command in `shared/radar/__main__.py`
-   (`sync.sync`, `sync.verify`, `sync.repair`) behind its own `enabled: false` switch.
-5. **Schedule:** run it after the `radar.v1` sync, never before.
-6. **Records:** STATUS.md and DECISIONS.md.
+| | Where |
+|---|---|
+| D1 migration 0002 in the migration directory | `cloud/radar-ingest/migrations/` |
+| local database step 26, `radar_enrich_deliveries` | `shared/db/migrations.py` |
+| combined `radar.v1` + `radar.v2` Worker as `main` | `cloud/radar-ingest/wrangler.jsonc` → `src/enrichment/entry.js` |
+| switches, commands, news-first guard, verify and repair | `settings.yaml`, `shared/radar/__main__.py`, `shared/radar/export_v2/sync.py` |
 
-Before switching on, look at
-`uv run python -m shared.radar.export_v2 --out FILE` (reads only, sends nothing) and count events per article for a few days.
+**The local step applies itself:** any command that writes upgrades the database when it starts (after a copy in
+`pre-upgrade/`). Updating the Air to this code therefore adds step 26, and every earlier step it does not have yet.
 
-**Undo:** set `main` back to `src/index.js`. The new tables can stay or be dropped; the cloud copy is rebuilt from the Air.
-The local ledger table is append-only and harmless if unused.
+## Preflight
+
+Read-only, 2026-12-28, through the Cloudflare connector (GET requests and `SELECT` statements; nothing was changed).
+
+| Checked | Found |
+|---|---|
+| D1 `radar-prod` | EEUR, 5.2 MB, only `0001_init.sql` applied; its schema equals the file |
+| 0002 against it | adds 7 tables, 4 indexes, 4 triggers and 4 `meta` keys; no name is taken; nothing existing changes |
+| Data | 1,940 items, 7,488 entities, 0 days, 2 syncs, **none complete**: the first fill is unfinished |
+| Worker `radar-ingest` | the 4 modules equal `main` (`75b9908`); live version `ca8007a2-47f3-4cba-94d9-214b05a1497a` |
+| Bindings | `DB` → `radar-prod`; `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ACCESS_CLIENT_ID`, `ALLOWED_HOST`; no optional limit set |
+| Exposure | custom domain only; `workers.dev`, preview URLs, routes and cron off; Access app with one service-token policy |
+| Automatic deploy | no build trigger on the Worker: a merge deploys nothing |
+| Dev | the D1 `radar-dev` and the Worker `radar-ingest-dev` **no longer exist** (404); its Access app and token still do |
+| Decision Desk (Pages) | deployed at `7f5488e` with the `radar.read.v2` routes; **no D1 binding and no Access values**, so they answer 503 |
+
+**Quotas** (Workers Free, shared by the whole account, use of the last 8 days):
+
+| Limit a day | Free | Seen | `radar.v2` adds |
+|---|---|---|---|
+| Worker requests | 100,000 | about 5,000 | a few hundred at most |
+| D1 rows written | 100,000 | about 2,000; 25,000 on the first-fill day | 3,000–10,000 (table above) |
+| D1 rows read | 5 million | about 2.5 million, almost all from other projects | 20,000–32,000 |
+| D1 storage | 5 GB, 500 MB a database | about 20 MB in all | 122–200 MB after 90 days |
+
+The account's plan could not be read through the connector (403); that it is Workers Free rests on the owner's dashboard check
+of 2026-12-27. Read it again before the rollout.
+
+## Rollout
+
+Each step is its own approval. **None is done.**
+
+1. **Finish the `radar.v1` first fill** (by hand, [RADAR_SYNC.md](RADAR_SYNC.md#first-fill)). Until a sync is committed as
+   complete, the guard sends nothing of `radar.v2`.
+2. **D1:** note the Time Travel bookmark, then apply `0002_enrichment.sql` to `radar-prod` and record it in `d1_migrations`
+   (`wrangler d1 migrations apply radar-prod --remote --env production`, or by hand through the connector as for 0001). The
+   `radar.v1` Worker ignores the new tables.
+3. **Worker:** upload the 8 modules of `src/` under their paths (`enrichment/entry.js` as main module, `../index.js` beside the
+   folder), with `compatibility_date` `2026-12-01`, the `DB` binding, and `keep_bindings: ["plain_text"]` so that the values set
+   on the Worker stay. **Do not use `wrangler deploy`:** it would replace them with the empty ones of `wrangler.jsonc`.
+   Then check: an anonymous request still gets Access's 401; `sync --target prod --verify` still matches.
+4. **Air:** update the code (database step 26, with its `pre-upgrade/` copy).
+5. **Look before sending:** `python -m shared.radar.export_v2 --out FILE`, and count events per article for a few days.
+6. **One run by hand:** `radar.sync.enabled` and `radar.enrich_sync.enabled` true, `enrich-sync --target prod`, then
+   `--verify`. Read the Worker's CPU time and D1's row counts before going on.
+7. **Decision Desk:** bind `radar-prod` as `RADAR_DB` in production with `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` (its own
+   repository and approval), then look at the page with real data.
+8. **Automatic, last:** `after_sync: true` in a pull request of its own, and only then the Hermes job of
+   [RADAR_SYNC.md](RADAR_SYNC.md#scheduled-sync-package-e).
+
+`radar.v2` shows something only if enrichment runs on the Air (`radar.enrich`, off; [RADAR_ENRICHMENT.md](RADAR_ENRICHMENT.md)).
+This branch does not turn it on and makes no AI call.
+
+## Rollback
+
+| Undo | How | Effect |
+|---|---|---|
+| sending | `radar.enrich_sync.after_sync: false`, or `enabled: false` | stops at once; `radar.v1` goes on |
+| receiving | `UPDATE meta SET value = '1' WHERE key = 'enrich_paused'` on D1 | `radar.v2` writes answer 423; `radar.v1` goes on |
+| Worker | deploy the earlier version again (`ca8007a2-…` above: dashboard → Deployments, or `POST …/deployments`) | `radar.v1` only; code, values and binding of that version |
+| D1 | **leave the tables**: harmless to `radar.v1`. To remove them, drop `signals`, `event_articles`, `event_entities`, `events`, `analyses`, `enrich_batches`, `enrich_syncs`, delete the `meta` keys `enrich_%` and the `d1_migrations` row of 0002 | only after the Worker is back on `radar.v1` or `radar.v2` is off |
+| Air database | nothing to undo: step 26 only adds a table. To run older code, it may stay | older code ignores it |
+| code | revert the pull request | the migration file leaves the directory; a database that has it keeps it |
+
+Cloudflare keeps a Worker version for 30 days. D1 Time Travel (7 days on Free) restores the **whole** database, news included;
+since the cloud copy can be rebuilt from the Air, it is the last resort.
 
 ## Tests
 
@@ -258,3 +363,10 @@ uv run pytest -q tests/radar/export_v2
 ```
 
 The end-to-end tests run the real Worker code on Node 22.13 or newer with its SQLite; without Node they are skipped.
+`test_command.py` drives the command through both syncs, the guard, verify and repair, and against today's `radar.v1`-only
+Worker and a database without 0002. All records are made up.
+
+Checked once by hand on 2026-12-28 in the local emulator (`wrangler` 4.177.0, workerd, local D1; not part of the suite):
+`wrangler d1 migrations apply` takes 0001 and 0002; `wrangler deploy --dry-run` bundles the entry (59 KiB); workerd loads the 8
+modules under their repository paths; the client's news-first guard, sync, verify and a correction work; `sync_closed`,
+`stale`, `removal_refused`, `retraction_limit`, `write_budget` and the pause reach the client as such.

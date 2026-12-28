@@ -1,10 +1,10 @@
 // The intended settings of the two Workers (docs/RADAR_SYNC.md, "What exists"). Both were uploaded by hand through the
-// Cloudflare connector, not from this file. `wrangler deploy` would attach a host name at once, before anything guards it, so
-// do not run it. Dev is switched off; production has no address until its Access application exists. The empty values are set
-// on the Worker itself; a Worker with a missing value refuses every request.
+// Cloudflare connector, not from this file. Do not run `wrangler deploy`: it attaches the host name as written here, and it
+// would replace the values set on the Worker with the empty ones below, after which the Worker refuses every request. Dev is
+// switched off. `main` is the entry with radar.v1 and radar.v2 (docs/RADAR_EXPORT_V2.md, "Integration").
 {
   "name": "radar-ingest",
-  "main": "src/index.js",
+  "main": "src/enrichment/entry.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,

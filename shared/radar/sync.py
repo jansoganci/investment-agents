@@ -56,6 +56,7 @@ EXPLAIN = {
     "removal_refused": "A removal that age does not explain. Run sync --verify.",
     "contract": "The receiver does not accept a record. Nothing is skipped; this has to be fixed.",
     "paused": "The receiver is paused.",
+    "schema": "The cloud database lacks the tables of this version (migration 0002).",
 }
 
 
@@ -92,7 +93,7 @@ class Http:
                 status, code = exc.code, _code(exc)
                 if 300 <= status < 400 or status in (401, 403):
                     raise Refused(status, "unauthorized") from None
-                if status < 500 or status == 507 or code == "config":
+                if status < 500 or status == 507 or code in ("config", "schema"):
                     raise Refused(status, code) from None
                 problem = f"HTTP {status}"
             except (OSError, ValueError, http.client.HTTPException) as exc:          # no network, a cut connection, or an answer that is not ours
@@ -357,11 +358,11 @@ def repair(conn, transport, target: str, now: datetime | None = None) -> Report:
     return report
 
 
-def failures_in_a_row() -> int:
-    """How many of the newest `radar-sync` runs ended in an error."""
+def failures_in_a_row(job: str = JOB) -> int:
+    """How many of the newest runs of `job` ended in an error."""
     conn = dbmod.connect_readonly()
     try:
-        rows = conn.execute("SELECT status FROM runs WHERE job = ? ORDER BY id DESC LIMIT 3", (JOB,)).fetchall()
+        rows = conn.execute("SELECT status FROM runs WHERE job = ? ORDER BY id DESC LIMIT 3", (job,)).fetchall()
     finally:
         conn.close()
     count = 0

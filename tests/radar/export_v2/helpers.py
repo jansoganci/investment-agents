@@ -4,7 +4,7 @@ engine stores and the cloud must never see carries SECRET, so one search finds a
 import json
 from pathlib import Path
 
-from shared.radar.export_v2 import ledger
+from shared import config
 from tests.radar.helpers import article
 
 SECRET = "SECRET"
@@ -13,9 +13,15 @@ WORKER = ROOT / "cloud" / "radar-ingest"
 FIXTURES = Path(__file__).with_name("fixtures")
 
 
-def install_ledger(db):
-    """The proposed step of ledger.sql, on a throwaway database."""
-    db.executescript(ledger.SCHEMA.read_text(encoding="utf-8"))
+def enrich_settings(monkeypatch, **values):
+    """The `radar.enrich_sync` block of settings.yaml with these values changed."""
+    real = config.settings
+
+    def patched():
+        data = real()
+        radar = {**data["radar"], "enrich_sync": {**data["radar"]["enrich_sync"], **values}}
+        return {**data, "radar": radar}
+    monkeypatch.setattr(config, "settings", patched)
 
 
 def post(db, n, day=26, month=12, **kwargs):

@@ -608,3 +608,12 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | sorulacaklar kuyruğu (adı verilen makaleler) | `radar_queue` | veritabanı adımı 24 |
 | her çağrının tüketimi | `radar_executor_calls` | veritabanı adımı 24 |
 | bir çalıştırmadaki model çağrısı sınırı | `max_calls_per_run` · `--max-calls` | `radar.enrich`, `shared/radar/calls.py` |
+
+## Kod ve veritabanı adları (radar.v2 bağlantısı, 2026-12-28)
+
+| Türkçe | Kodda | Nerede |
+|---|---|---|
+| zenginleştirmenin buluta gönderilmesi | `python -m shared.radar enrich-sync` · iş adı `radar-enrich-sync` · kilit `radar-enrich-sync.lock` | `docs/RADAR_EXPORT_V2.md` |
+| gönderme anahtarları (ikisi de kapalı) | `radar.enrich_sync`: `enabled` (elle) · `after_sync` (haber eşitlemesinin ardından kendiliğinden) | `settings.yaml` |
+| alıcının teslim aldığı `radar.v2` kayıtları | `radar_enrich_deliveries` · `kind`: `event` / `analysis` · `op`: `upsert` / `remove` | veritabanı adımı 26 |
+| önce haber kuralı | bulutta son `radar.v1` eşitlemesi tamamlanmadan `radar.v2` gönderilmez | `shared/radar/export_v2/sync.py` |

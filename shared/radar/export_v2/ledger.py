@@ -1,15 +1,13 @@
-"""The sender's record of what was acknowledged (`ledger.sql`). A batch is recorded only after the receiver accepted it."""
+"""The sender's record of what was acknowledged (database step 26). A batch is recorded only after the receiver accepted it."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 
 from shared import clock
 from shared.radar.changes import record_hash
 from shared.radar.export_v2.delta import BATCH_WRITES, Batch, Held
 
-SCHEMA = Path(__file__).with_name("ledger.sql")
 TABLE = "radar_enrich_deliveries"
 
 
@@ -17,7 +15,7 @@ class Ledger:
     def __init__(self, conn):
         """`conn` is a write connection; only this table is written."""
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (TABLE,)).fetchone():
-            raise LedgerMissing(f"this database has no {TABLE} table (docs/RADAR_EXPORT_V2.md, Integration)")
+            raise LedgerMissing(f"this database has no {TABLE} table. Run: uv run python -m shared.db upgrade")
         self.conn = conn
 
     def held(self, target: str) -> dict:

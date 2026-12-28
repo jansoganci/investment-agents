@@ -1,8 +1,9 @@
-"""Sends what the cloud copy lacks of `radar.v2`, after the news itself (`shared/radar/sync.py`, unchanged). Same receiver,
-same service token, same database identity; its own routes, tables, watermark, delivery record and daily share of writes.
+"""Sends what the cloud copy lacks of `radar.v2`, after the news itself (`shared/radar/sync.py`). Same receiver, same service
+token, same database identity; its own routes, tables, watermark, delivery record and daily share of writes. Off unless
+`radar.enrich_sync.enabled` is true (docs/RADAR_EXPORT_V2.md).
 
-A batch is recorded as delivered only after the receiver accepted it, so whatever fails is sent again. A sync is closed with a
-commit. Nothing calls this yet: wiring it in is an integration step (docs/RADAR_EXPORT_V2.md)."""
+Nothing is sent unless the cloud says its newest `radar.v1` sync is complete. A batch is recorded as delivered only after the
+receiver accepted it, so whatever fails is sent again. A sync is closed with a commit."""
 
 from __future__ import annotations
 
@@ -18,12 +19,16 @@ from shared.radar.export_v2 import contract, delta, project, source
 from shared.radar.export_v2.ledger import Ledger
 from shared.radar.lock import single_run
 
+JOB = "radar-enrich-sync"
 LOCK_FILE = "radar-enrich-sync.lock"
 PATH = "/v2/enrichment"
-# `radar.enrich_sync` in settings.yaml may change these once it exists. The write limit covers new records and, after 90 days,
-# the removal of the old ones; the receiver's 25,000 rows a day, shared with the news, stay the ceiling of both together.
-DEFAULTS = {"batch_size": 5, "max_batch_bytes": 200_000, "daily_write_limit": 12_000, "daily_request_limit": 400}
+# `radar.enrich_sync` in settings.yaml. `enabled` switches radar.v2 on at all, `after_sync` lets an ordinary radar.v1 sync
+# continue with it; both are off unless set. The write limit covers new records and, after 90 days, the removal of the old
+# ones; the receiver's 25,000 rows a day, shared with the news, stay the ceiling of both together.
+DEFAULTS = {"enabled": False, "after_sync": False, "batch_size": 5, "max_batch_bytes": 200_000, "daily_write_limit": 12_000,
+            "daily_request_limit": 400}
 QUOTAS = ("write_budget", "d1_quota")
+NEWS_FIRST = "radar.v2 waits: the cloud's newest radar.v1 sync is not complete."
 
 
 def settings() -> dict:
@@ -61,6 +66,14 @@ def _state(conn, transport) -> dict:
     if not re.fullmatch(r"[0-9a-f]{16}", str(state.get("epoch"))):
         raise radar_sync.SyncError("the receiver's answer is not understood; nothing was sent")
     return state
+
+
+def _news_complete(transport) -> bool:
+    """The newest radar.v1 sync the receiver has seen was committed as complete. An interrupted one, one cut short by a limit
+    and a first fill that is still under way are not."""
+    state = transport("GET", "/v1/state")
+    done = (state.get("last_complete") or {}).get("sync_id")
+    return bool(done) and done == state.get("watermark")
 
 
 def _later(state: dict, now: datetime) -> datetime:
@@ -115,6 +128,9 @@ def _run(conn, transport, target: str, now: datetime | None, rules, *, repair: b
         state = _state(conn, transport)
         if state.get("paused"):
             report.notes.append("The receiver is paused; nothing was sent.")
+            return report
+        if not _news_complete(transport):
+            report.notes.append(NEWS_FIRST)
             return report
         now = _later(state, now)
         current = projection(now, rules)

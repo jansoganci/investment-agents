@@ -11,7 +11,6 @@ import { CLIENT, HOST, makeAccess, makeD1, makeEnv } from "../../../cloud/radar-
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("./fixtures/consumer_example.json"));
 const CASES = JSON.parse(read("./fixtures/contract_cases.json"));
-const MIGRATION = read("../../../cloud/radar-ingest/src/enrichment/migrations/0002_enrichment.sql");
 const SOURCE = "0123456789abcdef0123456789abcdef";
 const NOW = new Date("2026-12-27T18:00:00Z");
 
@@ -38,8 +37,7 @@ for (const [on, check] of [["batch", checkBatch], ["commit", checkCommit]]) {
 }
 
 async function setup({ migrate = true, claim = true } = {}) {
-  const DB = makeD1();
-  if (migrate) DB.raw.exec(MIGRATION);
+  const DB = makeD1(migrate ? {} : { upTo: "0001_init.sql" });
   if (claim) DB.raw.prepare("INSERT INTO meta (key, value) VALUES ('source_id', ?)").run(SOURCE);
   const access = await makeAccess(() => NOW);
   const env = makeEnv(DB);
