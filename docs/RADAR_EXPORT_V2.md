@@ -27,8 +27,9 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
    or periods disagree ([`extract.v4`](RADAR_EXTRACT_V4.md#3-what-code-does-with-it)). Show each row with its own claims; do
    not keep only one and do not add them up.
 10. **Read the scope codes in `flags`** before comparing two claims: `scope_subtype` / `scope_input` / `scope_derivative`,
-    `scope_market_<region>` (`scope_market_other`: compare with nothing) and `scope_vs_<comparison>`. Claims of different
-    codes neither oppose nor contradict each other, and a claim of a product says nothing about the whole commodity.
+    `scope_market_<region>` (`scope_market_other`: compare with nothing) and `scope_vs_<comparison>` (`previous_day`,
+    `previous_week`, `previous_month`, `previous_quarter`, `year_earlier`, …; `scope_vs_previous_period` is a length the
+    post does not say: compare with nothing). Claims of different codes neither oppose nor contradict each other, and a claim of a product says nothing about the whole commodity.
 
 | `family` | Means | Counted |
 |---|---|---|

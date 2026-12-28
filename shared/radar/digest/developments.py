@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from agents.eye import report as eye
 from shared import clock
-from shared.radar import aliases, events, impacts
+from shared.radar import aliases, events, extract, impacts
 from shared.radar.digest import source, words
 from shared.radar.digest.topics import current_claims
 from shared.radar.evidence import supported
@@ -100,7 +100,9 @@ def _commodities(claim: dict) -> list[str]:
 RELATION = {"subtype": "alt ürün", "input": "girdi", "derivative": "türev"}
 
 
-PERIOD = {"previous_period": "önceki döneme göre", "year_earlier": "geçen yıla göre",
+PERIOD = {"previous_day": "önceki güne göre", "previous_week": "önceki haftaya göre", "previous_month": "önceki aya göre",
+          "previous_quarter": "önceki çeyreğe göre", "previous_period": "süresi belirsiz döneme göre",
+          "year_earlier": "geçen yıla göre",
           "year_to_date": "yıl başından bu yana", "forecast": "tahmine göre", "plan": "plana göre"}
 
 
@@ -139,7 +141,10 @@ def _driver(claim: dict) -> str | None:
 
 def _sides(claim: dict) -> list[tuple]:
     """(commodity, market, comparison): what a driver's direction is said of. Other markets or periods contradict nothing."""
-    return [(name, impacts.market(claim), claim.get("compared_to")) for name in _commodities(claim)]
+    compared = claim.get("compared_to")
+    if compared == extract.UNSTATED:                # not known to be the same period as any other: it opposes nothing
+        compared = f"{compared} #{claim['id']}"
+    return [(name, impacts.market(claim), compared) for name in _commodities(claim)]
 
 
 def _opposed(claims: list[dict]) -> set[tuple]:
@@ -368,12 +373,14 @@ def _signals(conn, window, articles, out: Findings) -> None:
         if (status == "confirmed" and claim["kind"] == "observation" and claim["metric"] == "price" and len(names) == 1
                 and claim["change"] in ("up", "down", "unchanged") and not CONTRADICTED & set(claim["reasons"])):
             label = _limited(names[0], claim, measured=True)
-            moves[(label, claim["change"])] = (label, {"up": "↑", "down": "↓"}.get(claim["change"], "→"),
-                                                  words.clean(claim["value_text"], 20) or None, claim["article_id"])
+            value = words.clean(claim["value_text"], 20) or None        # two different figures are never folded into one
+            moves[(label, claim["change"], value or "")] = (label, {"up": "↑", "down": "↓"}.get(claim["change"], "→"), value,
+                                                            claim["article_id"])
         if direction := _driver(claim):
             for name in names:
                 label = _limited(name, claim, measured=True)
-                entry = pressure.setdefault(label, {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
+                apart = direction if claim.get("compared_to") == extract.UNSTATED else ""     # a line a direction
+                entry = pressure.setdefault((label, apart), {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
                 entry[0].add(direction)
                 entry[1].add(member_of.get(claim["id"], f"claim:{claim['id']}"))
         if status in ("forecast", "allegation") and claim["quote"]:
@@ -381,12 +388,15 @@ def _signals(conn, window, articles, out: Findings) -> None:
             target = out.forecasts if status == "forecast" else out.allegations
             if row[1] not in [r[1] for r in target]:
                 target.append(row)
-    out.moves = [moves[key] for key in sorted(moves)]
-    for name, families in sorted(pressure.items(), key=lambda kv: (-sum(len(e[1]) for e in kv[1].values()), kv[0])):
+    valued = {key[:2] for key in moves if key[2]}
+    out.moves = [moves[key] for key in sorted(moves) if key[2] or key[:2] not in valued]
+    for (name, _), families in sorted(pressure.items(), key=lambda kv: (-sum(len(e[1]) for e in kv[1].values()), kv[0])):
         columns = {f: ("".join(ARROW[d] for d in sorted(found, reverse=True)), len(ids)) for f, (found, ids) in families.items()}
         out.pressure.append((name, columns))
-    for name, columns in out.pressure:
-        out.hypotheses += [(name, arrows) for arrows, _ in columns.values() if arrows in ARROW.values()]
+    said = {(name, family, arrows) for name, columns in out.pressure for family, (arrows, _) in columns.items()}
+    for name, columns in out.pressure:                       # no hypothesis where the same label also points the other way
+        out.hypotheses += [(name, arrows) for family, (arrows, _) in columns.items() if arrows in ARROW.values()
+                           and (name, family, "↓" if arrows == "↑" else "↑") not in said]
 
 
 def _closes(conn, window, options, out: Findings) -> None:

@@ -206,6 +206,7 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
     for number, claim in enumerate(claims, 1):
         old = claim.get("version") == 2
         claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"], worded or old)
+        claim = checks.compared(claim, item["title"], item["source"])
         claim["article_kind"] = article_kind
         if (claim.get("version") or 0) >= 4:
             claim["subjects"] = _reporters(claim)

@@ -32,7 +32,7 @@ never "neutral"."""
 
 from __future__ import annotations
 
-from shared.radar import aliases
+from shared.radar import aliases, extract
 from shared.radar.evidence import supported
 from shared.radar.wording import CONTRADICTED, observed_wording
 
@@ -153,8 +153,10 @@ def impacts(claims: list[dict], version: int = RULES_VERSION) -> list[dict]:
 
     def add(entity, metric, direction, basis, via, claim, subject):
         kind = "confirmed" if first else _subject_status(claim, subject)
+        apart = direction if not first and claim.get("compared_to") == extract.UNSTATED else None
         found.setdefault((entity, metric, basis, via, kind), []).append(
-            (None if first else scope(claim), direction, confidence(claim) if first or own(subject) else "low", claim["id"]))
+            (None if first else scope(claim), direction, confidence(claim) if first or own(subject) else "low", claim["id"],
+             apart))
 
     for claim in filter(_usable, claims):
         seen = claim["kind"] == "observation"
@@ -186,16 +188,17 @@ def impacts(claims: list[dict], version: int = RULES_VERSION) -> list[dict]:
 
 
 def _parts(items: list[tuple]) -> list[dict]:
-    """One row's claims (scope, direction, confidence, id): one row when every scope points the same way, else one a scope."""
+    """One row's claims (scope, direction, confidence, id, apart): one row when every scope points the same way, else one a
+    scope. Periods of unknown length are not known to be one period: their directions are never combined."""
     by_scope: dict = {}
     for item in items:
-        by_scope.setdefault(item[0], []).append(item)
+        by_scope.setdefault((item[0], item[4]), []).append(item)
     directions = {combine({i[1] for i in group}) for group in by_scope.values()}
     if len(directions) == 1:
-        by_scope = {next(iter(by_scope)) if len(by_scope) == 1 else None: items}
+        by_scope = {next(iter(by_scope)) if len(by_scope) == 1 else (None, None): items}
     return [{"scope": name, "direction": combine({i[1] for i in group}),
              "confidence": max((i[2] for i in group), key=_RANK.get), "claim_ids": sorted({i[3] for i in group})}
-            for name, group in by_scope.items()]
+            for (name, _), group in by_scope.items()]
 
 
 def column(row: dict) -> str | None:

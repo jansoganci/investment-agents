@@ -23,7 +23,7 @@ STRIKE = "Örnek sahasında grev nedeniyle bakır üretimini durdurdu."
 def model_claim(raw: dict) -> dict:
     """An example claim with the shortened fields filled in."""
     full = {**EXAMPLES["defaults"]["claim"], "measure": None, "product": None, "market": None, "compared_to": None,
-            "product_relation": None, **raw}
+            "compared_words": None, "product_relation": None, **raw}
     full.setdefault("movement", MOVEMENT[full.pop("change")])          # the examples are written as v3 answers
     full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, "refers_by": None, "affects": "own", **s}
                         for s in raw["subjects"]]

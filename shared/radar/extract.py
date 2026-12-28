@@ -34,7 +34,9 @@ FIELDS_V2 = {
 FIELDS_V3 = {**FIELDS_V2, "metric": (*FIELDS_V2["metric"], "capacity"), "reading": ("stated", "inferred")}
 # v4 asks how the measure moved, not only up or down: "exports continue" is no change, "output resumes" is not a new rise
 MOVEMENTS = ("rises", "falls", "unchanged", "continues", "resumes", "stops", "mixed", "unknown")
-COMPARED_TO = ("previous_period", "year_earlier", "year_to_date", "forecast", "plan", "other")
+LENGTHS = ("previous_day", "previous_week", "previous_month", "previous_quarter", "year_earlier")   # said in words
+UNSTATED = "previous_period"                            # an earlier period of a length the post does not say
+COMPARED_TO = (*LENGTHS, UNSTATED, "year_to_date", "forecast", "plan", "other")
 AFFECTS = ("own", "exposed", "context", "unclear")     # whose measure the claim's change is, per subject; unclear = abstain
 PRODUCT_RELATIONS = ("subtype", "input", "derivative")  # how a claim's `product` stands to the asset
 # `change` of a stored claim, in the words every reader already knows
@@ -46,7 +48,7 @@ REQUIRED = ("kind", "attribution", "reading")           # the other vocabulary f
 TEXT_FIELDS_V2 = ("ref", "source_name", "quote", "value_text", "unit", "currency", "period_text", "anchor", "country",
                   "happened_on")
 TEXT_FIELDS_V3 = (*TEXT_FIELDS_V2, "development", "cause_quote")
-TEXT_FIELDS = (*TEXT_FIELDS_V3, "measure", "product", "market")
+TEXT_FIELDS = (*TEXT_FIELDS_V3, "measure", "product", "market", "compared_words")
 
 SUBJECT_TYPES = ("commodity", "company", "region", "sector", "theme", "macro", "chain")
 ROLES = ("subject", "direct", "supplier", "customer", "competitor", "source_analyst")
@@ -149,7 +151,11 @@ Each claim:
                  when product is null
   market         the country or area the measure is about, in English ("China", "Europe", "global"); null if the post
                  does not say
-  compared_to    what the change is measured against: {", ".join(COMPARED_TO)}, or null
+  compared_to    what the change is measured against: {", ".join(COMPARED_TO)}; null when the post names no comparison.
+                 {", ".join(LENGTHS)} only when the post's words say that length ("gün içinde", "haftalık", "bir önceki
+                 aya göre", "çeyreklik", "yıllık"); {UNSTATED} = an earlier period whose length the post does not say. Never
+                 work a length out from the publication date, the kind of report or the numbers
+  compared_words the words that say the comparison, copied from quote, its paragraph or the title; else null
   attribution    {", ".join(FIELDS["attribution"])}   (of THIS change only)
   state          {", ".join(FIELDS["state"])}   (of THIS change only: a plan or expectation elsewhere in the same sentence is
                  its own claim and does not turn a done change into a forecast)
@@ -209,9 +215,9 @@ Examples (made-up posts; only the telling fields are shown here):
   "measure":"production at Örnek","movement":"stops","effect":"supply_down","metric":"supply_volume","anchor":"Örnek",
   "subjects":[{{"type":"company","canonical":"Kurgu Madencilik","mention":"Kurgu Madencilik","role":"direct","affects":"own"}}]
 "Hanehalkı harcamaları ağustosta yıllık yüzde 4 arttı."  -> measure "household spending", movement "rises", effect "none",
-  compared_to "year_earlier"; no gasoline or other commodity is "own".
+  compared_to "year_earlier", compared_words "yıllık"; no gasoline or other commodity is "own".
 "Bakır konsantresi stokları geçen aya göre azaldı, ülkenin petrol ihracatı ise sürdü."  -> two claims: measure "copper
-  concentrate inventory", movement "falls", product "copper concentrate", compared_to "previous_period", effect
+  concentrate inventory", movement "falls", product "copper concentrate", compared_to "previous_month", compared_words "geçen aya göre", effect
   "inventory_down"; and measure "crude oil exports", movement "continues", effect "none"."""
 
 

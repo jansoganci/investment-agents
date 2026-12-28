@@ -8,7 +8,7 @@ import pytest
 
 from shared import db as dbmod
 from shared.db import migrations
-from shared.radar import enrich, evaluate, events, extract, impacts, mappings, replay, report, view
+from shared.radar import checks, enrich, evaluate, events, extract, impacts, mappings, replay, report, view
 from shared.radar.digest import developments
 from shared.radar.export_v2 import contract, project, sync
 from tests.radar.export_v2.helpers import SECRET, claim as row_claim, enrichment, event, post as export_post
@@ -153,9 +153,9 @@ CHINA = "Çin'de alüminyum talebi ağustosta azaldı."
 INDIA = "Hindistan'da alüminyum talebi ağustosta arttı."
 
 
-def demand(quote, ref, change, market=None, compared_to=None):
+def demand(quote, ref, change, market=None, compared_to=None, words=None):
     return claim(quote, ref=ref, effect=f"demand_{change}", metric="demand_volume", change=change, cause=None, market=market,
-                 compared_to=compared_to, subjects=[subject("aluminium", "alüminyum")])
+                 compared_to=compared_to, compared_words=words, subjects=[subject("aluminium", "alüminyum")])
 
 
 def pressure(found):
@@ -194,10 +194,12 @@ def test_two_comparisons_that_disagree_stay_two_rows(db, monkeypatch, on, assets
     year = "Alüminyum talebi geçen yılın aynı ayına göre arttı."
     found = extracted(db, monkeypatch, f"{month} {year}",
                       claim(month, effect="demand_down", metric="demand_volume", change="down", cause=None,
-                            compared_to="previous_period", subjects=[subject("aluminium", "Alüminyum")]),
+                            compared_to="previous_month", compared_words="bir önceki aya göre",
+                            subjects=[subject("aluminium", "Alüminyum")]),
                       claim(year, ref="c2", effect="demand_up", metric="demand_volume", change="up", cause=None,
-                            compared_to="year_earlier", subjects=[subject("aluminium", "Alüminyum")]))
-    assert pressure(found) == [("vs previous period", "negative"), ("vs year earlier", "positive")]
+                            compared_to="year_earlier", compared_words="geçen yılın aynı ayına göre",
+                            subjects=[subject("aluminium", "Alüminyum")]))
+    assert pressure(found) == [("vs previous month", "negative"), ("vs year earlier", "positive")]
 
 
 # --- 6. a done change beside a plan -------------------------------------------------------------------------------------
@@ -587,10 +589,15 @@ def test_an_agency_that_only_reports_is_no_rival_company(db, monkeypatch, on):
     assert found[0]["subjects"][0]["reference"] == "coreference"
 
 
-# --- a weekly and a yearly observation in the Telegram digest -----------------------------------------------------------
+# --- comparisons of different lengths ----------------------------------------------------------------------------------
 
-WEEK = "Alüminyum fiyatı geçen haftaya göre yüzde 2 arttı."
-YEAR = "Alüminyum fiyatı geçen yıla göre yüzde 9 arttı."
+LENGTHS = [("previous_day", "güne", "önceki güne göre"), ("previous_week", "haftaya", "önceki haftaya göre"),
+           ("previous_month", "aya", "önceki aya göre"), ("previous_quarter", "çeyreğe", "önceki çeyreğe göre"),
+           ("year_earlier", "yıla", "geçen yıla göre")]
+
+
+def said(word):
+    return f"geçen {word} göre"
 
 
 def digest_signals(db):
@@ -599,29 +606,67 @@ def digest_signals(db):
     return found
 
 
-def test_the_digest_keeps_the_price_moves_of_two_periods_apart(db, monkeypatch, on, assets):
-    def moved(quote, ref, value, compared_to):
-        return claim(quote, ref=ref, kind="observation", effect="none", cause=None, metric="price", change="up", anchor=None,
-                     value_text=value, compared_to=compared_to, subjects=[subject("aluminium", "Alüminyum")])
-
-    extracted(db, monkeypatch, f"{WEEK} {YEAR}", moved(WEEK, "c1", "yüzde 2", "previous_period"),
-              moved(YEAR, "c2", "yüzde 9", "year_earlier"))
-    assert [(name, value) for name, _, value, _ in digest_signals(db).moves] == [
-        ("Alüminyum (geçen yıla göre)", "yüzde 9"), ("Alüminyum (önceki döneme göre)", "yüzde 2")]
+def moved(quote, ref, value, compared_to, words=None):
+    return claim(quote, ref=ref, kind="observation", effect="none", cause=None, metric="price", change="up", anchor=None,
+                 value_text=value, compared_to=compared_to, compared_words=words, subjects=[subject("aluminium", "Alüminyum")])
 
 
-def test_the_digest_keeps_the_pressure_of_two_periods_apart(db, monkeypatch, on, assets):
-    month = "Alüminyum talebi bir önceki aya göre azaldı."
-    year = "Alüminyum talebi geçen yılın aynı ayına göre arttı."
+def wanted(quote, ref, change, compared_to, words=None, name="Alüminyum", canonical="aluminium"):
+    return claim(quote, ref=ref, effect=f"demand_{change}", metric="demand_volume", change=change, cause=None,
+                 compared_to=compared_to, compared_words=words, subjects=[subject(canonical, name)])
+
+
+def test_the_digest_keeps_the_price_moves_of_every_length_apart(db, monkeypatch, on, assets):
+    quotes = [f"Alüminyum fiyatı {said(word)} yüzde {n} arttı." for n, (_, word, _) in enumerate(LENGTHS, 2)]
+    extracted(db, monkeypatch, " ".join(quotes), *(
+        moved(quote, f"c{n}", f"yüzde {n}", compared, said(word))
+        for n, (quote, (compared, word, _)) in enumerate(zip(quotes, LENGTHS), 2)))
+    assert {name: value for name, _, value, _ in digest_signals(db).moves} == {
+        f"Alüminyum ({label})": f"yüzde {n}" for n, (_, _, label) in enumerate(LENGTHS, 2)}
+
+
+def test_the_digest_keeps_the_pressure_of_two_lengths_apart(db, monkeypatch, on, assets):
+    week = f"Alüminyum talebi {said('haftaya')} azaldı."
+    month = f"Alüminyum talebi {said('aya')} arttı."
     plain = "Bakır talebi de ağustosta arttı."
-
-    def wanted(quote, ref, change, compared_to, name="Alüminyum", canonical="aluminium"):
-        return claim(quote, ref=ref, effect=f"demand_{change}", metric="demand_volume", change=change, cause=None,
-                     compared_to=compared_to, subjects=[subject(canonical, name)])
-
-    extracted(db, monkeypatch, f"{month} {year} {plain}", wanted(month, "c1", "down", "previous_period"),
-              wanted(year, "c2", "up", "year_earlier"), wanted(plain, "c3", "up", None, "Bakır", "copper"))
+    extracted(db, monkeypatch, f"{week} {month} {plain}", wanted(week, "c1", "down", "previous_week", said("haftaya")),
+              wanted(month, "c2", "up", "previous_month", said("aya")), wanted(plain, "c3", "up", None, None, "Bakır", "copper"))
     found = digest_signals(db)
     assert {name: columns["demand"][0] for name, columns in found.pressure} == {      # never "both ways" of one label
-        "Alüminyum (önceki döneme göre)": "↓", "Alüminyum (geçen yıla göre)": "↑", "Bakır": "↑"}
-    assert ("Alüminyum (geçen yıla göre)", "↑") in found.hypotheses
+        "Alüminyum (önceki haftaya göre)": "↓", "Alüminyum (önceki aya göre)": "↑", "Bakır": "↑"}
+    assert ("Alüminyum (önceki aya göre)", "↑") in found.hypotheses
+
+
+def test_a_period_of_unknown_length_overwrites_and_opposes_nothing(db, monkeypatch, on, assets):
+    first = "Alüminyum fiyatı önceki döneme göre yüzde 2 arttı."
+    second = "Alüminyum fiyatı önceki döneme göre yüzde 9 arttı."
+    fell = "Alüminyum talebi önceki döneme göre azaldı."
+    rose = "Alüminyum talebi önceki döneme göre arttı."
+    stored = extracted(db, monkeypatch, f"{first} {second} {fell} {rose}", moved(first, "c1", "yüzde 2", "previous_period"),
+                       moved(second, "c2", "yüzde 9", "previous_period"), wanted(fell, "c3", "down", "previous_period"),
+                       wanted(rose, "c4", "up", "previous_period"))
+    found = digest_signals(db)
+    assert sorted(value for _, _, value, _ in found.moves) == ["yüzde 2", "yüzde 9"]
+    assert sorted(columns["demand"][0] for _, columns in found.pressure) == ["↑", "↓"]       # two lines, not "↑↓"
+    assert found.hypotheses == [] and developments._opposed([dict(c) for c in stored]) == set()
+    rows = [r for r in impacts.impacts(stored) if r["basis"] == "rule"]
+    assert sorted(r["direction"] for r in rows) == ["negative", "positive"]                  # never "mixed"
+
+
+@pytest.mark.parametrize("compared, words, title, body, kept", [
+    ("previous_week", "Haftalık", None, "Haftalık bazda bakır yükseldi, alüminyum ise yüzde 1 geriledi.", "previous_week"),
+    ("previous_week", "haftalık", "Haftalık metal raporu", "Alüminyum ise yüzde 1 geriledi.", "previous_week"),
+    ("previous_week", None, None, "Alüminyum ise yüzde 1 geriledi.", "previous_period"),
+    ("previous_week", "haftalık", None, "Alüminyum ise yüzde 1 geriledi.", "previous_period"),       # not in the post
+    ("previous_month", "aylık", None, "Aylık veriler açıklandı.\nAlüminyum ise yüzde 1 geriledi.", "previous_period"),
+    ("year_earlier", "ay", None, "Alüminyum ayrıca yüzde 1 geriledi.", "previous_period"),            # not a whole word
+])
+def test_a_length_stands_only_on_words_of_the_passage_or_the_title(compared, words, title, body, kept):
+    found = {"compared_to": compared, "compared_words": words, "quote": body.split("\n")[-1]}
+    assert checks.compared(found, title, body)["compared_to"] == kept
+
+
+@pytest.mark.parametrize("compared", [c for c, _, _ in LENGTHS] + ["previous_period"])
+def test_each_length_travels_as_its_own_flag(compared):
+    assert project._scope_flags({"compared_to": compared}) == [f"scope_vs_{compared}"]
+    assert contract.FLAG.fullmatch(f"scope_vs_{compared}")

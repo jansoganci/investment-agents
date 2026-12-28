@@ -35,7 +35,8 @@ New per claim, and `movement` **replaces** `change`:
 | `product` | the measure is of a grade, input or derivative, not of the asset as a whole; else null | counting |
 | `product_relation` | `subtype` `input` `derivative`, else null | shown; all three count the same |
 | `market` | the country or area the measure is about, else null | keeping rows apart |
-| `compared_to` | `previous_period` `year_earlier` `year_to_date` `forecast` `plan` `other`, else null | keeping rows apart |
+| `compared_to` | `previous_day` `previous_week` `previous_month` `previous_quarter` `year_earlier` `previous_period` (length unsaid) `year_to_date` `forecast` `plan` `other`, else null | keeping rows apart |
+| `compared_words` | the words that say the comparison, copied from the passage, its paragraph or the title; else null | proving the length; not stored in its own column |
 
 New per subject: `affects` = `own` (its own measure changes) · `exposed` (only through a mechanism) · `context` (only named) ·
 `unclear` (the model abstains). `refers_by` = the words of the passage that point back to the subject, or null.
@@ -112,6 +113,11 @@ a claim.
 - **Scope travels in the claim's `flags`** (an open list of codes): `scope_subtype` / `scope_input` / `scope_derivative`,
   `scope_market_<region>` (`scope_market_other` for a market not in the region table: no free text leaves), `scope_vs_<…>`.
 - One entity can have two rows in one family (two markets or periods); their claims' flags say which is which.
+- **Comparison lengths.** A day, week, month, quarter or year is kept only when `compared_words` are whole words of the
+  passage, its paragraph or the title. Otherwise the claim is `previous_period`: the length is unknown. Code has no list of
+  period words. An unknown length is compared with nothing: its two directions are two rows and two digest lines, never
+  "both ways", and no hypothesis is drawn where one label points both ways. The digest never folds two price moves with
+  different figures into one.
 - Decision Desk computes "opposing forces" and "contradiction" from claims, so it must read these flags. Until it does, it
   can call two markets opposing forces, and it shows each new code as a plain "check warning". The change is a separate pull
   request there; the sync is off, so nothing live is affected meanwhile.
@@ -164,5 +170,8 @@ Synthetic tests (`tests/radar/test_v4.py`) show what code does with an answer. T
 - A clause-level quote helps the frozen wording rules; a whole sentence with a future clause can still downgrade a fact.
 - A subtype signal is lost to the parent's columns even when it does say something about the asset.
 - `market` is compared as written (after the region table): "Europe" and "European Union" are two markets.
-- `period_text` is kept but not used to separate rows; only `compared_to` is. A weekly and a monthly change are both
-  `previous_period` and still share a label and a line.
+- `period_text` is kept but not used to separate rows; only `compared_to` is. The length of the period measured (an August
+  figure and a second-quarter figure, both against a year earlier) is not told apart.
+- Code checks that `compared_words` are there, not that they say that length.
+- A claim with no comparison at all (`compared_to` null) is compared with other such claims, as before.
+- The digest shows the first few price moves and pressure lines only; with lengths kept apart there are more of them.

@@ -37,7 +37,8 @@ def claim(quote, **changes):
             "source_name": "Kurgu Madencilik", "source_class": "primary", "quote": quote, "anchor": "Örnek", "country": "Chile",
             "value_text": None, "unit": None, "currency": None, "period_text": None, "happened_on": None,
             "development": None, "reading": "stated", "cause_quote": None, "measure": None, "product": None, "market": None,
-            "compared_to": None, "product_relation": None}
+            "compared_to": None, "compared_words": None,
+            "product_relation": None}
     out = {**base, **changes}
     change = out.pop("change")
     out.setdefault("movement", MOVEMENT[change])

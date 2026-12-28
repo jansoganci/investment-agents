@@ -2,6 +2,13 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | E1a: comparisons of different lengths are never mixed
+
+Status: active (my instruction; in #91, not merged).
+
+Daily, weekly, monthly, quarterly and yearly comparisons stay apart in the digest, the export and Decision Desk. An unclear
+length is not guessed: it is kept as unknown, overwrites nothing and is not compared with any other.
+
 ## 2026-12-28 | E1a: a subtype never moves its parent commodity's signals
 
 Status: active (approved after I reviewed independent research; implemented with mocks in #91, not merged; off).
