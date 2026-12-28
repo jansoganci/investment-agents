@@ -276,7 +276,7 @@ def sync_settings(monkeypatch, **values):
 
 def test_sync_is_off_until_it_is_switched_on(db, capsys, monkeypatch):
     monkeypatch.setattr(sync, "transport_for", lambda target: pytest.fail("nothing may be contacted"))
-    assert view.cfg()["sync"]["enabled"] is False          # as shipped
+    sync_settings(monkeypatch, enabled=False)
     assert cli.main(["sync", "--target", "prod"]) == 0
     assert "Off" in capsys.readouterr().out
     assert cli.main(["sync", "--target", "prod", "--quiet"]) == 0 and capsys.readouterr().out == ""

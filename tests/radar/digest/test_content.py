@@ -96,7 +96,8 @@ def test_failed_day(db, monkeypatch):
     assert "Dünkü özet teslim edilemedi" in text and "Analiz olmadığı için" in text and "olay ?" in text
 
 
-def test_passes_without_a_slot_are_unknown_not_missing_and_not_confirmed(db, clocks):
+def test_passes_without_a_slot_are_unknown_not_missing_and_not_confirmed(db, clocks, monkeypatch):
+    scenarios.switches(monkeypatch, enrich_on=False, sync_on=False)
     clocks.set(at(26, 13))
     scan(db, job(db, "eye", at(26, 13)), None, day=26)
     clocks.set(at(27, 13))
