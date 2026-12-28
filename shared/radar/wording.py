@@ -39,13 +39,15 @@ _ALLEGATION = re.compile(r"\b(?:iddia(?!l[ıi])\w*|öne sür\w*|söylenti\w*|do�
 _CAPACITY = re.compile(r"\b(?:kapasite\w*|(?:mega|giga)vat(?!\s?saat)\w*)|\b\d[\d.,]*\s?(?:mw|gw)\b")
 
 # A seen price move is judged by the words of the move itself: "faiz indirimi beklentisiyle yükseldi" was seen, "yükselecek"
-# was not. A passage that also reports the move as done ("yükseldi, sürmesi bekleniyor") stays seen.
+# was not. A clause that also reports the move as done ("yükseldi, sürmesi bekleniyor" about the same asset) keeps it seen.
 _MOVE = r"(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|sıçra|zayıfla|güçlen|kazan|kaybed|sür|sürdür)"
 _AHEAD = re.compile(rf"\b{_MOVE}y?(?:[ae]c[ae][kğ]|[ae]bil)\w*|\bdevam ed(?:ecek|eceğ|ebil)\w*|"
                     r"\b(?:bekleniyor|beklenmekte|tahmin ed|öngör(?:ülüyor|üyor)|olabil)\w*")
 _DONE = re.compile(r"\b(?:(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|sıçra|zayıfla|güçlen|kazan|kaybet|kapat|kapan|kır)"
                    r"(?:[dt][ıiuü]|m[ıiuü]ş)(?:l[ae]r)?|(?:yüksel|art|düş|geril|azal|çık|in|toparlan|tırman|sıçr|zayıfl|güçlen|"
                    r"kazan|kaybed)[ıiuü]yor)\b")
+_WAY = {"up": re.compile(r"\b(?:yüksel|art(?!ık)|tırman|sıçr|güçlen|kazan|çık|toparlan)"),
+        "down": re.compile(r"\b(?:düş(?!ün|ük|man)|geril|azal|zayıfl|kaybe[dt]|in(?=di|iyor|ecek|ebil|miş))")}
 
 _SENTENCE = re.compile(r"[;!?]|\.\s")                      # nothing is carried across these
 _SPLIT = re.compile(r"(?:,\s|\s(?:ancak|ama|fakat|oysa|buna karşın|ve)\s|(?<=ken)\s)")
@@ -130,13 +132,25 @@ def movement_problem(claim: dict) -> str | None:
     return "change_word_mismatch" if other or flat else None
 
 
+def _own_clauses(claim: dict) -> list[str]:
+    """The clauses that speak of this claim's move: those naming its subject, else all that speak of a move; among them
+    those going the claimed way. In "nikel düştü, bakır yükselecek" the nickel's fall says nothing about the copper."""
+    parts = clauses(claim.get("quote") or "")
+    speaking = [p for p in parts if _AHEAD.search(p) or _DONE.search(p)]
+    named = _about(claim, parts)[0]
+    own = [p for p in speaking if p in named] or speaking
+    way = _WAY.get(claim.get("change"))
+    return [p for p in own if way and way.search(p)] or own
+
+
 def observed_wording(claim: dict) -> list[str]:
     """`forecast_wording` / `allegation_wording` of a price observation said as fact; nothing for any other claim."""
     if claim.get("kind") != "observation" or claim.get("metric") != "price" or claim.get("attribution") != "fact":
         return []
     quote = aliases.lower_tr(claim.get("quote") or "")
     out = []
-    if _AHEAD.search(quote) and not _DONE.search(quote):
+    own = _own_clauses(claim)
+    if any(map(_AHEAD.search, own)) and not any(map(_DONE.search, own)):
         out.append("forecast_wording")
     if _ALLEGATION.search(quote):
         out.append("allegation_wording")
