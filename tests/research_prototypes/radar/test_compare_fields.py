@@ -10,7 +10,7 @@ from tests.radar.test_enrich import Model, answer, claim, copper, fake, on, post
 
 STOCK = "Bakır stokları geçen haftaya göre belirgin biçimde arttı."
 FAR = "Bakır piyasası sakin. Metalin üretimi ise geçen ay belirgin biçimde azaldı."
-COAL = "Koklaşabilir bakır üretimi geçen ay belirgin biçimde azaldı."
+COAL = "Koklaşabilir kömür üretimi geçen ay belirgin biçimde azaldı."
 
 
 def names(found):
@@ -107,11 +107,11 @@ def test_the_report_reads_only_and_shows_verdicts(db, monkeypatch, on, copper):
     post(db, 1, STOCK)
     post(db, 2, COAL)
     fake(monkeypatch, Model({STOCK: answer(stock(kind="figure", effect="none")),
-                             COAL: answer(claim(COAL, anchor=None, cause=None, subjects=[subject(mention="bakır")]))}))
+                             COAL: answer(claim(COAL, anchor=None, cause=None, subjects=[subject("coking coal", "Koklaşabilir kömür")]))}))
     run(db)
     before = db.total_changes
     labels = {"judgments": [{"article_id": 1, "claim_ref": "c1", "entity": "copper", "verdict": "right"},
-                            {"article_id": 2, "claim_ref": "c1", "entity": "copper", "verdict": "wrong_scope"}]}
+                            {"article_id": 2, "claim_ref": "c1", "entity": "coking coal", "verdict": "wrong_scope"}]}
     said = "\n".join(fields.compare(db, view.cfg()["enrich"], labels))
     assert db.total_changes == before
     if hasattr(fields.wording, "_ADJECTIVE"):            # the forecast filter fix is a change of its own

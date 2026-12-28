@@ -221,7 +221,12 @@ def test_the_free_look_writes_no_record(ready, tmp_path):
     assert not (tmp_path / "spend.jsonl").exists()
 
 
-def test_the_answer_limit_shrinks_so_that_no_call_can_pass_ten_cents(ready, tmp_path):
+def test_the_ceiling_is_thirty_cents():
+    assert trial.MAX_USD == 0.30
+
+
+def test_the_answer_limit_shrinks_so_that_no_call_can_pass_the_ceiling(ready, tmp_path, monkeypatch):
+    monkeypatch.setattr(trial, "MAX_USD", 0.10)             # five articles of the longest kind stay below the real one
     for n in range(11, 16):
         post(ready, n, f"{n} " + "uzun yazı " * 1500, day=26)
     client = Client({})
@@ -232,13 +237,14 @@ def test_the_answer_limit_shrinks_so_that_no_call_can_pass_ten_cents(ready, tmp_
     assert (said * 0.30 + request["max_tokens"] * 1.20) / 1e6 <= trial.MAX_USD
 
 
-@pytest.mark.parametrize("argv, long", [(("--max-tokens", "200000"), False), ((), True)])
-def test_a_call_that_could_cost_more_is_not_made(ready, tmp_path, argv, long):
+@pytest.mark.parametrize("argv, long", [(("--max-tokens", "300000"), False), ((), True)])
+def test_a_call_that_could_cost_more_is_not_made(ready, tmp_path, monkeypatch, argv, long):
     if long:
+        monkeypatch.setattr(trial, "MAX_USD", 0.10)
         for n in range(11, 16):
             post(ready, n, f"{n} " + "şğüöçı" * 5000, day=26)              # two bytes a letter
     client = Client(ANSWERS)
-    with pytest.raises(trial.Refused, match=r"more than \$0.10"):
+    with pytest.raises(trial.Refused, match=r"could cost more than \$0\.[13]0"):
         go(tmp_path, client, Balance("5.00"), "--pay", *argv)
     assert client.requests == [] and not (tmp_path / "spend.jsonl").exists()
 
@@ -269,8 +275,8 @@ def test_an_unreadable_record_or_a_second_trial_stops_the_call(ready, tmp_path):
 
 def test_a_call_above_the_ceiling_is_said_loudly(tmp_path):
     ledger = trial.Ledger(tmp_path / "spend.jsonl")
-    assert any("WARNING" in line for line in trial.money_lines(0.11, 0.09, ledger))
-    assert not any("WARNING" in line for line in trial.money_lines(0.09, 0.09, ledger))
+    assert any("WARNING" in line for line in trial.money_lines(0.31, 0.29, ledger))
+    assert not any("WARNING" in line for line in trial.money_lines(0.29, 0.29, ledger))
 
 
 def test_a_record_that_breaks_after_the_call_does_not_hide_the_spend(ready, tmp_path, capsys):

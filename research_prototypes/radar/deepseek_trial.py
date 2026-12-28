@@ -13,7 +13,7 @@ The database is opened read-only. The chosen articles, my tags and my name decis
 output folder, and today's prompt, checks and event rules run on that copy. No fallback, no automatic resend and no "same
 event?" question: after the one call every further question is refused.
 
-Money: one call may cost at most $0.10 in the worst case, and nothing raises that; a call that could cost more is not made. The
+Money: one call may cost at most $0.30 in the worst case, and nothing raises that; a call that could cost more is not made. The
 system's database does not learn of the spend, so the trials keep their own record, a file that is only added to. The worst case
 is written before the call and the real cost after it; a call whose cost was never learnt stays at its worst case. The monthly AI
 limit is checked against the system's spend and this record together.
@@ -50,7 +50,7 @@ from shared.radar.entities import Resolver
 
 BASE = "https://api.deepseek.com"
 ARTICLES = 5
-MAX_USD = 0.10                      # the most one call may cost, at the peak prices of settings.yaml. No option changes it
+MAX_USD = 0.30                      # the most one call may cost, at the peak prices of settings.yaml. No option changes it
 LEAST_TOKENS = 16_000               # less room than the system itself gives would only pay for a cut answer
 LEDGER = Path("~/radar-trials/spend.jsonl")
 CACHED_PER_MILLION = 0.006          # dollars, peak, deepseek-flash (DeepSeek's pricing page, 2026-12); off-peak is half
