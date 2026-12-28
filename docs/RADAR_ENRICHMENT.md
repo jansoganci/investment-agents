@@ -79,6 +79,8 @@ uv run python -m shared.radar enrich --ids FILE --limit 5 --max-calls 6
 
 ## The extraction contract `extract.v2`
 
+The next version is designed, not built: [`extract.v3`](RADAR_EXTRACT_V3.md).
+
 Vocabularies, the prompt and the strict JSON schema are in `shared/radar/extract.py`. A batch of `batch_size` articles (and
 about `batch_max_chars`), each with title and text up to `max_input_chars` (a longer one is cut and its claims flagged). A post
 with no readable text is recorded as `not_attempted`. An article with the same input is never asked twice; a new prompt or

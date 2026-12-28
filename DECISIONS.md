@@ -2,6 +2,15 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | E1a: `extract.v3`, the model points and code verifies (design only)
+
+Status: active (design approved; not implemented). Owner approved the narrow hybrid: the model returns the original mention, a
+canonical English name, a context sentence and a development id; code checks that they exist and where, and keeps numbers,
+dates, the direction table and counting. Also decided: **no new linguistic rules**; the second AI reviewer is deferred; facts,
+forecasts, allegations and hypotheses stay apart; an unknown name is kept, never forced into a list; `v2` stays readable;
+subscription consumption is an evaluation measure. No model call, Hermes or production access in this phase. Reason: the rule
+code was growing into language processing. Scope: [design](docs/RADAR_EXTRACT_V3.md).
+
 ## 2026-12-28 | E1a: deterministic quality rules after the first live run
 
 Owner approved, after the root cause analysis of Run #2434: offline replay; Turkish names matched as whole words; movement and
