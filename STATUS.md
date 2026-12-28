@@ -4,6 +4,11 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Daily Radar E1a (enrichment engine, shadow mode): **proposed** ([#81](https://github.com/jansoganci/investment-agents/pull/81) open, not merged), tested with a fake model, not on
+the Air, switched off. [What it does](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27); the English
+summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97) (open). Next: review and
+merge; then, each with its own yes: how a subscription may run it (report given), evaluation on a labelled sample (E1b).
+
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
 First fill running by hand: run 1 done, 1,940 records **live**, 3,482 waiting, copies match (owner's run, 2026-12-27);
@@ -11,10 +16,10 @@ Worker CPU is over the 10 ms limit in part of the requests, so later runs use 5 
 **merged** ([decision-desk#95](https://github.com/jansoganci/decision-desk/pull/95), `d1129da`) and deployed to production
 by that merge (2026-12-27), with no D1 binding: the daily tabs have no data yet. Tried on made-up data only; a protected
 preview is up for the owner's review; the UI design is approved. Sync and translation stay off, nothing is scheduled.
-Package E **proposed** ([#80](https://github.com/jansoganci/investment-agents/pull/80) open, tested, not merged): [scheduled sync](docs/RADAR_SYNC.md#scheduled-sync-package-e)
+Package E **merged** ([#80](https://github.com/jansoganci/investment-agents/pull/80); deployment on the Air not confirmed here): [scheduled sync](docs/RADAR_SYNC.md#scheduled-sync-package-e)
 with a bounded wait for a running Eye pass, 5 records per batch, `token_expires` 2027-12-27; with it, separate scan and sync
 freshness in [decision-desk#96](https://github.com/jansoganci/decision-desk/pull/96). Next, in order: finish the first fill,
-approve both pull requests, enable sync, add the Hermes job, bind D1. [What exists](docs/RADAR_SYNC.md#what-exists).
+enable sync, add the Hermes job, bind D1. [What exists](docs/RADAR_SYNC.md#what-exists).
 
 Daily Radar P2.1 (private feed, local part): merged ([#76](https://github.com/jansoganci/investment-agents/pull/76)), on the
 Air since 2026-12-27 (5345 posts in the window, no Turkish sentence yet). [Plan section 8](docs/DAILY_RADAR_PLAN.md#8-p2--private-feed-approved-architecture).

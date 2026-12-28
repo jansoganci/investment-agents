@@ -133,9 +133,25 @@ radar:                             # the private news feed for Decision Desk (do
     daily_write_limit: 20000       # D1 rows this machine causes in one UTC day (free plan: 100,000 for the whole account)
     daily_request_limit: 500       # batches sent in one UTC day
     token_expires: 2027-12-27      # the service token's last day (YYYY-MM-DD); a warning starts 30 days before
-  translation:                     # the Turkish text of the Eye's sentence, made once
+  ai:
+    monthly_max_usd: 10            # one ceiling for all of Radar's paid AI calls, inside budget.ai_monthly_max_usd
+  enrich:                          # claims and events from new articles, kept on this machine only (docs/RADAR_ENRICHMENT.md)
+    enabled: false                 # nothing is asked until I turn it on
+    executor: none                 # who answers: none, or api (paid, models.extract). No fallback from one to another
+    since: null                    # YYYY-MM-DD: articles saved from this day; null = only the ones I name (--ids)
+    per_run_max: 120               # most articles in one run
+    per_day_max: 250               # … and in one Istanbul day
+    max_calls_per_run: 30          # model calls in one run, extraction and event linking together
+    max_tokens: 16000              # one extraction answer (the model's thinking counts too)
+    link_max_tokens: 4000          # one "same event?" answer
+    max_input_chars: 30000         # of an article's text; a longer one is cut and its claims flagged
+    max_attempts: 3                # tries for one article; 0 asks nothing
+    hours_between: 20              # two tries of one article are at least this far apart
+    link_window_days: 14           # an event is compared with posts at most this many days apart
+    link_max_candidates: 5         # events shown in one "same event?" question
+    quota_wait_hours: 4            # pause after a subscription limit that gives no reset time
+  translation:                     # the Turkish text of the Eye's sentence, made once. I read English: stays off (2026-12-27)
     enabled: false                 # no AI call until I turn it on
-    monthly_max_usd: 10            # Radar's own ceiling, inside budget.ai_monthly_max_usd
     per_day_max: 600               # most sentences asked in one Istanbul day
     per_run_max: 200               # … and in one run
     batch_size: 10                 # sentences in one model call
@@ -159,6 +175,8 @@ models:
   cheap:        # agent 1's one sentence, new-tag classification, making Telegram messages plain
     - {provider: deepseek,   model: deepseek-v4-flash}
     - {provider: openrouter, model: deepseek/deepseek-v4-flash}
+  extract:      # Radar enrichment with executor "api": one entry only, so there is no fallback and the worst case is known
+    - {provider: deepseek,   model: deepseek-v4-flash}
   strong:       # agent 2 (tone, news flow, score reasons), agent 3 (why answers, thesis, drop-alert check)
     # Order (my decision, 2026-10-18): the Anthropic credit ended 2026-10-19 and I do not top it up this month, so DeepSeek V4 Pro
     # is first, GPT-6 Sol high second, Claude Sonnet 5.5 high last (a fallback again once I put 10 $ on it next month); then the

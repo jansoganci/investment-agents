@@ -1,0 +1,255 @@
+"""Structured extraction from new articles (shadow mode): one question per article, checked in code, stored locally. Nothing
+here is published, and no score, card or rule of any agent changes. docs/RADAR_ENRICHMENT.md.
+
+Off unless `radar.enrich.enabled` is true AND `radar.enrich.executor` names who answers. With `since: null` nothing is taken
+by itself. An unchanged article is never asked twice; a new prompt or schema version takes an old article only when it is
+named (`--ids`)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from shared import clock
+from shared.radar import calls, checks, events, executor as executors, extract, lock
+from shared.radar.entities import Resolver
+from shared.radar.executor import Failed
+from shared.radar.view import cfg, window_day
+
+JOB = "radar-enrich"
+LOCK_FILE = "radar-enrich.lock"
+TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}
+
+
+@dataclass
+class Stats:
+    ok: int = 0
+    failed: int = 0
+    claims: int = 0
+    rejected: int = 0
+    cut: int = 0                 # articles without text, not attempted
+    waiting: int = 0
+    note: str = ""
+    links: events.Stats | None = None
+
+
+def _insert(conn, row: dict) -> int:
+    names = ", ".join(row)
+    return conn.execute(f"INSERT INTO radar_enrichments ({names}) VALUES ({', '.join('?' * len(row))})", tuple(row.values())).lastrowid
+
+
+def _log(conn, run_id, item: dict, status: str, now: datetime, **extra) -> int:
+    return _insert(conn, {"article_id": item["id"], "input_hash": item["hash"], "prompt_version": extract.PROMPT_VERSION,
+                          "schema_version": extract.SCHEMA_VERSION, "status": status, "run_id": run_id,
+                          "created_at": clock.utc_iso(now), **extra})
+
+
+def prepare(row: tuple, max_chars: int) -> dict:
+    """What would be sent about one article."""
+    article_id, title, text, published, created, tags, missing = row
+    published_day = window_day(published, None) if published else None
+    full = (text or "").strip()
+    source = full[:max_chars]
+    sent = extract.payload(title, published_day, source)
+    try:
+        names = [n for n in json.loads(tags or "[]") if isinstance(n, str)]
+    except ValueError:
+        names = []
+    return {"id": article_id, "title": title, "day": published_day, "tags": names, "source": source, "payload": sent,
+            "cut": len(full) > max_chars, "missing": bool(missing) or not full,
+            "hash": hashlib.sha256(sent.encode("utf-8")).hexdigest()}
+
+
+def _history(conn) -> dict:
+    """article id → its rows, oldest first: (input hash, prompt version, schema version, status, time)."""
+    out: dict = {}
+    for article_id, digest, prompt, schema, status, created in conn.execute(
+            "SELECT article_id, input_hash, prompt_version, schema_version, status, created_at FROM radar_enrichments ORDER BY id"):
+        out.setdefault(article_id, []).append((digest, prompt, schema, status, clock.parse_utc(created)))
+    return out
+
+
+def _due(item: dict, rows: list, settings: dict, now: datetime, named: bool) -> bool:
+    versions = (extract.PROMPT_VERSION, extract.SCHEMA_VERSION)
+    same_input = [r for r in rows if r[0] == item["hash"]]
+    if any(r[3] == "ok" and (not named or (r[1], r[2]) == versions) for r in same_input):
+        return False
+    mine = [r for r in same_input if (r[1], r[2]) == versions]
+    if item["missing"]:
+        return not any(r[3] == "not_attempted" for r in mine)
+    if not mine:
+        return settings["max_attempts"] > 0
+    if sum(TRY_WEIGHT.get(r[3], 0) for r in mine) >= settings["max_attempts"]:
+        return False
+    return mine[-1][3] != "failed" or now - mine[-1][4] >= timedelta(hours=settings["hours_between"])
+
+
+def pending(conn, settings: dict, now: datetime, ids: list[int] | None = None) -> list[dict]:
+    """The articles that may be asked now, oldest first. Without `ids`, only those saved from `since` on."""
+    since = str(settings["since"]) if settings["since"] else None
+    if ids is None and since is None:
+        return []
+    history = _history(conn)
+    wanted = None if ids is None else set(ids)
+    out = []
+    for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing FROM articles "
+                            "ORDER BY created_at, id"):
+        if (row[0] not in wanted) if wanted is not None else (window_day(None, row[4]) < since):
+            continue
+        item = prepare(row, settings["max_input_chars"])
+        if _due(item, history.get(item["id"], []), settings, now, wanted is not None):
+            out.append(item)
+    return out
+
+
+def _asked_today(conn, now: datetime) -> int:
+    today, count = clock.today_local(now), 0
+    for status, created in conn.execute("SELECT status, created_at FROM radar_enrichments WHERE status IN ('started', 'not_sent') "
+                                        "AND created_at >= ?", (clock.utc_iso(now - timedelta(days=2)),)):
+        if clock.today_local(clock.parse_utc(created)) == today:
+            count += 1 if status == "started" else -1
+    return count
+
+
+def _close_dead_runs(conn, run_id, now: datetime) -> None:
+    """Only under the lock: a 'started' row with nothing after it was left by a run that died. The try is given back."""
+    for article_id, rows in _history(conn).items():
+        digest, prompt, schema, status, _ = rows[-1]
+        if status == "started":
+            _insert(conn, {"article_id": article_id, "input_hash": digest, "prompt_version": prompt, "schema_version": schema,
+                           "status": "interrupted", "reason": "run_died", "run_id": run_id, "created_at": clock.utc_iso(now)})
+    conn.commit()
+
+
+def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str) -> int:
+    """Check every claim, give its subjects keys, store it. Returns how many were rejected."""
+    rejected = 0
+    for number, claim in enumerate(claims, 1):
+        claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"])
+        subjects = []
+        for subject in claim["subjects"]:
+            found, doubtful = resolver.resolve(subject, item["title"], item["source"], item["tags"])
+            if found:
+                subjects.append(found)
+            if doubtful:
+                code = "company_not_named" if found is None else "entity_not_named"
+                if code not in claim["reasons"]:
+                    claim["reasons"].append(code)
+        if item["cut"]:
+            claim["reasons"].append("input_cut")
+        claim = checks.finish(claim)
+        rejected += claim["verdict"] == "rejected"
+        row = {name: claim.get(name) for name in (
+            "ref", "kind", "attribution", "state", "effect", "cause", "metric", "change", "source_name", "source_class", "quote",
+            "quote_start", "value_text", "unit", "currency", "period_text", "anchor", "country", "happened_on", "verdict")}
+        row.update(enrichment_id=enrichment_id, article_id=item["id"], subjects=json.dumps(subjects, ensure_ascii=False),
+                   reasons=json.dumps(claim["reasons"]), created_at=stamp)
+        conn.execute(f"INSERT INTO radar_claims ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+    return rejected
+
+
+def _extract(conn, run, asker: calls.Asker, resolver: Resolver, todo: list, settings: dict, fixed, stats: Stats) -> None:
+    room = min(settings["per_run_max"], len(todo))
+    for item in todo[:room]:
+        now = fixed or clock.now_utc()
+        if item["missing"]:
+            _log(conn, run.id, item, "not_attempted", now, reason="text_missing")
+            conn.commit()
+            stats.cut += 1
+            continue
+        if _asked_today(conn, now) >= settings["per_day_max"]:
+            stats.note = f"the daily limit is reached ({settings['per_day_max']}); nothing more was asked"
+            break
+        began = []
+
+        def started():
+            began.append(_log(conn, run.id, item, "started", now))
+
+        try:
+            answer = asker.ask(conn, run, extract.SYSTEM, item["payload"], settings["max_tokens"], now, started)
+        except calls.Stop as stop:
+            if began:
+                _log(conn, run.id, item, "not_sent", now, reason=stop.reason)
+                conn.commit()
+            stats.note = str(stop)
+            break
+        except Failed as error:
+            _log(conn, run.id, item, "failed", now, reason="all_models_cut" if error.cut else "model_unavailable")
+            conn.commit()
+            stats.failed += 1
+            if error.cut:
+                continue                        # this one article; the others may still answer
+            stats.note = f"stopped: {error}"
+            break
+        try:
+            article_kind, claims = extract.parse(answer.text)
+        except extract.BadAnswer as bad:
+            _log(conn, run.id, item, "failed", now, reason=bad.reason, model=answer.model, answer=answer.text)
+            conn.commit()
+            stats.failed += 1
+            continue
+        enrichment = _log(conn, run.id, item, "ok", now, model=answer.model, article_kind=article_kind, answer=answer.text)
+        stats.rejected += _store_claims(conn, enrichment, item, article_kind, claims, resolver, clock.utc_iso(now))
+        stats.claims += len(claims)
+        stats.ok += 1
+        conn.commit()
+
+
+def _scope(conn, taken: list[int], ids: list[int] | None, limit: int | None) -> set[int]:
+    """The articles a limited run may link: those it took, then those named whose claims still wait; at most `limit`. The
+    backlog of other articles is left alone, so it can cause no model call."""
+    out = list(taken)
+    if ids is not None:
+        out += [c["article_id"] for c in events.waiting(conn, set(ids))]
+    out = list(dict.fromkeys(out))
+    return set(out if limit is None else out[:limit])
+
+
+def off_reason(settings: dict, executor) -> str | None:
+    if not settings["enabled"]:
+        return "Off (radar.enrich.enabled is false). Nothing was asked."
+    if executor is None:
+        return (f"No executor is chosen (radar.enrich.executor is '{settings['executor']}'). Nothing was asked. "
+                "'api' is the paid one; nothing else is built.")
+    return None
+
+
+def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, seclist=None, ids: list[int] | None = None,
+                   limit: int | None = None, max_calls: int | None = None) -> Stats:
+    """Extract, then link into events. A model, budget or quota problem never raises. With `ids` or `limit` the run is about
+    its own articles only, in both steps. `max_calls` can lower the set limit, never raise it. `now` and `executor` are for
+    tests."""
+    radar = cfg()
+    settings = radar["enrich"]
+    executor = executor or executors.chosen(settings["executor"])
+    stats = Stats()
+    off = off_reason(settings, executor)
+    if off:
+        stats.note = off
+        return stats
+    if limit is not None:
+        settings = {**settings, "per_run_max": min(limit, settings["per_run_max"])}
+    cap = settings["max_calls_per_run"] if max_calls is None else min(max_calls, settings["max_calls_per_run"])
+    asker = calls.Asker(executor, radar["ai"]["monthly_max_usd"], settings["quota_wait_hours"], cap)
+    with lock.single_run(LOCK_FILE) as ours:
+        if not ours:
+            stats.note = "another enrichment run is at work (or the lock could not be taken); nothing was asked"
+            return stats
+        start = now or clock.now_utc()
+        _close_dead_runs(conn, run.id, start)
+        paused = asker.paused_until(conn, start)
+        todo = []
+        if paused:
+            stats.note = f"paused until {clock.utc_iso(paused)}: the {executor.name} limit was reached"
+        else:
+            todo = pending(conn, settings, start, ids)
+            _extract(conn, run, asker, Resolver(conn, seclist), todo, settings, now, stats)
+        scope = None
+        if ids is not None or limit is not None:
+            taken = [item["id"] for item in todo[:settings["per_run_max"]]]
+            scope = _scope(conn, taken, ids, None if limit is None else settings["per_run_max"])
+        stats.links = events.assign(conn, run, asker, settings, now, scope)  # linking by code costs nothing, paused or not
+        stats.waiting = len(pending(conn, settings, now or clock.now_utc(), ids))
+    return stats

@@ -2,6 +2,27 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-27 | E1a: enrichment engine, provider-independent, no paid fallback
+
+Status: active (approved; pull request open, not merged). Reason: a news item should say what changed, for whom and on what
+evidence, without uncontrolled spend. Scope: [E1a](docs/RADAR_ENRICHMENT.md), local tables only.
+
+- **Built** extraction, code checks, events, impact rules (price-pressure table and group hypotheses approved), reports,
+  evaluation. Tested with a fake model; no paid call.
+- **Executor** the engine does not depend on a provider. Subscription execution (Codex) is wanted where officially supported,
+  so that it adds no API charge; no separate OpenAI key is assumed. A reached limit pauses the work. No paid fallback without my
+  explicit yes. Switched off: `radar.enrich.enabled: false`, `executor: none`.
+- **Budget** one ceiling `radar.ai.monthly_max_usd: 10` for all of Radar's paid AI (replaces `radar.translation.monthly_max_usd`).
+- **Not included** publishing, a subscription executor, evaluation (E1b) and running on real articles (E1c): each needs its own
+  go-ahead.
+
+## 2026-12-27 | No Turkish translation of news summaries
+
+Status: active. Reason: I read English. Scope: Daily Radar.
+
+- Turkish headlines stay; the English summary is shown and searched as it is; the page stays Turkish.
+- `radar.translation.enabled` stays `false`; a missing translation is not missing data. The AI budget is for analysis.
+
 ## 2026-12-27 | P2.2 package E: prepare the scheduled sync
 
 Status: active (approved; pull request open, not merged). Reason: the daily screens are only useful if the cloud copy follows
