@@ -28,10 +28,12 @@ READS = {
 DEFAULTS = {"window_days": 90, "batch_size": 25}
 TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}      # how a translation log row changes the tries used
 AI_DEFAULTS = {"monthly_max_usd": 0}                                  # one ceiling for all of Radar's paid AI calls
+CODEX_DEFAULTS = {"usage_confirmed": False, "command": "codex", "home": None, "model": None, "effort": "medium",
+                  "timeout_seconds": 600}
 ENRICH_DEFAULTS = {"enabled": False, "executor": "none", "since": None, "per_run_max": 120, "per_day_max": 250,
-                   "max_calls_per_run": 30,
-                   "max_tokens": 16000, "link_max_tokens": 4000, "max_input_chars": 30000, "max_attempts": 3,
-                   "hours_between": 20, "link_window_days": 14, "link_max_candidates": 5, "quota_wait_hours": 4}
+                   "max_calls_per_run": 30, "batch_size": 5, "batch_max_chars": 60_000, "max_tokens": 16000,
+                   "link_max_tokens": 4000, "max_input_chars": 30000, "max_attempts": 3, "hours_between": 20,
+                   "link_window_days": 14, "link_max_candidates": 5, "quota_wait_hours": 4}
 TRANSLATION_DEFAULTS = {"enabled": False, "per_day_max": 600, "per_run_max": 200, "batch_size": 10,
                         "max_tokens": 16000, "max_attempts": 3, "hours_between": 20}
 SYNC_DEFAULTS = {"enabled": False, "targets": {}, "max_batch_bytes": 200_000, "daily_write_limit": 20_000,
@@ -43,6 +45,7 @@ def cfg() -> dict:
     out = {key: radar.get(key, value) for key, value in DEFAULTS.items()}
     out["ai"] = {**AI_DEFAULTS, **(radar.get("ai") or {})}
     out["enrich"] = {**ENRICH_DEFAULTS, **(radar.get("enrich") or {})}
+    out["enrich"]["codex"] = {**CODEX_DEFAULTS, **(out["enrich"].get("codex") or {})}
     out["translation"] = {**TRANSLATION_DEFAULTS, **(radar.get("translation") or {})}
     out["sync"] = {**SYNC_DEFAULTS, **(radar.get("sync") or {})}
     return out

@@ -586,11 +586,15 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 
 | Türkçe | Kodda | Nerede |
 |---|---|---|
-| yapılandırılmış çıkarım | `enrich` · `extract.v1` · iş adı `radar-enrich` · kilit `radar-enrich.lock` | `docs/RADAR_ENRICHMENT.md`, `shared/radar/enrich.py` |
+| yapılandırılmış çıkarım | `enrich` · `extract.v2` · iş adı `radar-enrich` · kilit `radar-enrich.lock` | `docs/RADAR_ENRICHMENT.md`, `shared/radar/enrich.py` |
 | iddia (makaleden kanıtlı parça) | `claim` · `quote` · `verdict`: `accepted` / `flagged` / `rejected` | `radar_claims` (veritabanı adımı 23) |
 | makalenin sorulma kaydı | `radar_enrichments` · `started` / `ok` / `failed` / `not_sent` / `interrupted` / `not_attempted` | veritabanı adımı 23 |
 | olay (tek gerçek gelişme) | `event` · `event_id` · `relation`: `first` / `same_report` / `development` / `related` / `removed` | `radar_events`, `radar_event_claims` |
 | etki (yön) | `impact` · `direction` · `basis`: `reported` / `rule` / `hypothesis` · `confidence` | `shared/radar/impacts.py` (saklanmaz, okurken hesaplanır) |
-| yapay zekâyı kim çalıştırır | `executor`: `none` / `api` · `billing`: `paid` / `subscription` | `radar.enrich.executor`, `shared/radar/executor.py` |
+| yapay zekâyı kim çalıştırır | `executor`: `none` / `codex` / `api` · `billing`: `paid` / `subscription` | `radar.enrich.executor`, `shared/radar/executor.py` |
 | abonelik sınırı beklemesi | `radar_ai_pauses` · `resume_at` · `quota_wait_hours` | veritabanı adımı 23 |
 | iş seçeneği | `models.extract` | `settings.yaml` |
+| Codex (ChatGPT aboneliği) ile çalıştırma | `codex` · kapı `usage_confirmed` · `codex-check` | `radar.enrich.codex`, `docs/RADAR_CODEX.md` |
+| sorulacaklar kuyruğu (adı verilen makaleler) | `radar_queue` | veritabanı adımı 24 |
+| her çağrının tüketimi | `radar_executor_calls` | veritabanı adımı 24 |
+| bir çalıştırmadaki model çağrısı sınırı | `max_calls_per_run` · `--max-calls` | `radar.enrich`, `shared/radar/calls.py` |

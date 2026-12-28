@@ -1,5 +1,8 @@
-"""Structured extraction from new articles (shadow mode): one question per article, checked in code, stored locally. Nothing
-here is published, and no score, card or rule of any agent changes. docs/RADAR_ENRICHMENT.md.
+"""Structured extraction from new articles (shadow mode): a batch of articles per question, checked in code, stored locally.
+Nothing here is published, and no score, card or rule of any agent changes. docs/RADAR_ENRICHMENT.md.
+
+The queue is in the database: articles saved from `since` on, plus the ones named with `--ids`, minus those answered. A run
+that stops (limit, interrupt, error) leaves the rest for the next one. A run with `--ids` asks about those only.
 
 Off unless `radar.enrich.enabled` is true AND `radar.enrich.executor` names who answers. With `since: null` nothing is taken
 by itself. An unchanged article is never asked twice; a new prompt or schema version takes an old article only when it is
@@ -52,14 +55,14 @@ def prepare(row: tuple, max_chars: int) -> dict:
     published_day = window_day(published, None) if published else None
     full = (text or "").strip()
     source = full[:max_chars]
-    sent = extract.payload(title, published_day, source)
+    post = extract.post(title, published_day, source)
     try:
         names = [n for n in json.loads(tags or "[]") if isinstance(n, str)]
     except ValueError:
         names = []
-    return {"id": article_id, "title": title, "day": published_day, "tags": names, "source": source, "payload": sent,
+    return {"id": article_id, "title": title, "day": published_day, "tags": names, "source": source, "post": post,
             "cut": len(full) > max_chars, "missing": bool(missing) or not full,
-            "hash": hashlib.sha256(sent.encode("utf-8")).hexdigest()}
+            "hash": hashlib.sha256(json.dumps(post, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()}
 
 
 def _history(conn) -> dict:
@@ -86,20 +89,40 @@ def _due(item: dict, rows: list, settings: dict, now: datetime, named: bool) -> 
     return mine[-1][3] != "failed" or now - mine[-1][4] >= timedelta(hours=settings["hours_between"])
 
 
+def queued(conn) -> set[int]:
+    """The articles named for the current prompt and schema version. A new version takes none of them again by itself."""
+    return {row[0] for row in conn.execute("SELECT article_id FROM radar_queue WHERE prompt_version = ? AND schema_version = ?",
+                                           (extract.PROMPT_VERSION, extract.SCHEMA_VERSION))}
+
+
+def enqueue(conn, run_id, ids: list[int], now: datetime) -> None:
+    """Keep the named articles in the queue, so that a run that stops early is taken up later without them being named again."""
+    have = queued(conn)
+    for article_id in dict.fromkeys(ids):
+        if article_id not in have and conn.execute("SELECT 1 FROM articles WHERE id = ?", (article_id,)).fetchone():
+            conn.execute("INSERT INTO radar_queue (article_id, prompt_version, schema_version, run_id, created_at) "
+                         "VALUES (?, ?, ?, ?, ?)",
+                         (article_id, extract.PROMPT_VERSION, extract.SCHEMA_VERSION, run_id, clock.utc_iso(now)))
+    conn.commit()
+
+
 def pending(conn, settings: dict, now: datetime, ids: list[int] | None = None) -> list[dict]:
-    """The articles that may be asked now, oldest first. Without `ids`, only those saved from `since` on."""
+    """What may be asked now, oldest first: the queue, or only `ids` when articles are named."""
     since = str(settings["since"]) if settings["since"] else None
-    if ids is None and since is None:
+    named = set(ids) if ids is not None else queued(conn)
+    if not named and (ids is not None or since is None):
         return []
     history = _history(conn)
-    wanted = None if ids is None else set(ids)
     out = []
     for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing FROM articles "
                             "ORDER BY created_at, id"):
-        if (row[0] not in wanted) if wanted is not None else (window_day(None, row[4]) < since):
+        new = ids is None and since is not None and window_day(None, row[4]) >= since
+        if not new and row[0] not in named:
             continue
         item = prepare(row, settings["max_input_chars"])
-        if _due(item, history.get(item["id"], []), settings, now, wanted is not None):
+        rows = history.get(item["id"], [])
+        if _due(item, rows, settings, now, row[0] in named):
+            item["again"] = bool(rows) and rows[-1][3] == "failed"
             out.append(item)
     return out
 
@@ -150,51 +173,87 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
     return rejected
 
 
-def _extract(conn, run, asker: calls.Asker, resolver: Resolver, todo: list, settings: dict, fixed, stats: Stats) -> None:
-    room = min(settings["per_run_max"], len(todo))
-    for item in todo[:room]:
-        now = fixed or clock.now_utc()
-        if item["missing"]:
-            _log(conn, run.id, item, "not_attempted", now, reason="text_missing")
-            conn.commit()
-            stats.cut += 1
+def batches(todo: list[dict], size: int, max_chars: int) -> list[list[dict]]:
+    """Fresh articles together, up to `size` and `max_chars` of text; one that failed before is asked alone."""
+    out, open_batch, chars = [], [], 0
+    for item in todo:
+        if item["again"]:
+            out.append([item])
             continue
-        if _asked_today(conn, now) >= settings["per_day_max"]:
+        length = len(item["source"])
+        if open_batch and (len(open_batch) >= size or chars + length > max_chars):
+            out.append(open_batch)
+            open_batch, chars = [], 0
+        open_batch.append(item)
+        chars += length
+    return out + ([open_batch] if open_batch else [])
+
+
+def _take(conn, run, batch: list, answer, resolver: Resolver, now: datetime, stats: Stats) -> None:
+    """Store what one answer says about each article of its batch."""
+    def fail(item, reason):
+        _log(conn, run.id, item, "failed", now, reason=reason, model=answer.recorded, answer=answer.text)
+        stats.failed += 1
+
+    try:
+        entries = extract.parse(answer.text, len(batch))
+    except extract.BadAnswer as bad:
+        for item in batch:
+            fail(item, bad.reason)
+        return
+    for number, item in enumerate(batch, 1):
+        if number not in entries or entries[number] is None:
+            fail(item, "bad_schema" if number in entries else "not_answered")
+            continue
+        article_kind, own, claims = entries[number]
+        enrichment = _log(conn, run.id, item, "ok", now, model=answer.recorded, article_kind=article_kind, answer=own)
+        stats.rejected += _store_claims(conn, enrichment, item, article_kind, claims, resolver, clock.utc_iso(now))
+        stats.claims += len(claims)
+        stats.ok += 1
+
+
+def _extract(conn, run, asker: calls.Asker, resolver: Resolver, todo: list, settings: dict, fixed, stats: Stats) -> None:
+    todo = todo[:settings["per_run_max"]]
+    for item in todo:
+        if item["missing"]:
+            _log(conn, run.id, item, "not_attempted", fixed or clock.now_utc(), reason="text_missing")
+            stats.cut += 1
+    conn.commit()
+    for batch in batches([i for i in todo if not i["missing"]], max(1, settings["batch_size"]), settings["batch_max_chars"]):
+        now = fixed or clock.now_utc()
+        room = settings["per_day_max"] - _asked_today(conn, now)
+        if room <= 0:
             stats.note = f"the daily limit is reached ({settings['per_day_max']}); nothing more was asked"
             break
-        began = []
+        batch, began = batch[:room], []
 
         def started():
-            began.append(_log(conn, run.id, item, "started", now))
+            began.extend(_log(conn, run.id, item, "started", now) for item in batch)
 
         try:
-            answer = asker.ask(conn, run, extract.SYSTEM, item["payload"], settings["max_tokens"], now, started)
+            answer = asker.ask(conn, run, extract.SYSTEM, extract.payload([i["post"] for i in batch]), settings["max_tokens"], now,
+                               started, schema=extract.SCHEMA, purpose="extract", articles=len(batch))
         except calls.Stop as stop:
             if began:
-                _log(conn, run.id, item, "not_sent", now, reason=stop.reason)
+                for item in batch:
+                    _log(conn, run.id, item, "not_sent", now, reason=stop.reason)
                 conn.commit()
             stats.note = str(stop)
             break
         except Failed as error:
-            _log(conn, run.id, item, "failed", now, reason="all_models_cut" if error.cut else "model_unavailable")
+            for item in batch:
+                _log(conn, run.id, item, "failed", now, reason="all_models_cut" if error.cut else "model_unavailable")
             conn.commit()
-            stats.failed += 1
+            stats.failed += len(batch)
             if error.cut:
-                continue                        # this one article; the others may still answer
+                continue                        # this batch only; its articles are asked alone next time
             stats.note = f"stopped: {error}"
             break
-        try:
-            article_kind, claims = extract.parse(answer.text)
-        except extract.BadAnswer as bad:
-            _log(conn, run.id, item, "failed", now, reason=bad.reason, model=answer.model, answer=answer.text)
-            conn.commit()
-            stats.failed += 1
-            continue
-        enrichment = _log(conn, run.id, item, "ok", now, model=answer.model, article_kind=article_kind, answer=answer.text)
-        stats.rejected += _store_claims(conn, enrichment, item, article_kind, claims, resolver, clock.utc_iso(now))
-        stats.claims += len(claims)
-        stats.ok += 1
+        _take(conn, run, batch, answer, resolver, now, stats)
         conn.commit()
+        if asker.blocked:
+            stats.note = asker.blocked
+            break
 
 
 def _scope(conn, taken: list[int], ids: list[int] | None, limit: int | None) -> set[int]:
@@ -212,8 +271,9 @@ def off_reason(settings: dict, executor) -> str | None:
         return "Off (radar.enrich.enabled is false). Nothing was asked."
     if executor is None:
         return (f"No executor is chosen (radar.enrich.executor is '{settings['executor']}'). Nothing was asked. "
-                "'api' is the paid one; nothing else is built.")
-    return None
+                "'codex' uses the ChatGPT subscription, 'api' is the paid one.")
+    problem = executor.problem()
+    return f"{problem} Nothing was asked." if problem else None
 
 
 def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, seclist=None, ids: list[int] | None = None,
@@ -223,7 +283,7 @@ def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, sec
     tests."""
     radar = cfg()
     settings = radar["enrich"]
-    executor = executor or executors.chosen(settings["executor"])
+    executor = executor or executors.chosen(settings)
     stats = Stats()
     off = off_reason(settings, executor)
     if off:
@@ -239,12 +299,14 @@ def enrich_pending(conn, run, *, now: datetime | None = None, executor=None, sec
             return stats
         start = now or clock.now_utc()
         _close_dead_runs(conn, run.id, start)
+        if ids:
+            enqueue(conn, run.id, ids, start)                           # kept even while paused
         paused = asker.paused_until(conn, start)
         todo = []
         if paused:
             stats.note = f"paused until {clock.utc_iso(paused)}: the {executor.name} limit was reached"
         else:
-            todo = pending(conn, settings, start, ids)
+            todo = pending(conn, settings, start, ids)                  # named: these only; else the whole queue
             _extract(conn, run, asker, Resolver(conn, seclist), todo, settings, now, stats)
         scope = None
         if ids is not None or limit is not None:

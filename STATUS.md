@@ -6,8 +6,10 @@ Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge i
 
 Daily Radar E1a (enrichment engine, shadow mode): **proposed** ([#81](https://github.com/jansoganci/investment-agents/pull/81) open, not merged), tested with a fake model, not on
 the Air, switched off. [What it does](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27); the English
-summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97) (open). Next: review and
-merge; then, each with its own yes: how a subscription may run it (report given), evaluation on a labelled sample (E1b).
+summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97) (open). Codex CLI executor:
+**proposed** ([#82](https://github.com/jansoganci/investment-agents/pull/82), open, on top of #81), mocks only, gated off ([what it does](docs/RADAR_CODEX.md)). Next: review
+and merge; then, each with its own yes: confirm the subscription use is allowed, `codex-check` on the Air, a first measured
+batch (E1b).
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).

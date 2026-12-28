@@ -137,8 +137,10 @@ radar:                             # the private news feed for Decision Desk (do
     monthly_max_usd: 10            # one ceiling for all of Radar's paid AI calls, inside budget.ai_monthly_max_usd
   enrich:                          # claims and events from new articles, kept on this machine only (docs/RADAR_ENRICHMENT.md)
     enabled: false                 # nothing is asked until I turn it on
-    executor: none                 # who answers: none, or api (paid, models.extract). No fallback from one to another
+    executor: none                 # who answers: none, codex (ChatGPT subscription) or api (paid). No fallback between them
     since: null                    # YYYY-MM-DD: articles saved from this day; null = only the ones I name (--ids)
+    batch_size: 5                  # articles in one question (one that failed before is asked alone)
+    batch_max_chars: 60000         # … and about this much article text
     per_run_max: 120               # most articles in one run
     per_day_max: 250               # … and in one Istanbul day
     max_calls_per_run: 30          # model calls in one run, extraction and event linking together
@@ -150,6 +152,13 @@ radar:                             # the private news feed for Decision Desk (do
     link_window_days: 14           # an event is compared with posts at most this many days apart
     link_max_candidates: 5         # events shown in one "same event?" question
     quota_wait_hours: 4            # pause after a subscription limit that gives no reset time
+    codex:                         # docs/RADAR_CODEX.md
+      usage_confirmed: false       # stays false until it is confirmed that this use of the subscription is allowed
+      command: codex               # the CLI on PATH, or its full path
+      home: null                   # CODEX_HOME; null = the existing login. A folder of its own if that one holds AGENTS.md
+      model: gpt-6-sol             # must be set; Codex's default is never used. Not yet verified on the Air's account
+      effort: medium
+      timeout_seconds: 600         # one question
   translation:                     # the Turkish text of the Eye's sentence, made once. I read English: stays off (2026-12-27)
     enabled: false                 # no AI call until I turn it on
     per_day_max: 600               # most sentences asked in one Istanbul day

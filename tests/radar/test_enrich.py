@@ -22,7 +22,8 @@ PRICE = "Bakır fiyatı Londra'da yüzde 1,2 düşerek tonu 9.000 dolara geriled
 def claim(quote, **changes):
     base = {"ref": "c1", "kind": "driver", "attribution": "fact", "state": "happened", "effect": "supply_down", "cause": "disruption",
             "metric": "supply_volume", "change": "down", "subjects": [{"type": "commodity", "name": "copper", "role": "subject"}],
-            "source_name": "Kurgu Madencilik", "source_class": "primary", "quote": quote, "anchor": "Örnek", "country": "Chile"}
+            "source_name": "Kurgu Madencilik", "source_class": "primary", "quote": quote, "anchor": "Örnek", "country": "Chile",
+            "value_text": None, "unit": None, "currency": None, "period_text": None, "happened_on": None}
     return {**base, **changes}
 
 
@@ -30,8 +31,19 @@ def answer(*claims, kind="driver"):
     return {"article_kind": kind, "claims": list(claims)}
 
 
+def answered(payload, answers):
+    """One answer for a batch: the entry of each post, found by its text. A post mapped to a string breaks the whole answer."""
+    entries = []
+    for item in json.loads(payload)["articles"]:
+        value = next((v for body, v in answers.items() if body in item["text"]), answer(kind="other"))
+        if isinstance(value, str):
+            return value
+        entries.append({"article": item["article"], **value})
+    return {"articles": entries}
+
+
 class Model:
-    """Answers extraction by the post it sees, and linking with `link`."""
+    """Answers extraction by the posts it sees, and linking with `link`."""
 
     def __init__(self, answers=None, link="different"):
         self.answers, self.link, self.links = answers or {}, link, []
@@ -39,8 +51,8 @@ class Model:
     def __call__(self, job, system, prompt):
         if system == events.SYSTEM:
             self.links.append(json.loads(prompt))
-            return {"candidates": {"1": {"relation": self.link, "reason": "test"}}}
-        return next((value for body, value in self.answers.items() if body in prompt), answer(kind="other"))
+            return {"candidates": [{"candidate": 1, "relation": self.link, "reason": "test"}]}
+        return answered(prompt, self.answers)
 
 
 @pytest.fixture
@@ -105,15 +117,57 @@ def test_what_the_post_does_not_say_is_rejected_or_dropped(db, monkeypatch, on, 
     fake(monkeypatch, Model({STRIKE: answer(
         claim("Bu cümle yazıda hiç geçmiyor, model uydurdu."),
         claim(STRIKE, ref="c2", value_text="40 gün"),
-        claim(STRIKE, ref="c3", subjects=company),
-        claim(STRIKE, ref="c4", effect="price_will_rise"))}))
+        claim(STRIKE, ref="c3", subjects=company))}))
     stats = run(db)
     stored = report.claims(db)
-    assert [c["verdict"] for c in stored] == ["rejected", "rejected", "flagged", "rejected"] and stats.rejected == 3
+    assert [c["verdict"] for c in stored] == ["rejected", "rejected", "flagged"] and stats.rejected == 2
     assert stored[0]["reasons"] == ["quote_missing"] and stored[1]["reasons"] == ["value_not_in_quote"]
     assert stored[2]["reasons"] == ["company_not_named"]
     assert [s["key"] for s in stored[2]["subjects"]] == ["company:name:kurgu-madencilik"]
-    assert stored[3]["reasons"] == ["bad_value"]
+
+
+def test_an_entry_that_breaks_the_schema_fails_only_its_own_article(db, monkeypatch, on):
+    post(db, 1, STRIKE, day=23)
+    post(db, 2, OTHER, day=24)
+    post(db, 3, PRICE, day=25)
+    extra = claim(STRIKE, note="a field the schema does not have")
+    model = fake(monkeypatch, Model({STRIKE: answer(extra), OTHER: answer(claim(OTHER, effect="price_will_rise"))}))
+    stats = run(db)
+    assert (stats.ok, stats.failed, stats.claims, len(model.calls)) == (1, 2, 0, 1)
+    assert rows(db, "SELECT article_id, reason FROM radar_enrichments WHERE status = 'failed' ORDER BY article_id") == [
+        (1, "bad_schema"), (2, "bad_schema")]
+
+
+def test_articles_go_in_batches_and_one_that_failed_is_asked_alone(db, monkeypatch):
+    radar_settings(monkeypatch, monthly_max_usd=10,
+                   enrich={"enabled": True, "executor": "api", "since": "2026-12-01", "batch_size": 2})
+    for n, body in enumerate((STRIKE, OTHER, PRICE), 1):
+        post(db, n, body, day=22 + n)
+    model = fake(monkeypatch, Model({PRICE: "not json"}))
+    stats = run(db)
+    assert (stats.ok, stats.failed) == (2, 1)
+    assert [len(json.loads(prompt)["articles"]) for _, _, prompt in model.calls] == [2, 1]
+    post(db, 4, LATER, day=26)
+    run(db, NOW + timedelta(hours=21))
+    assert [len(json.loads(prompt)["articles"]) for _, _, prompt in model.calls][2:] == [1, 1]
+    assert rows(db, "SELECT purpose, articles, outcome, input_tokens FROM radar_executor_calls WHERE id = 1") == [
+        ("extract", 2, "ok", 1000)]
+    line = next(line for line in report.period(db, 7, NOW + timedelta(hours=21)) if line.startswith("Calls (api, deepseek:"))
+    assert "): 4 · 5 article(s) in answered calls" in line          # the failed one was sent twice
+
+
+def test_named_articles_stay_in_the_queue_until_answered(db, monkeypatch):
+    radar_settings(monkeypatch, enrich={"enabled": True, "executor": "api", "since": None})
+    post(db, 1, STRIKE, day=23)
+    post(db, 2, OTHER, day=24)
+    sub = Subscription(Model(), limit_after=0)
+    assert run(db, executor=sub, ids=[1, 2, 99]).waiting == 2            # a limit: nothing is lost
+    assert [r[0] for r in rows(db, "SELECT article_id FROM radar_queue")] == [1, 2]
+    sub.left = 5
+    later = run(db, NOW + timedelta(hours=5), executor=sub)              # not named again
+    assert (later.ok, later.waiting) == (2, 0)
+    assert run(db, NOW + timedelta(hours=6), executor=sub, ids=[1]).ok == 0       # answered: never asked twice
+    assert rows(db, "SELECT count(*) FROM radar_queue")[0][0] == 2
 
 
 def test_an_unchanged_article_is_asked_once_and_a_recovered_one_again(db, monkeypatch, on):
@@ -154,7 +208,13 @@ class Subscription:
     def __init__(self, model, limit_after=99, resume_at=None):
         self.answer_with, self.left, self.resume_at, self.calls = model, limit_after, resume_at, 0
 
-    def ask(self, system, payload, max_tokens, *, run, conn):
+    def problem(self):
+        return None
+
+    def model(self, conn=None):
+        return "fake:subscription"
+
+    def ask(self, system, payload, max_tokens, *, schema, run, conn):
         self.calls += 1
         if self.left <= 0:
             raise executors.QuotaExhausted("limit", resume_at=self.resume_at)
@@ -163,6 +223,7 @@ class Subscription:
 
 
 def test_a_reached_subscription_limit_pauses_and_never_turns_to_the_paid_api(db, monkeypatch, on):
+    radar_settings(monkeypatch, enrich={"batch_size": 1})
     post(db, 1, STRIKE, day=25)
     post(db, 2, OTHER, day=26)
     paid = fake(monkeypatch, Model())
@@ -260,6 +321,7 @@ def test_stored_claims_are_measured_against_labels(db, monkeypatch, on, copper):
 
 def backlog(db, monkeypatch):
     """Two extracted posts; the second one's claim still waits for a "same event?" question."""
+    radar_settings(monkeypatch, enrich={"batch_size": 1})
     post(db, 1, COURT, day=23)
     post(db, 2, LATER, day=25)
     answers = Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER)),
@@ -287,6 +349,7 @@ def test_naming_an_article_links_its_own_waiting_claim(db, monkeypatch, on, copp
 
 
 def test_a_run_makes_no_more_model_calls_than_its_limit(db, monkeypatch, on, copper):
+    radar_settings(monkeypatch, enrich={"batch_size": 1})
     for n, body in enumerate((COURT, LATER, OTHER), 1):
         post(db, n, body, day=22 + n)
     model = fake(monkeypatch, Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER))}))
