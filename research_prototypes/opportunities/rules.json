@@ -1,0 +1,20 @@
+{
+  "version": "opp-rules.draft-1",
+  "status": "PROPOSED. Not approved, not calibrated. Starting values for the owner to decide.",
+  "materiality_min_share": 0.01,
+  "structural_min_months": 24,
+  "priced_partly_move": 0.05,
+  "priced_large_move": 0.15,
+  "basket_explains_gap": 0.03,
+  "max_links": 2,
+  "max_links_documented": 3,
+  "max_research_now": 5,
+  "stale_days": 60,
+  "review_after_days": 30,
+  "observation_max_age_days": 45,
+  "sensitivity_shock": 0.10,
+  "announced_primary_can_be_researched": true,
+  "eval_horizons_months": [3, 6, 12, 24],
+  "eval_max_price_gap_days": 35,
+  "eval_min_sample": 20
+}
