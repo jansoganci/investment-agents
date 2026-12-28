@@ -134,14 +134,20 @@ function signal(s) {
   need((s.family === "hypothesis") === (s.status === "hypothesis"), "hypothesis");
 }
 
+// The entity key a signal stands on: a group's signal (`group:producers:copper`) stands on its commodity.
+const subjectOf = (name) => (name.startsWith("group:") ? `commodity:${name.split(":").slice(2).join(":")}` : name);
+
 function common(r) {
   for (const e of list(r.entities, MAX_ENTITIES, "entities")) entity(e);
   for (const c of list(r.claims, MAX_CLAIMS, "claims")) claim(c);
   const refs = new Set(r.claims.map((c) => c.claim));
   need(refs.size === r.claims.length, "a claim is listed twice");
+  const keys = new Set(r.entities.map((e) => e.key));
   for (const s of list(r.signals, MAX_SIGNALS, "signals")) {
     signal(s);
-    need(s.claims.every((ref) => refs.has(ref)), "a signal points at a claim the record does not hold");
+    need(s.claims.length > 0 && s.claims.every((ref) => refs.has(ref)),
+      "a signal points at a claim the record does not hold");
+    need(keys.has(subjectOf(s.entity)), "a signal stands on an entity the record does not hold");
   }
 }
 
@@ -165,6 +171,12 @@ function checkEvent(event) {
   need(new Set(event.articles.map((l) => l.article_id)).size === event.articles.length, "an article is linked twice");
   for (const other of list(event.related, MAX_RELATED, "related")) match(other, EVENT_ID, "related event");
   common(event);
+  const listed = new Set(event.articles.map((l) => l.article_id));
+  need(event.claims.every((c) => listed.has(c.article_id)), "a claim's article is not listed");
+  const counted = event.signals.filter((s) => s.counted).length;
+  need(event.uncertainty.counted_signals === counted
+    && event.uncertainty.uncounted_signals === event.signals.length - counted, "signal counts");
+  need(event.uncertainty.flagged_claims === event.claims.filter((c) => c.verdict === "flagged").length, "flagged_claims");
   count(event.rules_version, "rules_version");
   time(event.analyzed_at, "analyzed_at", true);
 }
@@ -183,6 +195,7 @@ function checkAnalysis(analysis) {
   for (const name of COUNT_FIELDS) count(analysis.counts[name], name);
   for (const event of list(analysis.events, MAX_EVENTS, "events")) match(event, EVENT_ID, "event id");
   common(analysis);
+  need(analysis.claims.every((c) => c.article_id === analysis.article_id), "a claim of another article");
   flag(analysis.truncated, "truncated");
 }
 

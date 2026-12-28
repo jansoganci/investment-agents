@@ -213,6 +213,64 @@ def test_long_records_are_cut_and_say_so(db):
     contract.check_event(record)
 
 
+def companies(count):
+    return [claim(subjects=[subject("commodity:copper"), subject(f"company:name:c{i:02d}", "direct")]) for i in range(count)]
+
+
+def closed(record):
+    """Every reference inside the record finds what it points at, and the counts are of what is listed."""
+    contract.check_event(record)          # the validator holds the same rules as the Worker's
+    keys = {e["key"] for e in record["entities"]}
+    refs = {c["claim"] for c in record["claims"]}
+    assert all(contract.subject_of(s["entity"]) in keys and s["claims"] and set(s["claims"]) <= refs for s in record["signals"])
+    assert {c["article_id"] for c in record["claims"]} <= {a["article_id"] for a in record["articles"]}
+    counted = sum(s["counted"] for s in record["signals"])
+    doubt = record["uncertainty"]
+    assert (doubt["counted_signals"], doubt["uncounted_signals"]) == (counted, len(record["signals"]) - counted)
+
+
+def test_a_cut_entity_takes_its_signals_with_it(db):
+    n = post(db, 1)
+    event(db, 1, n, *enrichment(db, n, *companies(41)))          # copper and 41 companies: two are cut
+    record = only(build().events)
+    assert len(record["entities"]) == contract.MAX_ENTITIES and record["uncertainty"]["truncated"]
+    about = {s["entity"] for s in record["signals"]}
+    assert "company:name:c38" in about and not about & {"company:name:c39", "company:name:c40"}
+    closed(record)
+
+
+def test_cut_signals_are_not_counted(db):
+    n = post(db, 1)
+    claims = [claim(subjects=[subject(f"commodity:a{i:02d}")]) for i in range(35)]          # 4 signals each
+    event(db, 1, n, *enrichment(db, n, *claims))
+    record = only(build().events)
+    assert len(record["signals"]) == contract.MAX_SIGNALS and record["uncertainty"]["truncated"]
+    closed(record)
+
+
+def test_a_group_signal_goes_with_its_commodity():
+    entities = [{"key": f"commodity:a{i:02d}"} for i in range(contract.MAX_ENTITIES)] + [{"key": "commodity:zinc"}]
+    signals = [{"entity": name, "claims": [1]} for name in
+               ("group:producers:a00", "group:producers:zinc", "group:users:zinc", "commodity:zinc", "commodity:a00")]
+    _, _, kept, cut = project._capped([{"claim": 1}], entities, signals)
+    assert cut and [s["entity"] for s in kept] == ["group:producers:a00", "commodity:a00"]
+
+
+def test_the_article_of_a_listed_claim_is_never_cut(db):
+    # claim ids run against article numbers, so the listed claims are not in the first hundred articles
+    numbers = [post(db, i) for i in range(1, contract.MAX_LINKS + 2)]
+    ids = [c for n in reversed(numbers) for c in enrichment(db, n, claim(verdict="flagged" if n == numbers[0] else "accepted"))]
+    event(db, 1, numbers[-1], *ids)
+    current = build()
+    record = only(current.events)
+    assert len(record["articles"]) == contract.MAX_LINKS and record["uncertainty"]["truncated"]
+    assert record["uncertainty"]["articles"] == contract.MAX_LINKS + 1          # the event's own size is not cut
+    assert record["uncertainty"]["flagged_claims"] == 0          # the one flagged claim is not listed
+    closed(record)
+    left_out = [a for a in current.analyses.values() if not a["events"]]
+    assert len(left_out) == 1 and left_out[0]["truncated"]
+
+
 # --- with extract.v3 (skipped until it is merged) --------------------------------------------------------------------------
 
 v3 = pytest.mark.skipif(impacts.RULES_VERSION < 3, reason="extract.v3 is not in this checkout")

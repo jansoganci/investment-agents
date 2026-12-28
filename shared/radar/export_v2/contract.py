@@ -181,6 +181,11 @@ def _signal(signal) -> None:
     _need((family == "hypothesis") == (status == "hypothesis"), "hypothesis family and status differ")
 
 
+def subject_of(entity: str) -> str:
+    """The entity key a signal stands on: a group's signal (`group:producers:copper`) stands on its commodity."""
+    return "commodity:" + "".join(entity.split(":", 2)[2:]) if entity.startswith("group:") else entity
+
+
 def _common(record: dict) -> None:
     for entity in _list(record["entities"], MAX_ENTITIES, "entities"):
         _entity(entity)
@@ -188,9 +193,11 @@ def _common(record: dict) -> None:
         _claim(claim)
     refs = {claim["claim"] for claim in record["claims"]}
     _need(len(refs) == len(record["claims"]), "a claim is listed twice")
+    keys = {entity["key"] for entity in record["entities"]}
     for signal in _list(record["signals"], MAX_SIGNALS, "signals"):
         _signal(signal)
-        _need(set(signal["claims"]) <= refs, "a signal points at a claim the record does not hold")
+        _need(bool(signal["claims"]) and set(signal["claims"]) <= refs, "a signal points at a claim the record does not hold")
+        _need(subject_of(signal["entity"]) in keys, "a signal stands on an entity the record does not hold")
 
 
 def check_event(event: dict) -> None:
@@ -216,6 +223,13 @@ def check_event(event: dict) -> None:
     for other in _list(event["related"], MAX_RELATED, "related"):
         _match(other, EVENT_ID, "related event")
     _common(event)
+    listed = {link["article_id"] for link in event["articles"]}
+    _need(all(claim["article_id"] in listed for claim in event["claims"]), "a claim's article is not listed")
+    counted = sum(signal["counted"] for signal in event["signals"])
+    _need((doubt["counted_signals"], doubt["uncounted_signals"]) == (counted, len(event["signals"]) - counted),
+          "signal counts differ from the signals")
+    _need(doubt["flagged_claims"] == sum(claim["verdict"] == "flagged" for claim in event["claims"]),
+          "flagged_claims differs from the claims")
     _count(event["rules_version"], "rules_version")
     _time(event["analyzed_at"], "analyzed_at", optional=True)
 
@@ -238,6 +252,7 @@ def check_analysis(record: dict) -> None:
     for event in _list(record["events"], MAX_EVENTS, "events"):
         _match(event, EVENT_ID, "event id")
     _common(record)
+    _need(all(claim["article_id"] == record["article_id"] for claim in record["claims"]), "a claim of another article")
     _flag(record["truncated"], "truncated")
 
 

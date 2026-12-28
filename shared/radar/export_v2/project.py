@@ -95,11 +95,9 @@ def _entities(claims: list[dict]) -> list[dict]:
 def _signals(claims: list[dict], entities: list[dict], rules: Rules) -> list[dict]:
     """The rows of the impact rules over these claims, for validated entities only; counted ones first."""
     keys = {e["key"] for e in entities}
-    commodities = {k.split(":", 1)[1] for k in keys if k.startswith("commodity:")}
     out = []
     for row in rules.rows(claims):
-        entity = row["entity"]
-        if not (entity in keys or entity.startswith("group:") and entity.rsplit(":", 1)[-1] in commodities):
+        if contract.subject_of(row["entity"]) not in keys:
             continue
         if found := signal(row):
             out.append(found)
@@ -107,13 +105,25 @@ def _signals(claims: list[dict], entities: list[dict], rules: Rules) -> list[dic
                                       s["via"] or "", s["claims"]))
 
 
-def _capped(claims: list[dict], refs: list[dict], entities: list[dict], signals: list[dict]) -> tuple[list, list, list, bool]:
-    """The record's lists within the contract's limits. A signal never points at a claim that was left out."""
-    cut = (len(refs) > contract.MAX_CLAIMS or len(entities) > contract.MAX_ENTITIES or len(signals) > contract.MAX_SIGNALS)
-    refs = refs[: contract.MAX_CLAIMS]
-    kept = {r["claim"] for r in refs}
-    signals = [{**s, "claims": [c for c in s["claims"] if c in kept]} for s in signals[: contract.MAX_SIGNALS]]
-    return refs, entities[: contract.MAX_ENTITIES], [s for s in signals if s["claims"]], cut
+def _capped(refs: list[dict], entities: list[dict], signals: list[dict]) -> tuple[list, list, list, bool]:
+    """The record's lists within the contract's limits, still closed over themselves: a signal stays only if its entity (for a
+    group, the commodity) is still listed, keeps only the claims still listed, and goes when none is left."""
+    cut = len(refs) > contract.MAX_CLAIMS or len(entities) > contract.MAX_ENTITIES
+    refs, entities = refs[: contract.MAX_CLAIMS], entities[: contract.MAX_ENTITIES]
+    claims, keys = {r["claim"] for r in refs}, {e["key"] for e in entities}
+    signals = [{**s, "claims": [c for c in s["claims"] if c in claims]} for s in signals
+               if contract.subject_of(s["entity"]) in keys]
+    signals = [s for s in signals if s["claims"]]
+    return refs, entities, signals[: contract.MAX_SIGNALS], cut or len(signals) > contract.MAX_SIGNALS
+
+
+def _linked(links: list[dict], refs: list[dict]) -> list[dict]:
+    """The articles of an event within the limit. Those of the listed claims come first, so none of them is cut: there are never
+    more claims than places."""
+    if len(links) <= contract.MAX_LINKS:
+        return links
+    needed = {r["article_id"] for r in refs}
+    return sorted(links, key=lambda a: (a["article_id"] not in needed, a["relation"] != "first"))[: contract.MAX_LINKS]
 
 
 def _members(snapshot: Snapshot) -> tuple[dict, dict]:
@@ -165,6 +175,7 @@ def build(snapshot: Snapshot, window_days: int, now: datetime | None = None, rul
                    for number, rows in snapshot.attempts.items()}
 
     events: dict = {}
+    unlisted: set = set()                                  # articles that an event's cut list has no place for
     for event, group in usable.items():
         numbers = sorted({c["article"] for c in group})
         links: dict = {}
@@ -182,13 +193,16 @@ def build(snapshot: Snapshot, window_days: int, now: datetime | None = None, rul
                 listed.append({"article_id": articles[number].id, "relation": "related", "decided_by": "model"})
         entities = _entities(group)
         refs = [_ref(c, articles[c["article"]].id) for c in group]
-        signals = _signals(group, entities, rules)
+        refs, entities, signals, cut = _capped(refs, entities, _signals(group, entities, rules))
+        shown = _linked(listed, refs)
+        unlisted |= {a["article_id"] for a in listed} - {a["article_id"] for a in shown}
+        others = sorted(near.get(event, ()))
+        # the signal and claim counts are of what is listed; articles and sources are of the whole event
         doubt = {"articles": len(numbers), "sources": len({articles[n].source for n in numbers}),
                  "counted_signals": sum(s["counted"] for s in signals),
                  "uncounted_signals": sum(not s["counted"] for s in signals),
-                 "flagged_claims": sum(c["verdict"] == "flagged" for c in group), "truncated": False}
-        refs, entities, signals, cut = _capped(group, refs, entities, signals)
-        doubt["truncated"] = cut or len(listed) > contract.MAX_LINKS
+                 "flagged_claims": sum(r["verdict"] == "flagged" for r in refs),
+                 "truncated": cut or len(shown) < len(listed) or len(others) > contract.MAX_RELATED}
         weighed = [s for s in signals if s["counted"]] or signals
         first = snapshot.events[event]
         days = [articles[n].day for n in numbers]
@@ -197,8 +211,8 @@ def build(snapshot: Snapshot, window_days: int, now: datetime | None = None, rul
             "id": event, "day": max(days), "first_day": min(days),
             "first_article_id": articles[first].id if first in inside else None,
             "confidence": max((s["confidence"] for s in weighed), key=_RANK.__getitem__, default="low"),
-            "uncertainty": doubt, "articles": listed[: contract.MAX_LINKS],
-            "related": sorted(near.get(event, ()))[: contract.MAX_RELATED], "entities": entities, "claims": refs,
+            "uncertainty": doubt, "articles": shown,
+            "related": others[: contract.MAX_RELATED], "entities": entities, "claims": refs,
             "signals": signals, "rules_version": rules.version, "analyzed_at": max(stamps, default=None)}
 
     # --- one record an article that was taken up -----------------------------------------------------------------------
@@ -233,7 +247,8 @@ def build(snapshot: Snapshot, window_days: int, now: datetime | None = None, rul
         loose = [c for c in mine if _exportable(c) and c["id"] not in event_of]
         entities = _entities([c for c in mine if c["verdict"] != "rejected"])
         signals = _signals(loose, _entities(loose), rules)
-        refs, entities, signals, cut = _capped(loose, [_ref(c, article.id) for c in loose], entities, signals)
+        refs, entities, signals, cut = _capped([_ref(c, article.id) for c in loose], entities, signals)
+        inside_events = sorted(linked.get(article.id, ()))
         verdicts = Counter(c["verdict"] for c in mine)
         analyses[article.id] = {
             "article_id": article.id, "day": article.day, "status": status,
@@ -242,8 +257,8 @@ def build(snapshot: Snapshot, window_days: int, now: datetime | None = None, rul
             "article_kind": _clean(ok.article_kind, contract.ARTICLE_KINDS) if ok else None,
             "prompt_version": ok.prompt_version if ok else None, "schema_version": ok.schema_version if ok else None,
             "counts": {name: verdicts[name] for name in contract.COUNT_FIELDS},
-            "events": sorted(linked.get(article.id, ()))[: contract.MAX_EVENTS],
-            "entities": entities, "claims": refs, "signals": signals, "truncated": cut}
+            "events": inside_events[: contract.MAX_EVENTS], "entities": entities, "claims": refs, "signals": signals,
+            "truncated": cut or article.id in unlisted or len(inside_events) > contract.MAX_EVENTS}
 
     newest_ok = max((r for r in analyses.values() if r["analyzed_at"]), key=lambda r: r["analyzed_at"], default=None)
     health = {"last_analyzed_at": newest_ok["analyzed_at"] if newest_ok else None,

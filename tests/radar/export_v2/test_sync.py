@@ -102,6 +102,20 @@ def test_a_first_sync_sends_the_projection_and_a_second_sends_nothing(db, news, 
     assert dump["max_queries"] <= 50          # what a free Worker may run in one request
 
 
+def test_the_receiver_takes_a_record_that_was_cut(db, news, receiver):
+    many = [claim(subjects=[subject("commodity:copper"), subject(f"company:name:c{i:02d}", "direct")]) for i in range(41)]
+    more = enrichment(db, post(db, 4, day=27), *many, at="2026-12-27T17:00:00Z")
+    for claim_id in more:
+        link(db, news["event"], claim_id, "development", "model")
+    ready(db, receiver)
+    assert run(db, receiver).complete
+    events, _ = held(receiver)
+    assert events[news["event"]]["uncertainty"]["truncated"]
+    keys = {(e["event_id"], e["key"]) for e in receiver.dump()["event_entities"]}
+    mine = [s for s in receiver.dump()["signals"] if s["owner_id"] == news["event"] and not s["entity"].startswith("group:")]
+    assert mine and all((news["event"], s["entity"]) in keys for s in mine)
+
+
 def test_radar_v1_is_untouched_by_it(db, news, receiver):
     ready(db, receiver)
     v1.sync(db, receiver.http, "dev", NOW)

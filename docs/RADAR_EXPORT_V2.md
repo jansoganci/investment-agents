@@ -71,7 +71,7 @@ The shape is closed: exactly these fields, in this order. Validators: `shared/ra
 | `day`, `first_day` | newest and oldest article day in it |
 | `first_article_id` | the article that opened it; `null` once that one left the window |
 | `confidence` | the strongest of its counted signals (of all signals when none is counted) |
-| `uncertainty` | `articles`, `sources`, `counted_signals`, `uncounted_signals`, `flagged_claims`, `truncated` |
+| `uncertainty` | `articles`, `sources` (of the whole event); `counted_signals`, `uncounted_signals`, `flagged_claims` (of what is listed); `truncated` |
 | `articles[]` | `article_id`, `relation` (`first`, `development`, `same_report`, `related`), `decided_by` (`code`, `model`, `user`) |
 | `related[]` | other event ids |
 | `entities[]` | `type` (`company`, `commodity`, `sector`, `region`), `key`, `label`, `role`, `evidence` |
@@ -94,6 +94,11 @@ The shape is closed: exactly these fields, in this order. Validators: `shared/ra
 | `truncated` | a list was cut at its limit |
 
 A claim is in an event record or in an analysis record, never both. So counting `signals` rows counts no claim twice.
+
+**A record is closed over itself**, also when a list was cut (`truncated`), and both validators refuse one that is not:
+every signal has at least one claim, all of them in `claims[]`; its `entity` is in `entities[]` (for `group:…:copper`,
+`commodity:copper` is); every claim's article is in the event's `articles[]`; the signal and claim counts match the lists.
+Limits: 100 articles, 20 related events, 40 entities, 100 claims, 60 signals, 100 events an analysis.
 
 **Health** (`enrich_syncs.health`): `last_analyzed_at`, `analyzed`, `waiting_link`, `failed`, `no_text`, `pending`,
 `not_analyzed`, `paused_until`, `rules_version`, `prompt_version`, `schema_version`.

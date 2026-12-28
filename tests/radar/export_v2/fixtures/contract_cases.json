@@ -25,7 +25,17 @@
   {"name": "another contract", "ok": false, "set": [["contract", "radar.v1"]]},
   {"name": "no record at all", "ok": false, "set": [["events", []], ["analyses", []]]},
   {"name": "a removal without a known reason", "ok": false, "set": [["remove.analyses", [{"id": "0000000000000000000000000000000000000000000000000000000000000001", "reason": "because"}]]]},
-  {"name": "a removal that is only an id", "ok": false, "set": [["remove.events", ["ev_00000000000000000001"]]]}
+  {"name": "a removal that is only an id", "ok": false, "set": [["remove.events", ["ev_00000000000000000001"]]]},
+  {"name": "a signal about an entity that is not listed", "ok": false, "set": [["events.0.signals.3.entity", "company:name:absent"]]},
+  {"name": "a group signal whose commodity is not listed", "ok": false, "set": [["events.0.signals.5.entity", "group:producers:nickel"]]},
+  {"name": "a group signal that names no commodity", "ok": false, "set": [["events.0.signals.5.entity", "group:producers"]]},
+  {"name": "a signal with no claim", "ok": false, "set": [["events.0.signals.0.claims", []]]},
+  {"name": "a claim whose article is not listed", "ok": false, "set": [["events.0.claims.0.article_id", "0000000000000000000000000000000000000000000000000000000000000009"]]},
+  {"name": "counted signals that do not add up", "ok": false, "set": [["events.0.uncertainty.counted_signals", 9]]},
+  {"name": "uncounted signals that do not add up", "ok": false, "set": [["events.0.uncertainty.uncounted_signals", 0]]},
+  {"name": "flagged claims that do not add up", "ok": false, "set": [["events.0.uncertainty.flagged_claims", 1]]},
+  {"name": "an analysis signal whose entity is not listed", "ok": false, "set": [["analyses.2.entities", []]]},
+  {"name": "an analysis claim of another article", "ok": false, "set": [["analyses.0.claims.0.article_id", "0000000000000000000000000000000000000000000000000000000000000009"]]}
  ],
  "commit": [
   {"name": "the example as it is", "ok": true, "set": []},
