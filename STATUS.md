@@ -22,6 +22,12 @@ measured**. Decision Desk must read the new scope codes before v4 data is synced
 Desk labels are [decision-desk#100](https://github.com/jansoganci/decision-desk/pull/100), open, not merged.
 Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
 
+Radar trial scripts (2026-12-28): **proposed**, in `research_prototypes/radar/`, imported by nothing. `compare_fields` replays
+stored answers with fields derived by code; `deepseek_trial` makes one measured DeepSeek call over five articles on a
+throwaway copy. Tested on made-up data and a local stand-in server; not yet run on real data, no paid call made. Found on the
+way: the `api` executor does not send the JSON schema and does not record cached and thinking tokens. Next: independent
+review, then the owner's trial on the Air.
+
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed
 ([record](docs/RADAR_EXPORT_V2.md#production-record-2026-12-28)); anonymous requests get 401. Hermes verified the Air update to
