@@ -15,6 +15,10 @@ Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` =
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
 
+Radar forecast filter (2026-12-28): **proposed** ([#94](https://github.com/jansoganci/investment-agents/pull/94)), tested, not
+on the Air. Adjectives such as "koklaşabilir" and "yenilenebilir" no longer count as forecast wording: an owner-approved bug
+fix to the frozen linguistic rules. The effect on the 30 evaluated articles is not measured.
+
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
