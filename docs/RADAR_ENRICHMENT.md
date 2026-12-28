@@ -6,8 +6,8 @@ published, no page reads it, and no stock score, card or rule of any agent chang
 ```text
 new article (full text on the Air)
   -> one question per batch: claims with verbatim quotes          extract.py
-  -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py, evidence.py
-  -> code: candidate events -> only then one small question        events.py
+  -> code: quote, numbers, vocabulary, advice, mentions, names     checks.py, mention.py, entities.py
+  -> code: candidate events -> only then one question per run      events.py
   -> code: drivers -> directional impacts, status, confidence    impacts.py (computed when read, not stored)
   -> local tables -> report                                      report.py
 ```
@@ -45,6 +45,10 @@ uv run python -m shared.radar enrich-eval --labels FILE
 uv run python -m shared.radar enrich-replay
 ```
 
+```bash
+uv run python -m shared.radar enrich-report --review
+```
+
 `enrich-replay` runs today's checks, keys and event rules over the answers already stored, in a copy in memory
 (`replay.py`). No model and no SEC call, and the database is only read: stored claims keep their old verdicts. It prints the
 verdicts, reasons, events, confirmed directional counts and changed claims, stored against replayed. A directional count is one
@@ -52,7 +56,9 @@ verdicts, reasons, events, confirmed directional counts and changed claims, stor
 counted every usable claim. Where a "same event?" question would be needed, two
 claims that were in one event join again and any other pair stays apart.
 
-`enrich-report` also takes `--article ID` or `--event ID`. Nothing is scheduled.
+`enrich-report` also takes `--article ID`, `--event ID` or `--review [--all]` (the
+[review list](RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names)); `enrich-map` keeps a decision about a name. Nothing is
+scheduled.
 
 ## Limits of a run
 
@@ -77,9 +83,11 @@ uv run python -m shared.radar enrich --ids FILE --limit 5 --max-calls 6
   back, a row in `radar_ai_pauses` holds the executor until the reset time (or `quota_wait_hours`), and a later run takes the
   work up. It never turns into a paid call.
 
-## The extraction contract `extract.v2`
+## The extraction contract
 
-The next version is designed, not built: [`extract.v3`](RADAR_EXTRACT_V3.md).
+`extract.v3` is what a new run asks; its fields, mention checks, names, classes, events and evaluation are in
+[RADAR_EXTRACT_V3.md](RADAR_EXTRACT_V3.md). Answers stored under `extract.v2` are still read, with their own rules (the
+sections below marked `v2`).
 
 Vocabularies, the prompt and the strict JSON schema are in `shared/radar/extract.py`. A batch of `batch_size` articles (and
 about `batch_max_chars`), each with title and text up to `max_input_chars` (a longer one is cut and its claims flagged). A post
@@ -110,9 +118,12 @@ A call that was made still counts against the run's and the day's limits.
 | `value_not_in_quote` | `value_text` and its numbers are in the quote | rejected |
 | `advice` | an order to trade in the quote | rejected |
 | `too_many_claims` | over 8 (25 for a bulletin) | rejected |
-| `company_not_named` | the post does not name the company | company dropped, claim flagged |
-| `entity_not_named` | the post does not name the commodity, region or sector (`aliases.py`) | flagged, not counted for it |
-| `entity_not_local` | the post names it, but not in or clearly around the passage (below) | flagged, not counted for it |
+| `company_not_named` (`v2`) | the post does not name the company | company dropped, claim flagged |
+| `entity_not_named` (`v2`) | the post does not name the commodity, region or sector (`aliases.py`) | flagged, not counted for it |
+| `entity_not_local` (`v2`) | the post names it, but not in or clearly around the passage (below) | flagged, not counted for it |
+| `mention_missing`, `mention_not_found`, `mention_not_local` | the words the model says name it are absent, not in the post, or not in or beside the passage | flagged, not counted for it |
+| `mention_contradicts`, `quote_names_other` | a frozen table says those words, or the passage, are about another asset (veto) | flagged, not counted for it |
+| `mention_unverified`, `company_ambiguous`, `entity_unlisted` | the name is not settled ([policy](RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names)) | flagged, not counted for it |
 | `date_implausible` | after the post or more than a year before | date cleared, flagged |
 | `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
 | `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |
@@ -122,11 +133,11 @@ A call that was made still counts against the run's and the day's limits.
 | `capacity_wording` | a volume claim whose passage is about capacity (MW, GW, "kapasite") | flagged, kept apart as capacity |
 | `input_cut` | the text was cut before sending | flagged |
 
-**Names** (`aliases.py`): an English name is matched to its Turkish words, whole words with Turkish endings only ("bakırda",
+**Names, `v2`** (`aliases.py`): an English name is matched to its Turkish words, whole words with Turkish endings only ("bakırda",
 "çeliğin"; not "altında" for gold or "borsada" for boron). A country needs its capital letter. A name missing from the table
 is flagged, never passed; add it there. Synonyms give one key ("oil" and "crude oil"), the one your tags already use.
 
-**Where a name is supported** (`evidence.py`), for commodities, regions, sectors and companies; kept per subject as `evidence`:
+**Where a name is supported, `v2`** (`evidence.py`), for commodities, regions, sectors and companies; kept per subject as `evidence`:
 
 | `evidence` | When |
 |---|---|
@@ -155,6 +166,9 @@ or flagged `driver` and `statement` claims (not opinions) form events: a price t
 - **Supporting statements:** a statement with no effect and no named asset or policy opens no event and causes no question.
   Code puts it under the event of its own post that shares its asset, when exactly one does; otherwise it stays a claim.
 
+`extract.v3` claims are grouped by their development and compared in one question per run:
+[design](RADAR_EXTRACT_V3.md#6-events). The claims of `v2` answers keep these rules:
+
 - **Candidates:** events with a post at most 14 days away that share the named asset or policy, or a company and the effect
   family, or a commodity, a country and the effect family or cause, or (same post, not a bulletin) a commodity or company.
   At most 5. An anchor is compared without words such as "mine" or "project"; a few straits and canals in either language.
@@ -167,7 +181,7 @@ or flagged `driver` and `statement` claims (not opinions) form events: a price t
 A wrong link is corrected by a new row in `radar_event_claims` (`decided_by = user`, `relation = removed`), never by an edit.
 There is no command for it yet.
 
-## Impact rules (`impacts.py`, rules version 2)
+## Impact rules (`impacts.py`, rules version 3)
 
 | Reported driver | Price pressure |
 |---|---|
@@ -178,17 +192,23 @@ There is no command for it yet.
 | `basis` | Meaning | Counted |
 |---|---|---|
 | `reported` | the post states the metric and how it moved | yes |
-| `rule` | the table above | yes |
+| `observed` | a commodity price move the post saw (`v3` claims only) | yes |
+| `rule` | the table above; `via` says `supply`, `demand` or `inventory` | yes |
 | `hypothesis` | for groups only: producers and users of a commodity | no |
+
+A commodity's price signals are kept in [separate columns](RADAR_EXTRACT_V3.md#5-claim-classes-and-price-columns) and are
+never put into one direction.
 
 Every row also has a **status**. Only `confirmed` rows are counted and give a hypothesis; the others are kept and shown apart:
 
 | `status` | When (first that fits) |
 |---|---|
 | `unsupported` | the entity has no `evidence` in the claim's passage |
+| `unlisted`, `unverified` | the name is in no list, or a company is not settled |
+| `hypothesis` | `v3`: the model concluded it, the post does not say it |
 | `allegation` | said or worded as one |
 | `forecast` | said or worded as expected |
-| `capacity` | about capacity, not a volume |
+| `capacity` | about capacity, not a volume (`v3`: also `metric: capacity`) |
 | `planned` | `state` is planned or proposed |
 | `confirmed` | a `fact` that `happened` |
 | `unconfirmed` | the claim does not say it happened |

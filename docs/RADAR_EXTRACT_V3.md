@@ -1,7 +1,7 @@
 # Daily Radar E1a — `extract.v3` technical design
 
-**State: design only, approved 2026-12-28 (`DECISIONS.md`). No code, schema, setting or database has changed.** What runs
-today is `extract.v2` ([RADAR_ENRICHMENT.md](RADAR_ENRICHMENT.md)). Labeling: [radar_eval/LABELING.md](radar_eval/LABELING.md) ·
+**State: implemented with mocked answers, 2026-12-28 (`DECISIONS.md`). Not merged, not on the Air, no real model call yet;
+`radar.enrich` stays off.** The rest of the pipeline is in [RADAR_ENRICHMENT.md](RADAR_ENRICHMENT.md). Labeling: [radar_eval/LABELING.md](radar_eval/LABELING.md) ·
 synthetic examples: [radar_eval/synthetic_examples.json](radar_eval/synthetic_examples.json).
 
 **Idea.** `v2` asks the model for an English name and code looks for it again in Turkish text, so code grew linguistic rules.
@@ -10,7 +10,7 @@ synthetic examples: [radar_eval/synthetic_examples.json](radar_eval/synthetic_ex
 ```text
 model: claim · quote · original mention · canonical English name · context sentence · development id
 code:  schema · quote and mention exist · where · numbers, dates, advice · vetoes · direction table · counting · audit
-me:    review of unlisted names and unverified pairs · labels
+me:    the review list (ambiguous and significant names only) · labels
 ```
 
 Deferred: a second AI reviewer. It is reconsidered only if the gates below fail.
@@ -68,33 +68,55 @@ New reasons (claim `flagged`, entity kept for review): `mention_missing`, `menti
 
 `natural gas` / `lng` and `coking coal` / `coal` do not contradict each other (`evidence.RELATED`).
 
-**Companies.** The mention and the canonical name must be close (`names_close`) or be joined by a confirmed tag; else
-`mention_unverified`, not counted. A wrong company is the most harmful mapping. The key still comes from tags and SEC's list;
-the model is never asked for a ticker.
+**Companies.** The mention and the canonical name must be the same words (legal words and endings aside) or be joined by a
+confirmed tag; else `mention_unverified`, not counted. A confirmed tag is used only for exactly its own name: a name that is
+merely close ("X Nickel" and "X") is `company_ambiguous`, keeps its own key and is not counted until decided. The key still
+comes from tags and SEC's list; the model is never asked for a ticker. (Stricter than the first design, which allowed close
+names: a subsidiary must never become its parent.)
 
 **Unchanged, deterministic:** quote exists and its length, `value_not_in_quote`, numbers and units, `happened_on` window,
 advice, claim count, `effect_change_mismatch` (two fields of the answer, no language involved), the direction table, combining
 and confidence.
 
-## 4. Unknown entities
+## 4. Unknown and ambiguous names
 
 `canonical` is free text in the schema, on purpose: a closed `enum` would force the model to choose a wrong one. **Code**
-decides whether a name is listed.
+decides what a name is. The policy is permanent (`DECISIONS.md`).
 
-- Listed (the table's canonical and English synonyms, or a confirmed tag's `maps_to`): key `commodity:<name>`, as today.
-- Unlisted: key `commodity:unlisted:<slug>` (same for region and sector), `listed: false`, `counted: false`. Never merged into a
-  listed key, never used to count or to bring claims together.
-- Review: `enrich-report --unlisted` lists them with mention and article. Accepting one is a confirmed tag with `maps_to`, the
-  way tags work today; only answers stored or replayed after that use it. Old rows are not rewritten.
+| Case | Key | Counted | Put to me |
+|---|---|---|---|
+| listed (the table's canonical and English synonyms) or a confirmed tag's `maps_to` | `commodity:<name>` | yes, with evidence | no |
+| unknown (`ferrochrome`) | `commodity:unlisted:<slug>`, same for region and sector | no | never: it waits |
+| unknown but sharing a word with a listed one (`copper concentrate`) | as above | no | if significant |
+| company with no tag, unlike any tag | `company:name:<slug>` | yes, with evidence | no |
+| company close to a tagged one, or written words that are not the name given | own key | no | if significant |
+
+**Significant** = settling the name would add a counted signal (a fact that happened, stated, about a direct subject, with a
+driver or a movement). An unlisted or ambiguous name never brings claims together in an event.
+
+**The review list** is one consolidated list, never a notification: `enrich-report --review` (add `--all` to see the names that
+only wait); `enrich-report --days N` includes it. Nothing is scheduled.
+
+**Decisions** are rows of `radar_mappings`, append-only, and are applied when claims are read, so the history stays and a
+decision can be corrected. They apply to every stored claim with that name; events already made are not re-clustered.
+
+```bash
+uv run python -m shared.radar enrich-map --kind commodity --name "copper concentrate" --same commodity:copper
+```
+
+`--new` = it is a thing of its own, count it. `--ignore` = never count it. `--reset` = take my decision back. For written
+words that are not the given name, the name is the pair shown in the list (`"words = canonical"`), so deciding about a
+subsidiary never decides about its parent. A confirmed tag still works as before for answers stored or replayed later.
 
 Suffix forms make every "mention → name" pair new, so **no approval per pair** is asked: listed commodities count by default
-once the checks and vetoes pass. (This replaces the "approve each new pair" idea of the earlier discussion.)
+once the checks and vetoes pass.
 
-## 5. Claim classes
+## 5. Claim classes and price columns
 
-| Class | Rule (first that fits) | Counted |
+| Class | Rule (first that fits, per subject) | Counted |
 |---|---|---|
-| `unsupported` / `unlisted` | no evidence, a veto, or an unlisted name | no |
+| `unsupported` | no evidence, or a veto | no |
+| `unlisted` / `unverified` | an unknown name / a company not settled | no |
 | `hypothesis` | `reading: inferred`, and every producer/user group row made by code | no |
 | `allegation` | `attribution: allegation` | no |
 | `forecast` | `attribution` or `state` is `forecast` | no |
@@ -106,29 +128,41 @@ once the checks and vetoes pass. (This replaces the "approve each new pair" idea
 The frozen wording signals (`forecast_wording`, `allegation_wording`, `capacity_wording`, `change_word_mismatch`,
 `change_negated`) stay on for `v3` as downgrades until section 8.4 says otherwise.
 
-**Open decision (owner).** Today a `confirmed` price direction puts together two different things: a movement the post
-**reports** (`basis: reported`) and pressure code **derives** from a driver (`basis: rule`, e.g. supply down → positive). The
-second is an economic inference. Recommendation: keep counting both, but from `v3` never show them as one number — "price
-moved" and "pressure from drivers" stay two columns. The alternative is to count only `reported`.
+**Price columns (permanent decision).** A commodity's price signals are never combined into one direction:
+
+| Column | From |
+|---|---|
+| `observed` | a price movement the post saw or reports, confirmed |
+| `supply_pressure` | confirmed `supply_up` / `supply_down` drivers |
+| `demand_pressure` | confirmed `demand_up` / `demand_down` drivers |
+| `inventory_pressure` | confirmed `inventory_up` / `inventory_down` drivers |
+| `forecast` | anything about the price that is a forecast |
+| `hypothesis` | the model's own conclusions; group implications are separate `hypothesis` rows, one per column they come from |
+
+A seen price movement (`kind: observation`) is new in `v3`: it fills `observed` only, gives no group implication and takes no
+part in a `v2` claim.
 
 ## 6. Events
 
 - **Within a post:** claims with the same `development` id join one event (`decided_by = model`). No extra call. A claim whose
   entity is unsupported does not bring events together.
 - **Across posts:** code retrieves broadly — same listed commodity or company, or same anchor, within 14 days; family and
-  country no longer filter; at most 5 candidates per development.
-- **One question per run** holds all new developments and their candidates (split only by size): the answer gives, per new
-  development, a candidate or none and `same_report` / `development` / `related` / `different`. Today it is one call per claim.
+  country no longer filter; at most 5 candidates per development. Claims of one answer are never compared with each other: the
+  model already called them different developments. Two equal numbers on the same anchor within 2 days still join by code.
+- **One question per run** holds all new developments and their candidates (at most 20 in a question): the answer gives, per
+  new development, a candidate or none and `same_report` / `development` / `related` / `different`. A development found earlier
+  in the same run can be a candidate. An answer that does not fit joins nothing. Claims of `v2` answers keep the `v2` rules.
 - `radar_event_claims` and its corrections stay as they are.
 
 ## 7. Storage and backward compatibility
 
-- **Database step 25:** `ALTER TABLE radar_claims ADD COLUMN development TEXT`, `… reading TEXT`, `… cause_quote TEXT`. Nullable;
-  `v2` rows stay `NULL`; append-only triggers are untouched. New subject fields live in the `subjects` JSON.
-- **Parsing by version:** `extract.stored(entry, schema_version)` reads `v2` and `v3`. Today it reads only the current schema,
-  so without this `enrich-replay` would skip every stored `v2` answer.
-- **Counting `counted: false`:** `impacts.py` does not read this flag today. It must before `v3` can store an unlisted
-  commodity, or unlisted names would be counted.
+- **Database step 25:** `radar_claims` gains `development`, `reading`, `cause_quote` (nullable; `v2` rows stay `NULL`;
+  `reading` is what marks a `v3` claim); new table `radar_mappings`. New subject fields live in the `subjects` JSON.
+- **Parsing by version:** `extract.stored(entry, schema_version)` reads `v2` and `v3`, each with its own schema.
+- **`v2` claims** keep their checks, keys, classes and event rules, so `enrich-replay` compares like with like. Their company
+  keys were made with close-name matching; those rows are not rewritten.
+- **`counted: false`** is now honoured by the impact rules and by event linking.
+- **Shown differently for every claim:** price pressure is no longer one number; each row says which driver it comes from.
 - A new version takes no old article by itself; only `--ids` does, and then the newest enrichment is the current one.
 - **Rollback:** revert the code, keep step 25. `v3` rows stay; `v2` code does not parse `v3` answers and its replay skips them.
 
@@ -180,8 +214,9 @@ after each stage.
 
 ### 8.4 Keeping or removing the frozen rules
 
-One stored answer is scored twice offline, with the vetoes and wording downgrades on and off; **no extra call**. A rule stays if
-it removes more wrong counted signals than right ones on the test set; otherwise it is removed from the `v3` path.
+`enrich-eval` scores one stored answer twice offline, with the vetoes and wording downgrades on and off; **no extra call**. It
+lists the signals that only count without them, to be judged like the others. A rule stays if it removes more wrong counted
+signals than right ones on the test set; otherwise it is removed from the `v3` path (a change I approve first).
 
 ### 8.5 Call budget
 
@@ -199,20 +234,21 @@ next one starts only on my word.
 over waits. Stages 1–3 need article texts from the Air, on a **copy** of the database in its own data folder, so that
 production history is not mixed; that step needs its own approval.
 
-## 9. Implementation plan (next phase, mocks only)
+## 9. Where it is
 
-| # | Change | Files |
-|---|---|---|
-| 1 | `v3` schema and prompt; `v2` kept readable; version dispatch | `extract.py`, `replay.py` |
-| 2 | step 25; mention checks, vetoes, unlisted keys | `migrations.py`, new `mention.py`, `entities.py`, `enrich.py` |
-| 3 | classes and `counted: false` | `impacts.py`, `report.py` |
-| 4 | development grouping, broad retrieval, one batched question | `events.py` |
-| 5 | scoring: gates, judgments, vetoes on/off, consumption | `evaluate.py` |
-| 6 | docs, glossary rows | `docs/` |
+| What | Files |
+|---|---|
+| schema, prompt, `v2` readers | `extract.py` |
+| mention checks and vetoes; names and keys | `mention.py`, `entities.py`, `checks.py`, `enrich.py` |
+| my decisions and the review list | `mappings.py`, `migrations.py` (step 25) |
+| classes, price columns | `impacts.py`, `report.py` |
+| development grouping, the batched question | `events.py` |
+| replay for both versions | `replay.py` |
+| gates, judgments, rules on/off, consumption | `evaluate.py` |
+| tests on the synthetic posts | `tests/radar/test_v3.py` |
 
-One pull request for 1–3, one for 4, one for 5, so each can be reviewed. Tests come from the synthetic file, plus: `v2` answers
-replay unchanged; a `v2` claim counts exactly as today; a schema that the CLI cannot take fails in `codex-check`, not in a run.
-No step needs a model call, a setting change or the Air.
+No setting changed. Not verified: that Codex 0.165.0 and the subscription endpoint accept the `v3` schema and the linking
+schema (both pass the strict-schema rules in a test; no call was made). The first stage-1 call will show it.
 
 ## 10. Risks left open
 

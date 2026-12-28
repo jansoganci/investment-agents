@@ -2,14 +2,37 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
-## 2026-12-28 | E1a: `extract.v3`, the model points and code verifies (design only)
+## 2026-12-28 | Price signals stay in separate columns (permanent)
 
-Status: active (design approved; not implemented). Owner approved the narrow hybrid: the model returns the original mention, a
+Status: active. Observed price movements, supply-driven pressure, demand-driven pressure, forecast-based signals and
+hypothetical economic implications are kept apart. **They are never combined into one directional score without my explicit
+later approval.** Inventory drivers have their own column too (my list does not name them, and putting them under supply or
+demand would be a guess). Reason: a movement that was seen and an inference from a driver are different kinds of statement.
+Scope: every Radar output, stored or shown; [E1a](docs/RADAR_EXTRACT_V3.md#5-claim-classes-and-price-columns).
+
+## 2026-12-28 | Entity names resolve without me, unless it matters (permanent)
+
+Status: active. Reason: I will not approve every new mapping by hand, and a wrong identity is worse than a missing one.
+
+- An unambiguous name with sufficient evidence resolves by itself; a mapping validated before is reused.
+- An unknown name is kept, never forced into a list. Low-impact open names wait and stop nothing.
+- Only a name that is **ambiguous and** economically significant comes to me, in one periodic review list, never one
+  notification each.
+- Every mapping keeps its history and can be corrected.
+- Ambiguous companies, tickers and subsidiaries are **never** merged automatically.
+
+Scope: every part of the system that maps a name to an identity; first implemented in
+[E1a](docs/RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names).
+
+## 2026-12-28 | E1a: `extract.v3`, the model points and code verifies
+
+Status: active (approved and implemented with mocks; pull request open, not merged; off). Owner approved the narrow hybrid: the model returns the original mention, a
 canonical English name, a context sentence and a development id; code checks that they exist and where, and keeps numbers,
 dates, the direction table and counting. Also decided: **no new linguistic rules**; the second AI reviewer is deferred; facts,
 forecasts, allegations and hypotheses stay apart; an unknown name is kept, never forced into a list; `v2` stays readable;
-subscription consumption is an evaluation measure. No model call, Hermes or production access in this phase. Reason: the rule
-code was growing into language processing. Scope: [design](docs/RADAR_EXTRACT_V3.md).
+subscription consumption is an evaluation measure. Implementation approved the same day with synthetic fixtures and mocked
+answers only: no model call, Hermes, production access or deployment. Reason: the rule code was growing into language
+processing. Scope: [design](docs/RADAR_EXTRACT_V3.md).
 
 ## 2026-12-28 | E1a: deterministic quality rules after the first live run
 

@@ -38,6 +38,12 @@ After the run, mark **every counted signal** and every entity with evidence. One
 
 When unsure, do not mark `right`: write `unsure` and a `note`. Unsure ones are reported apart.
 
+`enrich-eval` prints the counted signals that have no verdict yet, and those that would count without the frozen rules. Give
+`article_id`, `claim_ref` (`c1`), `entity` (its canonical name) and `verdict`.
+
+For consumption, add one reading of the Codex usage page before and after each stage to `usage_readings` (percent used or left,
+either way); `allowance_period_days` at the top of the file is 7 unless you write another.
+
 Judging is not blind; that is why recall and links come only from pass 1.
 
 ## Do not

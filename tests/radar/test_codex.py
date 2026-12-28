@@ -182,7 +182,7 @@ def test_a_run_through_codex_stores_claims_and_pauses_at_the_limit(db, home, mon
 
     def answer(stdin):
         claim = {name: None for name in extract.ARTICLE_SCHEMA["properties"]["claims"]["items"]["properties"]}
-        claim.update(ref="c1", kind="driver", attribution="fact", quote=BODY, subjects=[])
+        claim.update(ref="c1", kind="driver", attribution="fact", reading="stated", quote=BODY, subjects=[])
         return json.dumps({"articles": [{"article": 1, "article_kind": "driver", "claims": [claim]}]})
 
     def go(cli, now):

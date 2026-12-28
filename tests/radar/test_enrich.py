@@ -19,16 +19,35 @@ OTHER = "Zambiya'da sel nedeniyle bakır üretimi bu ay belirgin biçimde azald�
 PRICE = "Bakır fiyatı Londra'da yüzde 1,2 düşerek tonu 9.000 dolara geriledi."
 
 
+def subject(canonical="copper", mention="bakır", kind="commodity", role="subject", context=None):
+    return {"type": kind, "canonical": canonical, "mention": mention, "context_quote": context, "role": role}
+
+
 def claim(quote, **changes):
+    """One extract.v3 claim as a model answers it; it names copper with the word its quote has."""
+    written = "Bakır" if "Bakır" in quote else "bakır"
     base = {"ref": "c1", "kind": "driver", "attribution": "fact", "state": "happened", "effect": "supply_down", "cause": "disruption",
-            "metric": "supply_volume", "change": "down", "subjects": [{"type": "commodity", "name": "copper", "role": "subject"}],
+            "metric": "supply_volume", "change": "down", "subjects": [subject(mention=written)],
             "source_name": "Kurgu Madencilik", "source_class": "primary", "quote": quote, "anchor": "Örnek", "country": "Chile",
-            "value_text": None, "unit": None, "currency": None, "period_text": None, "happened_on": None}
+            "value_text": None, "unit": None, "currency": None, "period_text": None, "happened_on": None,
+            "development": None, "reading": "stated", "cause_quote": None}
     return {**base, **changes}
 
 
 def answer(*claims, kind="driver"):
     return {"article_kind": kind, "claims": list(claims)}
+
+
+def linked(question, link):
+    """A linking answer: `link` for the first candidate of every new development, or what `link(new)` says of each."""
+    if "new" not in question:                              # the earlier, one-claim question
+        return {"candidates": [{"candidate": 1, "relation": link, "reason": "test"}]}
+    out = []
+    for new in question["new"]:
+        relation = link(new) if callable(link) else link
+        out.append({"development": new["development"], "candidate": 1 if relation != "different" else None,
+                    "relation": relation, "reason": "test"})
+    return {"developments": out}
 
 
 def answered(payload, answers):
@@ -49,9 +68,9 @@ class Model:
         self.answers, self.link, self.links = answers or {}, link, []
 
     def __call__(self, job, system, prompt):
-        if system == events.SYSTEM:
+        if system in (events.SYSTEM, events.SYSTEM_V3):
             self.links.append(json.loads(prompt))
-            return {"candidates": [{"candidate": 1, "relation": self.link, "reason": "test"}]}
+            return linked(self.links[-1], self.link)
         return answered(prompt, self.answers)
 
 
@@ -112,8 +131,8 @@ def test_a_claim_is_stored_with_code_made_keys_and_an_event(db, monkeypatch, on,
 
 def test_what_the_post_does_not_say_is_rejected_or_dropped(db, monkeypatch, on, copper):
     post(db, 1, STRIKE)
-    company = [{"type": "company", "name": "Hayali Holding", "role": "direct"},
-               {"type": "company", "name": "Kurgu Madencilik", "role": "direct"}]
+    company = [subject("Hayali Holding", "Hayali Holding", "company", "direct"),
+               subject("Kurgu Madencilik", "Kurgu Madencilik", "company", "direct")]
     fake(monkeypatch, Model({STRIKE: answer(
         claim("Bu cümle yazıda hiç geçmiyor, model uydurdu."),
         claim(STRIKE, ref="c2", value_text="40 gün"),
@@ -122,8 +141,10 @@ def test_what_the_post_does_not_say_is_rejected_or_dropped(db, monkeypatch, on, 
     stored = report.claims(db)
     assert [c["verdict"] for c in stored] == ["rejected", "rejected", "flagged"] and stats.rejected == 2
     assert stored[0]["reasons"] == ["quote_missing"] and stored[1]["reasons"] == ["value_not_in_quote"]
-    assert stored[2]["reasons"] == ["company_not_named"]
-    assert [s["key"] for s in stored[2]["subjects"]] == ["company:name:kurgu-madencilik"]
+    assert stored[2]["reasons"] == ["mention_not_found"]
+    assert [(s["key"], s["evidence"]) for s in stored[2]["subjects"]] == [("company:name:hayali-holding", None),     # kept
+                                                                          ("company:name:kurgu-madencilik", "quote")]
+    assert {r["status"] for r in impacts.impacts([stored[2]]) if r["entity"] == "company:name:hayali-holding"} == {"unsupported"}
 
 
 def test_an_entry_that_breaks_the_schema_fails_only_its_own_article(db, monkeypatch, on):
@@ -278,16 +299,17 @@ def test_one_development_becomes_one_event(db, monkeypatch, on, copper):
         LATER: answer(claim(LATER)),
         OTHER: answer(claim(OTHER, anchor=None, country="Zambia", cause="weather")),
         PRICE: answer(claim(PRICE, kind="observation", effect="none", metric="price"), kind="price_only"),
-    }, link="development")
+    }, link=lambda new: "development" if "Örnek" in new["quotes"][0] else "different")
     fake(monkeypatch, model)
     stats = run(db).links
     where = event_of(db)
+    assert len(model.links) == 1 and len(model.links[0]["new"]) == 2                     # one question for the whole run
     assert where[1] == where[2] == where[3] and where[4] != where[1] and where[5] is None
     assert (stats.new, stats.joined, stats.asked) == (2, 2, 1)      # the second report needed no question
     assert rows(db, "SELECT relation, decided_by FROM radar_event_claims ORDER BY id") == [
-        ("first", "code"), ("same_report", "code"), ("development", "model"), ("first", "code")]
+        ("first", "code"), ("same_report", "code"), ("development", "model"), ("first", "model")]
     text = "\n".join(report.event(db, where[1]))
-    assert "3 article(s)" in text and "commodity:copper · price: positive (rule, high)" in text
+    assert "3 article(s)" in text and "commodity:copper · price: positive (rule: supply, high)" in text
     assert "Events with something new: 2." in "\n".join(report.period(db, 7, NOW))
 
 
@@ -324,8 +346,9 @@ def backlog(db, monkeypatch):
     radar_settings(monkeypatch, enrich={"batch_size": 1})
     post(db, 1, COURT, day=23)
     post(db, 2, LATER, day=25)
-    answers = Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER)),
-                     OTHER: answer(claim(OTHER, anchor=None, country="Zambia", cause="weather"))}, link="development")
+    answers = Model({COURT: answer(claim(COURT)), LATER: answer(claim(LATER)),          # OTHER shares nothing with them
+                     OTHER: answer(claim(OTHER, anchor=None, country="Zambia", cause="weather", subjects=[]))},
+                    link="development")
     model = fake(monkeypatch, answers)
     stats = run(db, max_calls=2)
     assert (stats.ok, stats.links.waiting, answers.links) == (2, 1, []) and "model-call limit" in stats.links.note
