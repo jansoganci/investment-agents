@@ -4,9 +4,23 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
+**complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests
+are stopped by Access. The screens are not yet checked by a signed-in person; no v2 data yet. This replaces the older
+"incomplete" and "binding pending" lines below.
+
+<<<<<<< HEAD
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; no authenticated request yet). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
+=======
+Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
+[design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
+decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
+measured**. Decision Desk must read the new scope codes before v4 data is synced: [decision-desk#99](https://github.com/jansoganci/decision-desk/pull/99), **merged** (owner reviewed, 2026-12-28). Comparison lengths (day to year) are kept apart; their Decision
+Desk labels are [decision-desk#100](https://github.com/jansoganci/decision-desk/pull/100), open, not merged.
+Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
+>>>>>>> origin/main
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed
@@ -20,10 +34,11 @@ Air, Run #2434 (owner's report, 2026-12-28): 5 articles, 6 calls, 36 claims, 15 
 Deterministic quality fixes and offline replay **merged** ([#83](https://github.com/jansoganci/investment-agents/pull/83));
 the owner reports the offline replay went from 15 to 19 accepted of 36; update of the Air not confirmed here. Linguistic rules
 are frozen. [`extract.v3`](docs/RADAR_EXTRACT_V3.md) with [labeling](docs/radar_eval/LABELING.md) and two permanent
-decisions (separate price columns; name policy, `DECISIONS.md`): **implemented with mocks**, pull request open, not merged, not
-on the Air, no model call; adds database step 25. Quality on real text is not measured.
-[Pipeline](docs/RADAR_ENRICHMENT.md). Next: independent review; then evaluation stage 1 only on the owner's word. Owner
-decided: no translation (2026-12-27);
+decisions (separate price columns; name policy, `DECISIONS.md`): **merged** ([#84](https://github.com/jansoganci/investment-agents/pull/84));
+database step 25. Owner's report (2026-12-28): two Codex runs on 15 real articles; in the run of 10, all processed, 28 of 29
+developments in the claims, 11 of 14 asset links supported, 7 of 10 directions right, about 2,031 tokens an article.
+Preliminary and not independently checked; the failures found are what `v4` answers.
+[Pipeline](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27);
 the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare

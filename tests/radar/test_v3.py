@@ -1,5 +1,5 @@
-"""extract.v3 on the made-up posts of docs/radar_eval/synthetic_examples.json, with a fake model: what code must do with what
-a model points at. No model, no network, a throwaway database."""
+"""The rules of extract.v3 (which v4 keeps) on the made-up posts of docs/radar_eval/synthetic_examples.json, with a fake model:
+what code must do with what a model points at. No model, no network, a throwaway database."""
 
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ from shared.db import migrations
 from shared.radar import __main__ as cli
 from shared.radar import enrich, evaluate, events, extract, impacts, mappings, replay, report, view
 from tests.radar.helpers import NOW, article, radar_settings, tag
-from tests.radar.test_enrich import Model, answer, claim, fake, on, post, rows, run, subject  # noqa: F401  (on: a fixture)
+from tests.radar.test_enrich import MOVEMENT, Model, answer, claim, fake, on, post, rows, run, subject  # noqa: F401
 
 EXAMPLES = json.loads((config.ROOT / "docs" / "radar_eval" / "synthetic_examples.json").read_text(encoding="utf-8"))
 POSTS = {p["id"]: p for p in EXAMPLES["posts"]}
@@ -22,8 +22,11 @@ STRIKE = "Örnek sahasında grev nedeniyle bakır üretimini durdurdu."
 
 def model_claim(raw: dict) -> dict:
     """An example claim with the shortened fields filled in."""
-    full = {**EXAMPLES["defaults"]["claim"], **raw}
-    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, **s} for s in raw["subjects"]]
+    full = {**EXAMPLES["defaults"]["claim"], "measure": None, "product": None, "market": None, "compared_to": None,
+            "compared_words": None, "product_relation": None, **raw}
+    full.setdefault("movement", MOVEMENT[full.pop("change")])          # the examples are written as v3 answers
+    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, "refers_by": None, "affects": "own", **s}
+                        for s in raw["subjects"]]
     return {name: full[name] for name in FIELDS}
 
 
@@ -61,7 +64,7 @@ def test_the_synthetic_examples(db, monkeypatch, on, metals, name):
         rows_ = impacts.impacts([found])
         for raw, stored_subject in zip(next(m for m in post_["model_answer"] if m["ref"] == ref)["subjects"], found["subjects"]):
             code = want["subjects"][raw["canonical"]]
-            if code in ("quote", "context", "title", "unlisted"):
+            if code in ("quote", "context", "topic", "title", "unlisted"):
                 assert where_supported(stored_subject) == code, (ref, raw["canonical"])
             else:
                 assert stored_subject["evidence"] is None and code in found["reasons"], (ref, raw["canonical"], found["reasons"])
@@ -69,7 +72,7 @@ def test_the_synthetic_examples(db, monkeypatch, on, metals, name):
             assert impacts.status(found) == "confirmed"
         elif want["class"] == "unsupported":
             assert not evaluate.counted(found) and {r["status"] for r in rows_} <= {"unsupported"}
-        else:                                                    # planned, capacity
+        else:                                                    # planned, capacity, forecast
             assert impacts.status(found) == want["class"] and not evaluate.counted(found)
 
 
@@ -219,7 +222,8 @@ def test_an_unusable_linking_answer_joins_nothing(db, monkeypatch, on, metals):
 def v2_answer(quote, name="copper"):
     base = model_claim({"ref": "c1", "effect": "supply_down", "metric": "supply_volume", "change": "down", "quote": quote,
                         "subjects": []})
-    old = {k: v for k, v in base.items() if k not in ("development", "reading", "cause_quote")}
+    base["change"] = "down"
+    old = {k: base[k] for k in extract.ARTICLE_SCHEMAS[2]["properties"]["claims"]["items"]["properties"]}
     old["subjects"] = [{"type": "commodity", "name": name, "role": "direct"}]
     return {"article": 1, "article_kind": "driver", "claims": [old]}
 
@@ -323,17 +327,15 @@ def test_a_dev_article_is_never_scored(db, monkeypatch, on, metals):
 
 def test_the_frozen_rules_are_scored_on_and_off_without_a_call(db, monkeypatch, on, metals, tmp_path, capsys):
     mixed = "Nikel madeninde grev nedeniyle üretim durdu."
-    text = f"Bakır piyasası sakin. {mixed}"
-    post(db, 1, text)
-    model = fake(monkeypatch, Model({mixed: answer(
-        claim(mixed, subjects=[subject("copper", "Bakır", context="Bakır piyasası sakin.")]))}))
+    post(db, 1, mixed)
+    model = fake(monkeypatch, Model({mixed: answer(claim(mixed, subjects=[subject("copper", "Nikel")]))}))
     run(db)
     calls = len(model.calls)
     before = "\n".join(db.iterdump())
     lines_ = "\n".join(evaluate.compare_rules(db, labels(), view.cfg()["enrich"]))
-    assert "1 more signal(s)" in lines_ and "quote_names_other" in lines_ and "not decided" in lines_
+    assert "1 more signal(s)" in lines_ and "mention_contradicts" in lines_ and "not decided" in lines_
     judged = labels(judgments=[{"article_id": 1, "claim_ref": "c1", "entity": "copper", "verdict": "wrong_entity"}])
-    assert "quote_names_other: wrong 1, right 0, unsure 0, not judged 0 → keep" in "\n".join(
+    assert "mention_contradicts: wrong 1, right 0, unsure 0, not judged 0 → keep" in "\n".join(
         evaluate.compare_rules(db, judged, view.cfg()["enrich"]))
     path = tmp_path / "labels.json"
     path.write_text(json.dumps(judged, ensure_ascii=False), encoding="utf-8")

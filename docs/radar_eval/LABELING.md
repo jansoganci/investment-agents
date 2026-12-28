@@ -1,7 +1,8 @@
-# Labeling guide for `extract.v3`
+# Labeling guide for `extract.v3` and `v4`
 
 Template: [labels.template.json](labels.template.json). Copy it to the data folder; **the filled file never goes to git**.
-Gates and sets: [design, section 8](../RADAR_EXTRACT_V3.md#8-evaluation).
+Gates and sets: [design, section 8](../RADAR_EXTRACT_V3.md#8-evaluation); what `v4` adds:
+[section 7](../RADAR_EXTRACT_V4.md#7-evaluation-on-unseen-articles).
 
 Two passes, so that the effort goes where it matters.
 
@@ -32,7 +33,8 @@ After the run, mark **every counted signal** and every entity with evidence. One
 | `right` | the quote really says this, about this, as fact |
 | `wrong_entity` | it is about another asset or company |
 | `wrong_status` | a forecast, allegation, plan or inference counted as fact |
-| `wrong_direction` | the direction is reversed |
+| `wrong_direction` | the direction is reversed, or something that only continues counted as a change |
+| `wrong_scope` | right asset and direction, but of a subtype, input or derivative, another market or another period than shown |
 | `not_in_quote` | the passage does not carry the claim |
 | `forced_class` | the asset has no listed name and was given one |
 
@@ -49,5 +51,5 @@ Judging is not blind; that is why recall and links come only from pass 1.
 ## Do not
 
 - do not label from the model's output in pass 1;
-- do not move a dev article (the 5 of Run #2434) into the test set;
+- do not move a dev article (the 15 of the two real runs) into the test set;
 - do not paste whole article texts into the file: short quotes only.

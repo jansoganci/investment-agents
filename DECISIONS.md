@@ -2,12 +2,46 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+<<<<<<< HEAD
 ## 2026-12-28 | Production `DAILY_WRITE_LIMIT` raised to 50,000 rows
 
 Status: active; applied on Cloudflare by my approval. Reason: the day's 25,000 was almost used (24,942) with the transfer
 unfinished. Scope: the `radar-ingest` production Worker variable only; the code default stays 25,000,
 `ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
 whole account).
+=======
+## 2026-12-28 | E1a: comparisons of different lengths are never mixed
+
+Status: active (my instruction; in #91, not merged).
+
+Daily, weekly, monthly, quarterly and yearly comparisons stay apart in the digest, the export and Decision Desk. An unclear
+length is not guessed: it is kept as unknown, overwrites nothing and is not compared with any other.
+
+## 2026-12-28 | E1a: a subtype never moves its parent commodity's signals
+
+Status: active (approved after I reviewed independent research; implemented with mocks in #91, not merged; off).
+A development is stored at the most specific product level. It may be listed under the parent commodity to be found, but no
+subtype, production input or derivative signal is ever carried or weighted into the parent's signals. Regional markets are
+kept apart from each other; they are not subtypes. Scope: [design](docs/RADAR_EXTRACT_V4.md#3-what-code-does-with-it).
+
+## 2026-12-28 | E1a: a name is linked across the whole document, or not at all
+
+Status: active (my revision of the proposed "earlier paragraph" rule; implemented with mocks in #91, not merged; off).
+No fixed paragraph distance. A link needs written support, one compatible candidate of the right type, and no competing one
+or change of topic; when ambiguous, code abstains. Explicit mention, coreference, implicit subject and economic inference are
+kept apart. The model proposes, code checks. An unresolved case is kept and not put to me.
+Also approved (implementation choices): a name written only after the passage is not linked back; an implicit subject needs a
+single candidate in the whole post; a title can be the support; only candidates code knows (tags, the Eye's list, the model's
+answer) can compete.
+Scope: [linking](docs/RADAR_EXTRACT_V4.md#4-linking-a-claim-to-a-name-written-elsewhere).
+
+## 2026-12-28 | E1a: `extract.v4`, the model says what changed and whose measure it is
+
+Status: active (asked for by me; implemented with mocks in #91, not merged; off). Better meaning without a growing pile of
+word rules, after two real runs (15 articles): the model says how the measure moved, its product, market and comparison, and
+whether each asset's own measure changes; code derives and counts from those answers. No second AI call.
+Scope: [design](docs/RADAR_EXTRACT_V4.md).
+>>>>>>> origin/main
 
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 
@@ -46,7 +80,7 @@ Scope: every part of the system that maps a name to an identity; first implement
 
 ## 2026-12-28 | E1a: `extract.v3`, the model points and code verifies
 
-Status: active (approved and implemented with mocks; pull request open, not merged; off). Owner approved the narrow hybrid: the model returns the original mention, a
+Status: active (approved; merged as #84; off). Owner approved the narrow hybrid: the model returns the original mention, a
 canonical English name, a context sentence and a development id; code checks that they exist and where, and keeps numbers,
 dates, the direction table and counting. Also decided: **no new linguistic rules**; the second AI reviewer is deferred; facts,
 forecasts, allegations and hypotheses stay apart; an unknown name is kept, never forced into a list; `v2` stays readable;

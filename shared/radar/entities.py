@@ -17,6 +17,14 @@ from shared.radar.extract import CHAINS, MACRO, THEMES
 LISTS = {"theme": THEMES, "macro": MACRO, "chain": CHAINS}
 
 
+def _other_kind(kind: str, refers: str) -> bool:
+    """Is the word that points back a listed commodity or region, where the subject is something else? Only a single word is
+    judged: "the stocks in China" points to stocks, not to China."""
+    found = aliases.words(refers) if len(refers.split()) == 1 else []
+    return any(aliases.mentions(other, name, found) for other in ("commodity", "region") if other != kind
+               for name in aliases.TABLES[other])
+
+
 class Resolver:
     """One per run: the confirmed tags are read once and SEC's list is loaded at most once."""
 
@@ -85,12 +93,28 @@ class Resolver:
     def _similar_companies(self, name: str) -> list[str]:
         return sorted(n for n, t in self.tags.items() if t["kind"] == "company" and names_close(n, name))
 
-    def _company_v3(self, out: dict, subject: dict, evidence_at: str | None, texts: tuple) -> str | None:
+    def _includes_site(self, name: str, anchor: str, companies) -> bool:
+        """Is the name a company and the claim's mine or plant put together ("Kurgu Uydurma" for Kurgu's Uydurma mine)?"""
+        site, words = tokens(anchor), tokens(name)
+        if not site or not site < words:
+            return False
+        rest = words - site
+        known = [n for n, t in self.tags.items() if t["kind"] == "company"] + [n for n in companies if n != name]
+        return any(tokens(n) == rest for n in known)
+
+    def _company_v3(self, out: dict, subject: dict, evidence_at: str | None, texts: tuple, site: str = "",
+                    companies=()) -> str | None:
         name = out["name"]
         tag = self._same_company(name)
         out["key"], out["verified_by"] = self._company_key(name, tag)
         said = mention.without_endings(subject.get("mention") or "")
         written = evidence_at and (mention.longer_name(said, texts) or said)
+        if (written and site and tokens(written) > tokens(name) and tokens(written) - tokens(name) <= tokens(site)
+                and not tokens(name) <= tokens(site)):       # a "site" that carries the company's name is no site
+            written = said                                   # the next words name the claim's mine or plant, not a company
+        if site and self._includes_site(name, site, companies):
+            out.update(key=f"company:name:{slugify(name)}", verified_by="none", counted=False, pending="facility_in_name")
+            return "company_includes_facility"
         if written and tokens(written) > tokens(name):
             # the post writes more than the model did ("Glencore Nickel"): it never gets the shorter company's key by itself
             out.update(key=f"company:name:{slugify(written)}", verified_by="none", counted=False, pending="longer_name",
@@ -142,8 +166,21 @@ class Resolver:
             out["evidence"] = None
         return reason
 
+    def _rival(self, subject: dict, companies, reporters):
+        """A function text → does it name another candidate of this subject's kind? Only names code knows: the tables, my
+        tags and, for companies, those of this post and answer, without who only reports (`reporters`, as name tokens)."""
+        kind, name = subject["type"], subject["name"]
+        if kind == "company":
+            find = self._companies(list(companies), name)
+            return lambda text: any(tokens(other) not in reporters for other in find(text) - {name})
+        canonical, mine = self._canonical(kind, name)
+        known_as = aliases.group(kind, canonical)[0] or canonical.lower()
+        find = self._finder(kind, known_as, mine)
+        allowed = {known_as} | evidence.RELATED.get(known_as, set())
+        return lambda text: bool(find(text) - allowed)
+
     def resolve_v3(self, subject: dict, claim: dict, title: str | None, text: str, article_kind: str,
-                   vetoes: bool = True) -> tuple[dict, str | None]:
+                   vetoes: bool = True, companies=(), reporters=()) -> tuple[dict, str | None]:
         """(the subject with its key and where it is supported; the reason the claim is flagged, or None). Nothing is
         dropped: what cannot be counted is kept for review."""
         kind = subject["type"]
@@ -153,14 +190,24 @@ class Resolver:
             out["key"], out["counted"] = f"{kind}:{wanted}", wanted in LISTS[kind]
             return out, None
         quote = claim.get("quote") or ""
-        at, why = mention.place(subject, quote, title, text, article_kind)
+        later = (claim.get("version") or 3) >= 4
+        at, why = mention.place(subject, quote, title, text, article_kind, self._rival(subject, companies, reporters) if later else None)
+        if later and at:
+            refers = mention.referring(subject, quote)
+            if at != "quote" and _other_kind(kind, refers):
+                at, why = None, "reference_type"            # "the country" cannot be a metal
+            else:
+                out["reference"] = "explicit" if at == "quote" else "coreference" if refers else "implicit"
         out["evidence"] = at
         if why == "mention_title_only":
             out["seen"] = "title"
         if kind == "company":
-            problem = self._company_v3(out, subject, at, (title, text))
+            site = claim.get("anchor") or "" if later else ""
+            problem = self._company_v3(out, subject, at, (title, text), site, companies)
         else:
             problem = self._asset_v3(out, subject, quote, at, vetoes)
+        if out.get("affects") == "unclear":                 # the model abstained: kept, counted nowhere, asked of nobody
+            out["evidence"], why, problem = None, None, None
         if claim.get("quote_start", 0) < 0:          # no passage to be local to: the claim is rejected for that already
             return out, None
         return out, why or problem

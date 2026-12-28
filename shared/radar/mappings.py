@@ -14,7 +14,7 @@ from shared.radar.evidence import supported
 
 KINDS = ("commodity", "company", "region", "sector")
 # code cannot tell which identity these are
-AMBIGUOUS = ("similar_company", "longer_name", "mention_unverified", "similar_asset")
+AMBIGUOUS = ("similar_company", "longer_name", "mention_unverified", "similar_asset", "facility_in_name")
 _PRESSURE_EFFECTS = ("supply_up", "supply_down", "demand_up", "demand_down", "inventory_up", "inventory_down")
 
 
@@ -81,6 +81,7 @@ def matters(claim: dict, subject: dict) -> bool:
     """Would this claim give a counted signal if the name were settled? That is what "economically significant" means here."""
     return (claim["verdict"] != "rejected" and claim["attribution"] == "fact" and claim["state"] == "happened"
             and claim.get("reading") != "inferred" and supported(subject, claim.get("reasons"))
+            and subject.get("affects") in (None, "own") and not (claim.get("product") and subject["type"] == "commodity")
             and subject.get("role") in ("subject", "direct")
             and (claim["kind"] == "driver" and claim["effect"] in _PRESSURE_EFFECTS
                  or bool(claim["metric"]) and claim["metric"] != "capacity" and claim["change"] in ("up", "down")))
