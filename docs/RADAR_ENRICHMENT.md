@@ -8,7 +8,7 @@ new article (full text on the Air)
   -> one question per batch: claims with verbatim quotes          extract.py
   -> code: quote, numbers, vocabulary, advice, entities           checks.py, entities.py
   -> code: candidate events -> only then one small question        events.py
-  -> code: drivers -> directional impacts, confidence            impacts.py (computed when read, not stored)
+  -> code: drivers -> directional impacts, status, confidence    impacts.py (computed when read, not stored)
   -> local tables -> report                                      report.py
 ```
 
@@ -40,6 +40,15 @@ uv run python -m shared.radar enrich-report --days 7
 ```bash
 uv run python -m shared.radar enrich-eval --labels FILE
 ```
+
+```bash
+uv run python -m shared.radar enrich-replay
+```
+
+`enrich-replay` runs today's checks, keys and event rules over the answers already stored, in a copy in memory
+(`replay.py`). No model and no SEC call, and the database is only read: stored claims keep their old verdicts. It prints the
+verdicts, reasons, events and changed claims, stored against replayed. Where a "same event?" question would be needed, two
+claims that were in one event join again and any other pair stays apart.
 
 `enrich-report` also takes `--article ID` or `--event ID`. Nothing is scheduled.
 
@@ -74,11 +83,23 @@ with no readable text is recorded as `not_attempted`. An article with the same i
 schema version takes it again only when named with `--ids`. A recovered article has a new input and is taken again. Three
 tries, 20 hours apart, a failed article alone. Named articles stay in `radar_queue` until answered.
 
+## Failures: whose fault
+
+| What failed | Row | Try used | Next |
+|---|---|---|---|
+| provider or machine (timeout, CLI or API error) | `interrupted` · `infrastructure` | no | the run stops; the same batch next run |
+| the same article twice in a row like that | as above | no | asked alone, after the others; after three, only every 20 hours |
+| a whole batch gave nothing usable (`bad_json`, `bad_schema`, cut answer, the model acted) | `interrupted` · `batch_…` | no | its articles are asked alone |
+| the same, for an article that was alone | `failed` | yes | 20 hours later |
+| one article's entry in a good answer | `failed` | yes | 20 hours later, alone |
+
+A call that was made still counts against the run's and the day's limits.
+
 ## Code checks
 
 | Reason | Test | Effect |
 |---|---|---|
-| `bad_json`, `bad_schema` | the answer is not the asked object | every article of the batch fails its try |
+| `bad_json`, `bad_schema` | the answer is not the asked object | see "Failures: whose fault" |
 | `bad_schema` on one entry | a missing or extra field, a value outside its list | that article's try fails; the others are kept |
 | `not_answered` | the batch's answer has no entry for the article | that article's try fails |
 | `quote_missing`, `quote_length` | the quote is in the text, 20–300 characters | rejected |
@@ -86,12 +107,21 @@ tries, 20 hours apart, a failed article alone. Named articles stay in `radar_que
 | `advice` | an order to trade in the quote | rejected |
 | `too_many_claims` | over 8 (25 for a bulletin) | rejected |
 | `company_not_named` | the post does not name the company | company dropped, claim flagged |
-| `entity_not_named` | a commodity or region is neither in the text nor a tag | flagged |
+| `entity_not_named` | the post does not name the commodity, region or sector (`aliases.py`) | flagged |
 | `date_implausible` | after the post or more than a year before | date cleared, flagged |
-| `change_word_mismatch` | an observed move's verb says the opposite | flagged |
+| `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
+| `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |
+| `effect_change_mismatch` | `effect` and `change` contradict each other | flagged, no impact |
+| `forecast_wording` | said to have happened, worded as expected, possible or future | flagged, counted as a forecast |
+| `allegation_wording` | said as fact, worded as a claim or rumour | flagged, counted as an allegation |
+| `capacity_wording` | a volume claim whose passage is about capacity (MW, GW, "kapasite") | flagged, kept apart as capacity |
 | `input_cut` | the text was cut before sending | flagged |
 
-**Not checkable by code:** whether `effect` and `change` mean what the passage says, causality, whether two posts are one event,
+**Names** (`aliases.py`): an English name is matched to its Turkish words, whole words with Turkish endings only ("bakırda",
+"çeliğin"; not "altında" for gold or "borsada" for boron). A country needs its capital letter. A name missing from the table
+is flagged, never passed; add it there. Synonyms give one key ("oil" and "crude oil"), the one your tags already use.
+
+**Not checkable by code:** whether `effect` and `change` mean what the passage says beyond the verbs above, causality, whether two posts are one event,
 and whether the report is true. With one publisher nothing is independently confirmed. These are for the evaluation.
 
 ## Entity keys
@@ -105,16 +135,22 @@ model is never asked for a ticker. A theme, macro topic or chain outside its sho
 An event is one real-world development. Its title is the first article's Turkish headline; its id never changes. Only accepted
 or flagged `driver` and `statement` claims (not opinions) form events: a price that only moved does not.
 
+- **Supporting statements:** a statement with no effect and no named asset or policy opens no event and causes no question.
+  Code puts it under the event of its own post that shares its asset, when exactly one does; otherwise it stays a claim.
+
 - **Candidates:** events with a post at most 14 days away that share the named asset or policy, or a company and the effect
-  family, or a commodity, a country and the effect family. At most 5.
+  family, or a commodity, a country and the effect family or cause, or (same post, not a bulletin) a commodity or company.
+  At most 5. An anchor is compared without words such as "mine" or "project"; a few straits and canals in either language.
 - **No candidate:** new event, no question. **Same asset, at most 2 days, two equal numbers:** `same_report`, no question.
+- **Same post** (not a bulletin), same commodity or company, country and effect, nothing that tells them apart (anchor,
+  cause), and only one such event: `same_report`, no question.
 - **Otherwise** one question: `same_report`, `development` (both join), `related` (linked, not merged), `different`. An
   unusable answer means a new event. If the question cannot be asked, the claim waits.
 
 A wrong link is corrected by a new row in `radar_event_claims` (`decided_by = user`, `relation = removed`), never by an edit.
 There is no command for it yet.
 
-## Impact rules (`impacts.py`, rules version 1)
+## Impact rules (`impacts.py`, rules version 2)
 
 | Reported driver | Price pressure |
 |---|---|
@@ -128,7 +164,18 @@ There is no command for it yet.
 | `rule` | the table above | yes |
 | `hypothesis` | for groups only: producers and users of a commodity | no |
 
-No margin is derived from an input's price. Both signs → `mixed`; nothing → `unknown`; `neutral` only when a post reports no
+Every row also has a **status**. Only `confirmed` rows are counted and give a hypothesis; the others are kept and shown apart:
+
+| `status` | When (first that fits) |
+|---|---|
+| `allegation` | said or worded as one |
+| `forecast` | said or worded as expected |
+| `capacity` | about capacity, not a volume |
+| `planned` | `state` is planned or proposed |
+| `confirmed` | a `fact` that `happened` |
+| `unconfirmed` | the claim does not say it happened |
+
+A claim whose words contradict its direction gives no row. No margin is derived from an input's price. Both signs → `mixed`; nothing → `unknown`; `neutral` only when a post reports no
 change. Confidence: **high** primary source, happened, no flag; **medium** named secondary source or planned; **low**
 unattributed, forecast, allegation, flagged, hypothesis.
 

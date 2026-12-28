@@ -9,8 +9,7 @@ from datetime import datetime, timedelta
 from shared import clock
 from shared.radar import events, impacts
 
-# the current claims of an article: those of its newest answer
-CURRENT = ("c.enrichment_id = (SELECT max(e.id) FROM radar_enrichments e WHERE e.article_id = c.article_id AND e.status = 'ok')")
+CURRENT = events.CURRENT             # the current claims of an article: those of its newest answer
 
 
 def claims(conn, where: str = "1", args: tuple = ()) -> list[dict]:
@@ -38,7 +37,9 @@ def _claim_lines(claim: dict) -> list[str]:
 
 
 def _impact_lines(rows: list[dict]) -> list[str]:
-    return [f"  {r['entity']} · {r['metric']}: {r['direction']} ({r['basis']}, {r['confidence']})" for r in rows]
+    return [f"  {r['entity']} · {r['metric']}: {r['direction']} ({r['basis']}, {r['confidence']})"
+            + ("" if r["status"] == "confirmed" else f" · {r['status']}, not counted")
+            for r in sorted(rows, key=lambda r: r["status"] != "confirmed")]
 
 
 def _event_lines(conn, event: str, ids: list[int], full: bool) -> list[str]:

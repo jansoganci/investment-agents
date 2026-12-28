@@ -170,6 +170,15 @@ def _claims(entry: dict) -> list[dict]:
     return claims
 
 
+def stored(entry_json: str | None) -> tuple[str, list[dict]] | None:
+    """(article_kind, claims) of one article's stored entry, or None when it cannot be read with today's schema."""
+    try:
+        entry = json.loads(entry_json or "")
+    except ValueError:
+        return None
+    return (entry["article_kind"], _claims(entry)) if matches(entry, ARTICLE_SCHEMA) else None
+
+
 def parse(answer: str, count: int) -> dict[int, tuple[str, str, list[dict]] | None]:
     """post number → (article_kind, its entry as JSON, claims), or None where its entry breaks the schema. A number that is
     missing from the result was not answered. Raises `BadAnswer` when the answer as a whole cannot be used."""

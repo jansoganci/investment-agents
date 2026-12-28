@@ -11,15 +11,10 @@ from agents.eye.companies import named_in
 from agents.eye.extract import slugify
 from agents.eye.tags import SecList, names_close
 from shared import config, sec
+from shared.radar import aliases
 from shared.radar.extract import CHAINS, MACRO, THEMES
 
 LISTS = {"theme": THEMES, "macro": MACRO, "chain": CHAINS}
-
-
-def _word_in(alias: str, slug_text: str) -> bool:
-    """Does a word of the text start with the alias? Turkish adds endings ("bakır" is found in "bakırda")."""
-    wanted = slugify(alias)
-    return bool(wanted) and f"-{wanted}" in slug_text
 
 
 class Resolver:
@@ -31,8 +26,20 @@ class Resolver:
                          "SELECT tag, kind, maps_to, exchange, us_listed, source FROM tags WHERE status = 'confirmed'")}
         self.seclist = seclist or SecList()
 
-    def _aliases(self, kind: str, key: str) -> set[str]:
-        return {key} | {name for name, tag in self.tags.items() if tag["kind"] == kind and (tag["maps_to"] or name).lower() == key.lower()}
+    def _canonical(self, kind: str, name: str) -> tuple[str, set[str]]:
+        """(the name the key is made of, the confirmed tags that stand for it). Synonyms ("oil", "crude oil") give one key:
+        the one my tags already use, else the table's."""
+        tag = self.tags.get(name)
+        if tag and tag["kind"] == kind == "commodity" and tag["maps_to"]:
+            name = tag["maps_to"]
+        canonical, same = aliases.group(kind, name)
+        mine = {t: row["maps_to"] or t for t, row in self.tags.items()
+                if row["kind"] == kind and (row["maps_to"] or t).lower() in same}
+        if kind == "commodity":
+            used = sorted({value.lower() for value in mine.values()})
+            chosen = canonical if not used or canonical in used else used[0]
+            return (chosen or name).strip().lower(), set(mine)
+        return canonical or name, set(mine)
 
     def _company_tag(self, name: str):
         companies = [(n, t) for n, t in self.tags.items() if t["kind"] == "company"]
@@ -74,14 +81,8 @@ class Resolver:
             wanted = slugify(name).replace("-", "_")
             out["key"], out["counted"] = f"{kind}:{wanted}", wanted in LISTS[kind]     # outside the list: kept, not counted
             return out, False
-        if kind == "commodity":
-            tag = self.tags.get(name)
-            canonical = (tag["maps_to"] if tag and tag["kind"] == "commodity" and tag["maps_to"] else name).strip().lower()
-            out["key"] = f"commodity:{canonical}"
-        else:
-            canonical = name
-            out["key"] = f"{kind}:{slugify(name)}"
-        aliases = self._aliases(kind, canonical)
-        body = f"-{slugify(f'{title or str()} {text}')}-"
-        named = any(_word_in(alias, body) for alias in aliases) or bool(aliases & set(article_tags))
+        canonical, mine = self._canonical(kind, name)
+        out["key"] = f"commodity:{canonical}" if kind == "commodity" else f"{kind}:{slugify(canonical)}"
+        named = (aliases.mentions(kind, canonical, aliases.words(f"{title or str()}. {text}"), mine)
+                 or bool((mine | {canonical, name}) & set(article_tags)))
         return out, not named

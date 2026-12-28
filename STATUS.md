@@ -1,15 +1,15 @@
 # Status
 
-Last update: 2026-12-27. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 ## Active work
 
-Daily Radar E1a (enrichment engine, shadow mode): **proposed** ([#81](https://github.com/jansoganci/investment-agents/pull/81) open, not merged), tested with a fake model, not on
-the Air, switched off. [What it does](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27); the English
-summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97) (open). Codex CLI executor:
-**proposed** ([#82](https://github.com/jansoganci/investment-agents/pull/82), open, on top of #81), mocks only, gated off ([what it does](docs/RADAR_CODEX.md)). Next: review
-and merge; then, each with its own yes: confirm the subscription use is allowed, `codex-check` on the Air, a first measured
-batch (E1b).
+Daily Radar E1a (enrichment engine, shadow mode): engine and Codex CLI executor **merged** (#81, #82). First live test on the
+Air, Run #2434 (owner's report, 2026-12-28): 5 articles, 6 calls, 36 claims, 15 accepted, 21 flagged, 17 events, 2 waiting.
+Deterministic quality fixes and offline replay: **proposed** (open pull request on `claude/friendly-ptolemy-yne558`), tested on
+made-up posts only. Quality on real text is not measured. [What it does](docs/RADAR_ENRICHMENT.md). Next: independent review;
+then `enrich-replay` on the Air (no model call), then labelled evaluation (E1b). Owner decided: no translation (2026-12-27);
+the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
