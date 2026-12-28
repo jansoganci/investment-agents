@@ -109,9 +109,10 @@ def analyse(db, answers: dict, moment: datetime, same: dict | None = None):
             continue
         subjects = [{**s, "key": f"{s['type']}:{s['name'].lower().replace(' ', '-') if s['type'] == 'company' else s['name']}",
                      "evidence": "quote", "counted": True} for s in found["subjects"]]
-        columns = {**{k: v for k, v in found.items() if k != "subjects"}, "enrichment_id": enrichment, "article_id": article_id,
-                   "ref": "c1", "subjects": json.dumps(subjects, ensure_ascii=False), "quote_start": 0, "verdict": "accepted",
-                   "reasons": "[]", "created_at": stamp}
+        reasons = found.get("reasons", [])
+        columns = {**{k: v for k, v in found.items() if k not in ("subjects", "reasons")}, "enrichment_id": enrichment,
+                   "article_id": article_id, "ref": "c1", "subjects": json.dumps(subjects, ensure_ascii=False), "quote_start": 0,
+                   "verdict": "flagged" if reasons else "accepted", "reasons": json.dumps(reasons), "created_at": stamp}
         claim_id = db.execute(f"INSERT INTO radar_claims ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
                               tuple(columns.values())).lastrowid
         if found["kind"] not in ("driver", "statement") or found["attribution"] == "opinion":

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from agents.eye import report as eye
 from shared import clock
+from shared.radar import aliases
 from shared.radar import events, impacts
 from shared.radar.digest import source, words
 from shared.radar.digest.topics import current_claims
@@ -95,6 +96,28 @@ def _commodities(claim: dict) -> list[str]:
             if s["type"] == "commodity" and supported(s, claim["reasons"]) and s.get("counted") is not False]
 
 
+# The enrichment's wording check does not look at observations, so a seen price move is read once more here. Only words that
+# put the move itself ahead or call it a rumour: "faiz indirimi beklentisiyle yükseldi" stays a movement.
+_AHEAD = re.compile(r"\b(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|zayıfla|güçlen|kazan|kaybed)y?(?:[ae]c[ae][kğ]|[ae]bil)\w*"
+                    r"|\b(?:bekleniyor|beklenmekte|tahmin ed|öngör(?:ülüyor|üyor)|olabil)\w*")
+_CLAIMED = re.compile(r"\b(?:iddia(?!l[ıi])|öne sür|söylenti|doğrulanma(?:dı|mış))\w*")
+
+
+def _signal_status(claim: dict) -> str:
+    """`impacts.status`, with the wording of a price observation taken into account."""
+    if claim["kind"] != "observation" or claim["metric"] != "price":
+        return impacts.status(claim)
+    quote = aliases.lower_tr(claim["quote"] or "")
+    found = [reason for pattern, reason in ((_AHEAD, "forecast_wording"), (_CLAIMED, "allegation_wording")) if pattern.search(quote)]
+    return impacts.status({**claim, "reasons": [*claim["reasons"], *found]})
+
+
+def _happened(claim: dict) -> bool:
+    """Stated as fact and as done, and not worded as something expected or rumoured."""
+    return (claim["state"] == "happened" and claim["attribution"] == "fact"
+            and impacts.status(claim) not in ("forecast", "allegation", "hypothesis"))
+
+
 def _driver(claim: dict) -> str | None:
     """'up' or 'down' price pressure of a claim that is a confirmed supply, demand or inventory driver."""
     if (claim["kind"] != "driver" or claim["effect"] not in impacts.PRESSURE or impacts.status(claim) != "confirmed"
@@ -125,7 +148,7 @@ def _score(claims: list[dict], articles: int, contested: bool) -> int:
     elif any(c["effect"] not in (None, "none") for c in said):
         score += 2
     score += 2 * any(c["cause"] in STRONG_CAUSES for c in said)
-    if any(c["state"] == "happened" and c["attribution"] == "fact" for c in said):
+    if any(_happened(c) for c in said):
         score += 2
     elif any(c["state"] in ("planned", "proposed") for c in said):
         score += 1
@@ -140,7 +163,7 @@ def _score(claims: list[dict], articles: int, contested: bool) -> int:
 def _lead(claims: list[dict]) -> dict:
     def rank(c):
         return (c.get("reading") != "inferred", c["kind"] == "driver", c["effect"] not in (None, "none"), c["verdict"] == "accepted",
-                c["state"] == "happened", c["source_class"] == "primary", -c["id"])
+                _happened(c), c["source_class"] == "primary", -c["id"])
     return max(claims, key=rank)
 
 
@@ -318,12 +341,11 @@ def _signals(conn, window, articles, out: Findings) -> None:
     moves: dict = {}
     pressure: dict = {}
     for claim in claims:
-        status = impacts.status(claim)
+        status = _signal_status(claim)
         names = _commodities(claim)
         if claim["attribution"] == "opinion" or claim["kind"] == "opinion":
             continue
-        if (claim["kind"] == "observation" and claim["metric"] == "price" and claim["attribution"] == "fact" and len(names) == 1
-                and claim.get("reading") != "inferred"
+        if (status == "confirmed" and claim["kind"] == "observation" and claim["metric"] == "price" and len(names) == 1
                 and claim["change"] in ("up", "down", "unchanged") and not CONTRADICTED & set(claim["reasons"])):
             moves[(names[0], claim["change"])] = (words.commodity(names[0]), {"up": "↑", "down": "↓"}.get(claim["change"], "→"),
                                                   words.clean(claim["value_text"], 20) or None, claim["article_id"])

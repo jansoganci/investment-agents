@@ -60,7 +60,7 @@ def test_a_price_that_only_moved_is_no_development_and_a_forecast_is_no_pressure
 
 def test_geopolitical_day_shows_the_other_side_once(db, monkeypatch):
     scenarios.geopolitical(db, monkeypatch)
-    found = built(db)
+    found = built(db, top=5)                   # beyond the default three, so that the folding shows
     listed = found.findings.developments
     halt = listed[0]
     assert halt.title.startswith("Kurgu Boğazı") and halt.articles == 3
@@ -73,7 +73,7 @@ def test_geopolitical_day_shows_the_other_side_once(db, monkeypatch):
 
 
 def test_repetition_cannot_outrank_substance():
-    weak = {"effect": "none", "cause": "other", "state": None, "attribution": "fact", "source_class": "none",
+    weak = {"effect": "none", "cause": "other", "state": None, "metric": None, "attribution": "fact", "source_class": "none",
             "value_text": None, "verdict": "accepted", "subjects": [], "reasons": []}
     strong = {**weak, "effect": "supply_down", "cause": "disruption", "state": "happened", "source_class": "primary",
               "subjects": [{"type": "commodity", "key": "commodity:copper", "evidence": "quote"}]}
@@ -206,3 +206,81 @@ def test_a_concluded_claim_is_never_a_price_move_a_pressure_or_a_development(db,
     found = built(db).findings
     assert found.moves == [] and found.pressure == [] and found.hypotheses == []
     assert found.developments == []
+
+
+MOVEMENTS = "Yazıda bildirilen fiyat hareketi"
+
+
+def one_move(db, monkeypatch, quote="Bakır fiyatı yüzde 2 yükseldi.", **changes):
+    """The digest of one post whose only claim is an observed rise of the copper price."""
+    scenarios.switches(monkeypatch)
+    scenarios.tags(db)
+    post(db, 1, quote, title="Bakır notu", tags=["Bakır"])
+    seen = {"kind": "observation", "effect": "none", "cause": None, "metric": "price", "change": "up", "reading": "stated"}
+    scenarios.analyse(db, {quote: scenarios.said(quote, "copper", **{**seen, **changes})}, at(27, 20, 30))
+    return built(db)
+
+
+def test_a_confirmed_observation_is_an_actual_price_movement(db, monkeypatch):
+    found = one_move(db, monkeypatch)
+    assert [name for name, *_ in found.findings.moves] == ["Bakır"]
+    assert MOVEMENTS in render(found, Options())
+
+
+@pytest.mark.parametrize("changes, section", [
+    ({"reasons": ["forecast_wording"]}, "forecasts"),
+    ({"state": "forecast"}, "forecasts"),
+    ({"attribution": "forecast"}, "forecasts"),
+    ({"reasons": ["allegation_wording"]}, "allegations"),
+    ({"attribution": "allegation"}, "allegations"),
+    ({"state": "planned"}, None),
+    ({"state": "proposed"}, None),
+    ({"reasons": ["capacity_wording"]}, None),
+    ({"reading": "inferred"}, None),
+    ({"reading": "inferred", "attribution": "forecast", "state": "forecast"}, None),
+    ({"state": None}, None),
+])
+def test_only_a_confirmed_observation_is_an_actual_price_movement(db, monkeypatch, changes, section):
+    found = one_move(db, monkeypatch, **changes)
+    assert found.findings.moves == [] and MOVEMENTS not in render(found, Options())
+    assert bool(found.findings.forecasts) == (section == "forecasts")            # each stays under its own label
+    assert bool(found.findings.allegations) == (section == "allegations")
+
+
+# The enrichment's wording check does not look at observations, so these arrive as `confirmed` with no reason on them
+@pytest.mark.parametrize("quote, section", [
+    ("Bakır fiyatı gelecek hafta yükselecek.", "forecasts"),
+    ("Bakır fiyatının yükselmesi bekleniyor.", "forecasts"),
+    ("Bakır fiyatı yüzde 5 daha yükselebilir.", "forecasts"),
+    ("Bakır fiyatında yükseliş tahmin ediliyor.", "forecasts"),
+    ("Bakır fiyatının yüzde 5 yükseldiği iddia ediliyor.", "allegations"),
+])
+def test_a_forecast_or_a_rumour_worded_observation_is_not_an_actual_movement(db, monkeypatch, quote, section):
+    found = one_move(db, monkeypatch, quote)
+    assert found.findings.moves == [] and MOVEMENTS not in render(found, Options())
+    assert len(getattr(found.findings, section)) == 1
+
+
+@pytest.mark.parametrize("quote", [
+    "Faiz indirimi beklentisiyle bakır fiyatı yüzde 1 yükseldi.",
+    "Arz endişesiyle bakır fiyatı yüzde 2 yükseldi.",
+    "Açıklanacak veri öncesinde bakır fiyatı yükseldi.",
+    "Bakır fiyatı beklenenden fazla yükseldi.",
+    "Tahminlerin üzerinde yükselen bakır fiyatı rekor kırdı.",
+])
+def test_a_movement_that_only_mentions_an_expectation_is_still_a_movement(db, monkeypatch, quote):
+    assert len(one_move(db, monkeypatch, quote).findings.moves) == 1
+
+
+@pytest.mark.parametrize("reason", ["forecast_wording", "allegation_wording"])
+def test_a_claim_worded_as_forecast_or_rumour_earns_no_points_for_having_happened(reason):
+    claim = {**scenarios.said("Grev.", "copper", cause="other"), "verdict": "accepted", "reasons": [], "reading": "stated",
+             "subjects": [{"type": "commodity", "name": "copper", "key": "commodity:copper", "counted": True}]}
+    assert developments._score([claim], 1, False) - developments._score([{**claim, "reasons": [reason]}], 1, False) == 2
+
+
+def test_three_developments_by_default(db, monkeypatch):
+    scenarios.geopolitical(db, monkeypatch)
+    found = built(db)
+    assert Options().top == 3 and len(found.findings.developments) == 3
+    assert "İNCELENMEYE DEĞER 3 GELİŞME" in render(found, Options()) and found.findings.hidden >= 1

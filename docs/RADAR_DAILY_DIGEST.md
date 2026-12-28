@@ -50,13 +50,14 @@ events whose claims support it; a sector or region counts the events of its arti
 covered days among the last 7 (at least 3): ▲ from 3 articles and twice the average, ▼ from an average of 3 down to a third,
 and ▼ only when today's scans are complete.
 
-**Developments.** One per stored event with something new. Not ordered by article count:
+**Developments.** The top three (`radar.digest.top`), one per stored event with something new. Not ordered by article count;
+the message says how many more passed the bar:
 
 | Adds | Points |
 |---|---|
 | confirmed or attributed supply, demand or inventory effect on a commodity | 3 (another effect: 2) |
 | cause: disruption, rules or trade, quota, geopolitics, monetary | 2 |
-| happened and stated as fact | 2 (planned or proposed: 1) |
+| happened and stated as fact, not worded as expected or rumoured | 2 (planned or proposed: 1) |
 | primary source | 2 (secondary: 1) |
 | a number; its own reports point both ways | 1 each |
 | repetition | at most 2 |
@@ -69,6 +70,13 @@ nothing. "Nasıl" is a fixed sentence per effect or cause (a general rule, not a
 **Signals, never mixed:** market closes from the price table (dated; marked `ESKİ` after 4 days) · price moves a post reports ·
 price pressure from confirmed supply, demand and inventory drivers, **each in its own column** · forecasts · allegations ·
 hypotheses (from one column that points one way only).
+
+A reported price move is listed only when `impacts.status` is `confirmed`: a forecast, plan, proposal, rumour, capacity
+remark, concluded claim or a claim without a state is not a movement. The enrichment's wording check skips observations, so
+the digest reads their wording itself: a move put ahead ("yükselecek", "yükselebilir", "yükselmesi bekleniyor", "tahmin
+ediliyor") is shown under *Tahmin*, a rumoured one ("iddia ediliyor") under *İddia*. A mere mention of an expectation
+("faiz indirimi beklentisiyle yükseldi") leaves it a movement. The word list is Turkish and short: a wording it does not
+know passes as the model classified it.
 
 **Without analysis** (off, paused, failed) there are no developments. Unanalysed posts are offered as headlines picked by
 words and labelled as such. The collection summary and article counts still work.
@@ -111,7 +119,7 @@ radar:
     retry_hours: 15
     max_attempts: 3
     max_length: 4096
-    top: 5
+    top: 3
     page_url: https://karar.truecost.lol/agents/
     # prices: {Brent: "BZ=F", Altın: "GC=F", Bakır: "HG=F", Doğal gaz: "NG=F", DXY: "DX-Y.NYB"}
 ```
@@ -174,7 +182,7 @@ Analiz: 8/8
 Sektör: Enerji 1 yazı · 1 olay
 Bölge: Çin 1 yazı · 1 olay
 
-🔎 İNCELENMEYE DEĞER 5 GELİŞME
+🔎 İNCELENMEYE DEĞER 3 GELİŞME
 (“Nasıl” genel kuraldır, ölçüm değil. “Çelişen” yoksa analiz
 edilen yazılarda karşı bilgi bulunmadı.)
 
@@ -204,22 +212,7 @@ Güven: düşük — tek yayıncı, kimin söylediği yazmıyor
 Bak: Aynı eğilim başka veride de görülüyor mu, geçici mi?
 ↳ #14 Emtia Defteri: https://www.emtiadefteri.com/ornek-7/
 
-4) Alüminyum stoklarında gerileme
-“Londra depolarındaki alüminyum stokları bu hafta yüzde 4 geriledi.”
-Neden: Alüminyum fiyatı → üretici ve kullanıcı marjı
-Nasıl: stok azalır → tampon daralır, fiyatta yukarı baskı
-Güven: düşük — tek yayıncı, kimin söylediği yazmıyor
-Bak: Aynı eğilim başka veride de görülüyor mu, geçici mi?
-↳ #11 Emtia Defteri: https://www.emtiadefteri.com/ornek-4/
-
-5) Petrol talebi için zayıflama beklentisi
-“Örnek Bank, gelecek yıl küresel petrol talebinin zayıflayacağını tahmin ediyor.”
-Aktaran: Örnek Bank
-Neden: Petrol fiyatı → üretici ve kullanıcı marjı
-Nasıl: talep azalır → diğer koşullar aynıysa fiyatta aşağı baskı
-Güven: düşük — tahmin, tek yayıncı
-Bak: Tahmin hangi varsayıma dayanıyor, tutmazsa ne olur?
-↳ #13 Emtia Defteri: https://www.emtiadefteri.com/ornek-6/
++2 gelişme daha eşiği geçti (burada yok).
 
 📈 SİNYALLER
 Gözlenen kapanış:
@@ -232,7 +225,7 @@ Fiyata baskı: arz · talep · stok (kural; birbirine eklenmez):
 • Bakır: arzdan ↑ (1 olay), talepten ↑ (1 olay)
 • Alüminyum: stoktan ↑ (1 olay)
 Tahmin:
-• Örnek Bank: yukarıdaki 5. gelişme
+• Örnek Bank: “Örnek Bank, gelecek yıl küresel petrol talebinin zayıflayacağını tahmin ediyor.” (#13)
 Varsayım (test edilmedi):
 • Baskı ↑ (Bakır, Alüminyum): üretenler lehine, kullananlar aleyhine olabilir
 
@@ -266,7 +259,7 @@ Analiz: 10/10
 Sektör: Enerji 2 yazı · 2 olay
 Makro: Faiz 1 yazı · 1 olay
 
-🔎 İNCELENMEYE DEĞER 5 GELİŞME
+🔎 İNCELENMEYE DEĞER 3 GELİŞME
 (“Nasıl” genel kuraldır, ölçüm değil. “Çelişen” yoksa analiz
 edilen yazılarda karşı bilgi bulunmadı.)
 
@@ -298,25 +291,7 @@ Güven: düşük — tek yayıncı, kimin söylediği yazmıyor
 Bak: Fiziksel akış gerçekten kesildi mi, alternatif yol var mı?
 ↳ #11 Emtia Defteri: https://www.emtiadefteri.com/ornek-4/
 
-4) Merkez Bankası faizi sabit tuttu
-“Merkez Bankası, gerilim nedeniyle politika faizini sabit tuttuğunu açıkladı.”
-Aktaran: Merkez Bankası (birincil)
-Neden: faiz ve dolar koşulları; emtia talebi ve şirket finansmanı
-Nasıl: faiz/para politikası → dolar ve emtia talebi kanalı (yönü metinde yok)
-Güven: orta — tek yayıncı
-Bak: Piyasa bunu zaten fiyatlamış mı?
-↳ #17 Emtia Defteri: https://www.emtiadefteri.com/ornek-10/
-
-5) Buğday limanı için saldırı iddiası
-“Yerel basın, bir buğday yükleme limanının saldırıda kapandığını ve sevkiyatın azaldığını iddia etti.”
-Aktaran: Yerel basın
-Neden: Buğday fiyatı → üretici ve kullanıcı marjı
-Nasıl: arz azalır → diğer koşullar aynıysa fiyatta yukarı baskı
-Güven: düşük — iddia, doğrulanmadı, tek yayıncı
-Bak: Resmî teyit var mı?
-↳ #14 Emtia Defteri: https://www.emtiadefteri.com/ornek-7/
-
-+1 gelişme daha eşiği geçti (burada yok).
++3 gelişme daha eşiği geçti (burada yok).
 
 📈 SİNYALLER
 Gözlenen kapanış:
@@ -331,7 +306,7 @@ Fiyata baskı: arz · talep · stok (kural; birbirine eklenmez):
 Tahmin:
 • Örnek Bank: “Örnek Bank, boğaz kapalı kalırsa petrolün 95 dolara çıkabileceğini tahmin ediyor.” (#16)
 İddia (doğrulanmadı):
-• Yerel basın: yukarıdaki 5. gelişme
+• Yerel basın: “Yerel basın, bir buğday yükleme limanının saldırıda kapandığını ve sevkiyatın azaldığını iddia etti.” (#14)
 Varsayım (test edilmedi):
 • Baskı ↑ (Doğal gaz): üretenler lehine, kullananlar aleyhine olabilir
 

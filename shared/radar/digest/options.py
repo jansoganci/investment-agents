@@ -13,7 +13,7 @@ class Options:
     retry_hours: int = 15                  # a failed delivery is tried again until this long after the delivery time
     max_attempts: int = 3
     max_length: int = 4096                 # Telegram's limit, in UTF-16 units; one message, never split
-    top: int = 5
+    top: int = 3
     page_url: str = "https://karar.truecost.lol/agents/"
     # label → Yahoo symbol of the market closes shown when the price job has stored them
     prices: dict = field(default_factory=lambda: {"Brent": "BZ=F", "Altın": "GC=F", "Bakır": "HG=F", "Doğal gaz": "NG=F",
