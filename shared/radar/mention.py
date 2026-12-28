@@ -3,6 +3,8 @@ linguistic rule: a mention is looked up letter for letter. The frozen tables (al
 
     quote      the mention is in the claim's passage
     context    it is in the sentence the model copied, and that sentence is in the paragraph of the passage
+    topic      extract.v4, commodities only, never in a bulletin: the sentence is in an earlier paragraph, and no paragraph from
+               there to the passage names another listed commodity
     (none)     anything else; the subject is kept and counted for nothing. docs/RADAR_EXTRACT_V3.md, section 3."""
 
 from __future__ import annotations
@@ -30,8 +32,19 @@ def usable(mention: str | None) -> str:
     return text if 2 <= len(text) and len(text.split()) <= MAX_WORDS else ""
 
 
-def place(subject: dict, quote: str, title: str | None, source: str, article_kind: str) -> tuple[str | None, str | None]:
-    """(where the mention supports the claim: "quote", "context" or None; the reason when it is None)."""
+def _carried(context: str, quote: str, source: str, elsewhere) -> bool:
+    """Is the context in an earlier paragraph than the passage, with no other asset named from there to the passage?"""
+    paragraphs = [text for text in map(checks.plain, source.split("\n")) if text]
+    start = next((i for i, text in enumerate(paragraphs) if context in text), None)
+    end = next((i for i, text in enumerate(paragraphs) if quote in text), None)
+    return (start is not None and end is not None and start < end
+            and not any(elsewhere(text) for text in paragraphs[start:end + 1]))
+
+
+def place(subject: dict, quote: str, title: str | None, source: str, article_kind: str,
+          elsewhere=None) -> tuple[str | None, str | None]:
+    """(where the mention supports the claim: "quote", "context", "topic" or None; the reason when it is None).
+    `elsewhere(text)` = the text names another asset of this kind; without it the context stays inside the paragraph."""
     mention = usable(subject.get("mention"))
     if not mention:
         return None, "mention_missing"
@@ -41,6 +54,8 @@ def place(subject: dict, quote: str, title: str | None, source: str, article_kin
     if context and quote and whole(mention, context):
         if any(quote in paragraph and context in paragraph for paragraph in map(checks.plain, source.split("\n"))):
             return "context", None
+        if elsewhere and article_kind != "bulletin" and _carried(context, quote, source, elsewhere):
+            return "topic", None
     if article_kind != "bulletin" and whole(mention, checks.plain(title or "")):
         return None, "mention_title_only"          # recorded, not counted: measured in the evaluation
     if whole(mention, checks.plain(source)) or whole(mention, checks.plain(title or "")):

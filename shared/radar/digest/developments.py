@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from agents.eye import report as eye
 from shared import clock
-from shared.radar import events, impacts
+from shared.radar import aliases, events, impacts
 from shared.radar.digest import source, words
 from shared.radar.digest.topics import current_claims
 from shared.radar.evidence import supported
@@ -91,8 +91,19 @@ class Findings:
 
 
 def _commodities(claim: dict) -> list[str]:
+    """The commodities whose own measure the claim is about (one that is only exposed or named is not)."""
     return [s["key"].split(":", 1)[1] for s in claim["subjects"]
-            if s["type"] == "commodity" and supported(s, claim["reasons"]) and s.get("counted") is not False]
+            if s["type"] == "commodity" and supported(s, claim["reasons"]) and s.get("counted") is not False
+            and impacts.own(s)]
+
+
+def _limited(name: str, claim: dict) -> str:
+    """The commodity's Turkish name, with the market the claim is about: two markets are two things."""
+    place = impacts.market(claim)
+    if not place:
+        return words.commodity(name)
+    turkish = aliases.REGIONS.get(place, ((), (place.title(),)))[1][0]
+    return f"{words.commodity(name)} ({words.clean(turkish, 30)})"
 
 
 NOT_SAID_AS_DONE = ("forecast", "allegation", "hypothesis")
@@ -110,19 +121,24 @@ def _planned(claim: dict) -> bool:
 def _driver(claim: dict) -> str | None:
     """'up' or 'down' price pressure of a claim that is a confirmed supply, demand or inventory driver."""
     if (claim["kind"] != "driver" or claim["effect"] not in impacts.PRESSURE or impacts.status(claim) != "confirmed"
-            or CONTRADICTED & set(claim["reasons"])):
+            or claim.get("product") or CONTRADICTED & set(claim["reasons"])):
         return None
     return impacts.PRESSURE[claim["effect"]]
 
 
-def _opposed(claims: list[dict]) -> set[str]:
-    """Commodities these claims push both ways."""
+def _sides(claim: dict) -> list[tuple]:
+    """(commodity, market): what a driver's direction is said of. Different markets do not contradict each other."""
+    return [(name, impacts.market(claim)) for name in _commodities(claim)]
+
+
+def _opposed(claims: list[dict]) -> set[tuple]:
+    """(commodity, market) these claims push both ways."""
     seen: dict = {}
     for claim in claims:
         if direction := _driver(claim):
-            for name in _commodities(claim):
-                seen.setdefault(name, set()).add(direction)
-    return {name for name, directions in seen.items() if len(directions) > 1}
+            for side in _sides(claim):
+                seen.setdefault(side, set()).add(direction)
+    return {side for side, directions in seen.items() if len(directions) > 1}
 
 
 def _stated(claims: list[dict]) -> list[dict]:
@@ -206,6 +222,8 @@ def _doubts(lead: dict, claims: list[dict], sites: set) -> list[str]:
     status = impacts.status(lead)
     if status in STATUS_TEXT:
         out.append(STATUS_TEXT[status])
+    if lead.get("product"):
+        out.append(f"yalnız {words.clean(lead['product'], 40)} için, toplam piyasa değil")
     if len(sites) == 1:
         out.append("tek yayıncı")
     if any(c["verdict"] == "flagged" for c in claims):
@@ -255,13 +273,14 @@ def _rank(conn, window, articles, sites: dict, out: Findings, top: int) -> None:
         score = _score(claims, len({c["article_id"] for c in fresh}), bool(inside))
         if score < MIN_SCORE:
             continue
-        against = [f"{words.commodity(n)}: yazılar iki yönü de gösteriyor" for n in sorted(inside)]
-        mine = {(n, _driver(c)) for c in claims if _driver(c) for n in _commodities(c)}
+        against = [f"{words.commodity(n)}: yazılar iki yönü de gösteriyor"
+                   for n in sorted({name for name, _ in inside})]
+        mine = {(n, _driver(c)) for c in claims if _driver(c) for n in _sides(c)}
         counter = other_side = None
         for other_event, others, _ in found:
             if other_event == event:
                 continue
-            opposite = next((c for c in others if _driver(c) for n in _commodities(c)
+            opposite = next((c for c in others if _driver(c) for n in _sides(c)
                              if n in across and n not in inside and any(m == n and d != _driver(c) for m, d in mine)), None)
             if opposite and opposite["article_id"] in sites:
                 against.append(f"ters yönde haber: {words.clean(opposite['article_title'], 60)}")
@@ -336,11 +355,12 @@ def _signals(conn, window, articles, out: Findings) -> None:
             continue
         if (status == "confirmed" and claim["kind"] == "observation" and claim["metric"] == "price" and len(names) == 1
                 and claim["change"] in ("up", "down", "unchanged") and not CONTRADICTED & set(claim["reasons"])):
-            moves[(names[0], claim["change"])] = (words.commodity(names[0]), {"up": "↑", "down": "↓"}.get(claim["change"], "→"),
+            label = _limited(names[0], claim)
+            moves[(label, claim["change"])] = (label, {"up": "↑", "down": "↓"}.get(claim["change"], "→"),
                                                   words.clean(claim["value_text"], 20) or None, claim["article_id"])
         if direction := _driver(claim):
             for name in names:
-                entry = pressure.setdefault(name, {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
+                entry = pressure.setdefault(_limited(name, claim), {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
                 entry[0].add(direction)
                 entry[1].add(member_of.get(claim["id"], f"claim:{claim['id']}"))
         if status in ("forecast", "allegation") and claim["quote"]:
@@ -351,7 +371,7 @@ def _signals(conn, window, articles, out: Findings) -> None:
     out.moves = [moves[key] for key in sorted(moves)]
     for name, families in sorted(pressure.items(), key=lambda kv: (-sum(len(e[1]) for e in kv[1].values()), kv[0])):
         columns = {f: ("".join(ARROW[d] for d in sorted(found, reverse=True)), len(ids)) for f, (found, ids) in families.items()}
-        out.pressure.append((words.commodity(name), columns))
+        out.pressure.append((name, columns))
     for name, columns in out.pressure:
         out.hypotheses += [(name, arrows) for arrows, _ in columns.values() if arrows in ARROW.values()]
 

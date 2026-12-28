@@ -23,6 +23,9 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
 6. **Filter by the window** (`day >= enrich_syncs.window_from`). After a busy day, expired rows can wait for the next sync.
 7. **Show how fresh it is** from the newest completed `enrich_syncs` row: `completed_at` and `health`.
 8. There is **no text** of a post: no quotation, summary, title or body. Titles and links come from `items`.
+9. **One entity can have two rows in one family**, with different directions, when claims about different markets, products
+   or periods disagree ([`extract.v4`](RADAR_EXTRACT_V4.md#3-what-code-does-with-it)). Show each row with its own claims; do
+   not keep only one and do not add them up.
 
 | `family` | Means | Counted |
 |---|---|---|
@@ -32,7 +35,7 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
 | `inventory_pressure` | what a stock change does to the price | yes |
 | `reported` | another reported figure (volume, revenue, a company's selling price …) | yes |
 | `forecast` | somebody expects it | no |
-| `hypothesis` | the rules infer it for a group (`group:producers:copper`) | no |
+| `hypothesis` | the rules infer it for a group (`group:producers:copper`), or for an asset the post only exposes | no |
 | `unconfirmed` | planned, alleged, capacity talk or not confirmed | no |
 
 `direction`: `positive`, `negative`, `neutral`, `mixed`, `unknown`. `mixed` and `unknown` are answers; show them as such.
@@ -270,6 +273,8 @@ or repair (up to 20,000 rows a day) enrichment can be refused and goes the next 
 - **Not tried on the real Cloudflare:** CPU time against the free 10 ms (the news Worker is already near it at 10 records; a
   `radar.v2` batch holds 5), real D1 row counts, real data.
 - **`extract.v3`** (PR #84) is merged and the tests run against it. It has not run on the Air with real answers.
+- **[`extract.v4`](RADAR_EXTRACT_V4.md#4-compatibility)** changes nothing in this contract. A signal about a narrower product
+  is not sent.
 - `stale` compares attempts. An article whose text was recovered but not yet queued again is not marked.
 - Themes, macro items and value chains are not exported.
 - The projection is rebuilt from the whole window each run. Fine at this size; not measured on the Air.

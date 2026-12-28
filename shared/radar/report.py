@@ -33,6 +33,8 @@ def _note(subject: dict, reasons: list) -> str:
         return " (not supported here)"
     if subject.get("counted") is False:
         return " (unlisted)" if subject.get("listed") is False else " (not counted)"
+    if not impacts.own(subject):
+        return " (exposed)" if subject["affects"] == "exposed" else " (only named)"
     return ""
 
 
@@ -44,7 +46,11 @@ def _claim_lines(claim: dict) -> list[str]:
     head = (f"  [{claim['id']}] {claim['verdict']}{' (' + ', '.join(claim['reasons']) + ')' if claim['reasons'] else ''} · "
             f"{claim['kind']} · {claim['attribution']}/{claim['state'] or '-'} · {claim['effect'] or '-'} · "
             f"{claim['metric'] or '-'} {claim['change'] or ''}".rstrip())
-    return [head, f"      {_who(claim)}", f"      \"{claim['quote'] or ''}\""]
+    lines = [head, f"      {_who(claim)}"]
+    if claim.get("measure"):
+        limits = impacts.scope(claim)
+        lines.append(f"      {claim['measure']} · {claim.get('movement') or '-'}" + (f" · {limits}" if limits else ""))
+    return lines + [f"      \"{claim['quote'] or ''}\""]
 
 
 def _impact_lines(rows: list[dict]) -> list[str]:
@@ -57,6 +63,7 @@ def _impact_lines(rows: list[dict]) -> list[str]:
     def how(r):
         return f"{r['basis']}: {r['via']}" if r["via"] else r["basis"]
     return columns + [f"  {r['entity']} · {r['metric']}: {r['direction']} ({how(r)}, {r['confidence']})"
+                      + (f" [{r['scope']}]" if r.get("scope") else "")
                       + ("" if r["status"] == "confirmed" else f" · {r['status']}, not counted")
                       for r in sorted(rows, key=lambda r: r["status"] != "confirmed")]
 

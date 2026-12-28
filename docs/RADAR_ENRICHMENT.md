@@ -85,8 +85,9 @@ uv run python -m shared.radar enrich --ids FILE --limit 5 --max-calls 6
 
 ## The extraction contract
 
-`extract.v3` is what a new run asks; its fields, mention checks, names, classes, events and evaluation are in
-[RADAR_EXTRACT_V3.md](RADAR_EXTRACT_V3.md). Answers stored under `extract.v2` are still read, with their own rules (the
+`extract.v4` is what a new run asks. What it adds (whose measure, movement, product, market, scoped rows) is in
+[RADAR_EXTRACT_V4.md](RADAR_EXTRACT_V4.md); the mention checks, names, classes, events and evaluation it builds on are in
+[RADAR_EXTRACT_V3.md](RADAR_EXTRACT_V3.md). Answers stored under `extract.v2` and `v3` are still read; `v2` keeps its own rules (the
 sections below marked `v2`).
 
 Vocabularies, the prompt and the strict JSON schema are in `shared/radar/extract.py`. A batch of `batch_size` articles (and
@@ -124,6 +125,8 @@ A call that was made still counts against the run's and the day's limits.
 | `mention_missing`, `mention_not_found`, `mention_not_local` | the words the model says name it are absent, not in the post, or not in or beside the passage | flagged, not counted for it |
 | `mention_contradicts`, `quote_names_other` | a frozen table says those words, or the passage, are about another asset (veto) | flagged, not counted for it |
 | `mention_unverified`, `company_ambiguous`, `company_longer_name`, `entity_unlisted` | the name is not settled ([policy](RADAR_EXTRACT_V3.md#4-unknown-and-ambiguous-names)) | flagged, not counted for it |
+| `effect_without_change` (`v4`) | an effect on something said to continue or stay unchanged | effect dropped, flagged |
+| `company_includes_facility` (`v4`) | the company name is a known company plus the claim's mine or plant | flagged, not counted for it |
 | `date_implausible` | after the post or more than a year before | date cleared, flagged |
 | `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
 | `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |
@@ -188,7 +191,7 @@ or flagged `driver` and `statement` claims (not opinions) form events: a price t
 A wrong link is corrected by a new row in `radar_event_claims` (`decided_by = user`, `relation = removed`), never by an edit.
 There is no command for it yet.
 
-## Impact rules (`impacts.py`, rules version 3)
+## Impact rules (`impacts.py`, rules version 4)
 
 | Reported driver | Price pressure |
 |---|---|
@@ -212,6 +215,8 @@ Every row also has a **status**. Only `confirmed` rows are counted and give a hy
 |---|---|
 | `unsupported` | the entity has no `evidence` in the claim's passage |
 | `unlisted`, `unverified` | the name is in no list, or a company is not settled |
+| `hypothesis` | `v4`: the subject is only `exposed` (a subject only named, `context`, gets no row) |
+| `narrow` | `v4`: confirmed, but about a narrower product than the commodity (shown last in this table's order) |
 | `hypothesis` | `v3`: the model concluded it, the post does not say it |
 | `allegation` | said or worded as one |
 | `forecast` | said or worded as expected |

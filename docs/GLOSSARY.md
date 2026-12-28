@@ -586,7 +586,7 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 
 | Türkçe | Kodda | Nerede |
 |---|---|---|
-| yapılandırılmış çıkarım | `enrich` · `extract.v3` (eski yanıtlar `extract.v2` okunur) · iş adı `radar-enrich` · kilit `radar-enrich.lock` | `docs/RADAR_EXTRACT_V3.md`, `shared/radar/enrich.py` |
+| yapılandırılmış çıkarım | `enrich` · `extract.v4` (eski yanıtlar `extract.v2` / `v3` okunur) · iş adı `radar-enrich` · kilit `radar-enrich.lock` | `docs/RADAR_EXTRACT_V4.md`, `shared/radar/enrich.py` |
 | iddia (makaleden kanıtlı parça) | `claim` · `quote` · `verdict`: `accepted` / `flagged` / `rejected` | `radar_claims` (veritabanı adımı 23) |
 | makalenin sorulma kaydı | `radar_enrichments` · `started` / `ok` / `failed` / `not_sent` / `interrupted` / `not_attempted` | veritabanı adımı 23 |
 | olay (tek gerçek gelişme) | `event` · `event_id` · `relation`: `first` / `same_report` / `development` / `related` / `removed` | `radar_events`, `radar_event_claims` |
@@ -594,6 +594,10 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 | fiyatın ayrı sütunları (asla tek skora birleşmez) | `observed` / `supply_pressure` / `demand_pressure` / `inventory_pressure` / `forecast` / `hypothesis` · `price_signals` | `shared/radar/impacts.py` |
 | sinyalin türü (yalnız `confirmed` sayılır) | `status`: `confirmed` / `unsupported` / `unlisted` / `unverified` / `hypothesis` / `planned` / `forecast` / `allegation` / `capacity` / `unconfirmed` | `shared/radar/impacts.py` |
 | modelin işaret ettiği sözcük ve cümle | `canonical` · `mention` · `context_quote` · `development` · `reading`: `stated` / `inferred` · `cause_quote` | `extract.v3`, `shared/radar/mention.py` |
+| değişen şey ve nasıl değiştiği | `measure` · `movement`: `rises` / `falls` / `unchanged` / `continues` / `resumes` / `stops` / `mixed` / `unknown` (`change` bundan türetilir) | `radar_claims` (veritabanı adımı 27) |
+| değişimin sınırı (kapsam) | `product` (alt ürün) · `market` (pazar) · `compared_to` (kıyas dönemi) · `scope` | veritabanı adımı 27, `shared/radar/impacts.py` |
+| ölçü kimin | `affects`: `own` (kendi ölçüsü) / `exposed` (yalnız mekanizmayla dolaylı) / `context` (sadece adı geçiyor) | `subjects` içinde |
+| alt ürüne ait sinyal (toplama sayılmaz) | `status`: `narrow` · tesis adı şirket adına karışmış: `company_includes_facility` | `shared/radar/impacts.py`, `shared/radar/entities.py` |
 | ad kararım ve inceleme listesi | `radar_mappings`: `same` / `new` / `ignore` / `reset` · `enrich-map` · `enrich-report --review` | `shared/radar/mappings.py`, veritabanı adımı 25 |
 | alıntının sözü iddiayla uyuşmuyor | `change_word_mismatch` · `change_negated` · `effect_change_mismatch` · `forecast_wording` · `allegation_wording` · `capacity_wording` | `shared/radar/wording.py` |
 | İngilizce adın Türkçe karşılıkları | `aliases` | `shared/radar/aliases.py` |

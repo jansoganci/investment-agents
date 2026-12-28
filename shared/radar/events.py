@@ -5,7 +5,8 @@ Only `same_report` and `development` join an event; `related` is a link that mer
 events are never re-clustered: a new claim only attaches.
 
 extract.v3 claims: the claims of one post that carry the same `development` id are one event with no question; candidates are
-looked for broadly (a shared asset or anchor within the window) and every new development of a run goes into ONE question.
+looked for broadly (a shared asset or anchor within the window; for a rule or policy also a shared country or topic) and every
+new development of a run goes into ONE question. A candidate only earns the question: nothing joins without the answer.
 Claims of earlier answers keep the earlier rules (one question a claim).
 
 A statement that names no effect and no project or policy is evidence, not a development: it never opens an event and causes no
@@ -36,6 +37,9 @@ MAX_LINK_DEVELOPMENTS = 20          # in one question: the answer has to fit lin
 ONE_DEVELOPMENT = "same development of the post"
 SAME_REPORT_DAYS = 2
 SAME_REPORT_NUMBERS = 2
+# a rule or policy often names no commodity and no company, so two reports of it share neither
+POLICY_CAUSES = ("regulation_trade", "quota", "capacity")
+TOPIC_TYPES = ("sector", "theme", "chain")
 
 # words of an anchor that do not say which one it is: "Escondida mine" and "Escondida" are the same anchor
 _ANCHOR_NOISE = {"the", "of", "mine", "mines", "project", "plant", "field", "deposit", "smelter", "refinery", "terminal", "port",
@@ -68,7 +72,9 @@ most one of its candidates and say how the new one relates to it:
   development  the same development with something new (a later step of the same strike, court case, outage or decision)
   related      a connected but separate development
   different    anything else
-A shared commodity or company is not enough. When unsure, or when no candidate fits, answer "candidate": null and "different".
+A shared commodity, company or country is not enough. The same rule, decision or policy reported in different words is one
+development; two different rules of one government are not. When unsure, or when no candidate fits, answer "candidate": null
+and "different".
 Answer with one JSON object only, one entry for every new development:
 {"developments": [{"development": 1, "candidate": 1, "relation": "...", "reason": "one short sentence"}, ...]}"""
 
@@ -123,6 +129,8 @@ def _profile(row: dict) -> dict:
     return {**row, "subjects": subjects, "day": window_day(row["published_at"], row["article_saved"]),
             "companies": {s["key"] for s in mine if s["type"] == "company"},
             "commodities": {s["key"] for s in mine if s["type"] == "commodity"},
+            "topics": {s["key"] for s in mine if s["type"] in TOPIC_TYPES},
+            "policy": row["cause"] in POLICY_CAUSES,
             "anchor_key": anchor_key(row["anchor"]),
             "country_key": " ".join((row["country"] or "").casefold().split()),
             "family": _family(row["effect"], row["cause"]), "numbers": _numbers(row["quote"])}
@@ -354,9 +362,18 @@ def developments(todo: list[dict]) -> list[list[dict]]:
     return list(out.values())
 
 
+def _same_policy(claim: dict, other: dict) -> bool:
+    """Both about a rule or policy, of one country or about one sector or theme."""
+    if not (claim["policy"] and other["policy"]):
+        return False
+    country = bool(claim["country_key"]) and claim["country_key"] == other["country_key"]
+    return country or bool(claim["topics"] & other["topics"])
+
+
 def _near(group: list[dict], others: list[dict], window: int) -> tuple | None:
-    """How close two developments are: (a shared anchor, shared assets, latest day), or None when nothing is shared inside the
-    window. Claims of one and the same answer are never compared: the model already called them different developments."""
+    """How close two developments are: (a shared anchor, shared assets, same policy, latest day), or None when nothing is
+    shared inside the window. Claims of one and the same answer are never compared: the model already called them different
+    developments."""
     best = None
     for claim in group:
         for other in others:
@@ -364,8 +381,9 @@ def _near(group: list[dict], others: list[dict], window: int) -> tuple | None:
                 continue
             anchor = bool(claim["anchor_key"]) and claim["anchor_key"] == other["anchor_key"]
             shared = len(claim["companies"] & other["companies"]) + len(claim["commodities"] & other["commodities"])
-            if (anchor or shared) and (best is None or (anchor, shared, other["day"]) > best):
-                best = (anchor, shared, other["day"])
+            policy = _same_policy(claim, other)
+            if (anchor or shared or policy) and (best is None or (anchor, shared, policy, other["day"]) > best):
+                best = (anchor, shared, policy, other["day"])
     return best
 
 
@@ -413,9 +431,12 @@ def _join(conn, event: str | None, group: list[dict], relation: str, decided_by:
 
 def _question(open_: list[tuple]) -> str:
     def show(group):
-        return {"day": group[0]["day"], "quotes": [c["quote"] for c in group[:4]],
-                "asset": next((c["anchor"] for c in group if c["anchor"]), None),
-                "country": next((c["country"] for c in group if c["country"]), None)}
+        out = {"day": group[0]["day"], "quotes": [c["quote"] for c in group[:4]],
+               "asset": next((c["anchor"] for c in group if c["anchor"]), None),
+               "country": next((c["country"] for c in group if c["country"]), None)}
+        if measured := list(dict.fromkeys(c["measure"] for c in group[:4] if c.get("measure"))):
+            out["measures"] = measured                       # extract.v4 names what changed, in English
+        return out
     return json.dumps({"new": [{"development": n, **show(group)} for n, group, _ in open_],
                        "candidates": {str(n): [{"candidate": k, **show(others[-4:])}
                                               for k, (_, _, others) in enumerate(found, 1)] for n, _, found in open_}},

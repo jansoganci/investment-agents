@@ -8,11 +8,12 @@ import unicodedata
 from datetime import date, timedelta
 
 from shared.bulletin import check
-from shared.radar import wording
+from shared.radar import aliases, wording
 from shared.radar.extract import MAX_CLAIMS, MAX_CLAIMS_BULLETIN
 
 QUOTE_MIN, QUOTE_MAX = 20, 300
 REJECT = {"quote_missing", "quote_length", "value_not_in_quote", "advice", "too_many_claims"}
+NO_CHANGE = ("unchanged", "continues")          # extract.v4 movements that move nothing
 
 _PLAIN = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
                         "–": "-", "—": "-", "−": "-"})
@@ -41,6 +42,13 @@ def event_day(value: str | None, published_day: str | None) -> tuple[str | None,
     return day.isoformat(), False
 
 
+def _is_the_asset(product: str, subjects: list) -> bool:
+    """Is the "narrower product" only another name of one of the claim's assets?"""
+    named = aliases.group("commodity", product)[0] or " ".join(product.split()).lower()
+    return any(s["type"] == "commodity" and named == (aliases.group("commodity", s["name"])[0] or s["name"].lower())
+               for s in subjects)
+
+
 def check_claim(claim: dict, number: int, article_kind: str, source: str, published_day: str | None,
                 worded: bool = True) -> dict:
     """The claim with `verdict` (accepted / flagged / rejected), `reasons`, `quote_start` and a checked `happened_on`.
@@ -62,7 +70,15 @@ def check_claim(claim: dict, number: int, article_kind: str, source: str, publis
     day, wrong = event_day(claim.get("happened_on"), published_day)
     if wrong:
         reasons.append("date_implausible")
+    if claim.get("movement") in NO_CHANGE and (claim.get("effect") or "none") != "none":
+        # "exports continue" is not more supply: what did not change moves nothing
+        claim = {**claim, "effect": "none"}
+        reasons.append("effect_without_change")
+    if claim.get("product") and _is_the_asset(claim["product"], claim["subjects"]):
+        claim = {**claim, "product": None}                   # "copper" is not a narrower product than copper
     found = wording.reasons({**claim, "quote": quote})
+    if claim.get("movement") in ("resumes", "stops"):        # said with verbs of starting and stopping, not of rising
+        found = [r for r in found if r != "change_word_mismatch"]
     reasons += found if worded else [r for r in found if r == "effect_change_mismatch"]       # two fields, no language
     cause = claim.get("cause_quote")
     if cause and locate(cause, source) < 0:                  # a cause the post does not have is not kept as evidence

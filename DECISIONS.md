@@ -2,6 +2,18 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | E1a: `extract.v4`, the model says what changed and whose measure it is
+
+Status: proposed (pull request open, not merged; off). I asked for better meaning without a growing pile of word rules,
+after two real runs (15 articles). The model now also says how the measure moved, the product, market and comparison, and
+whether each asset's own measure changes or it is only exposed; code derives and counts from those answers. No second AI
+call. Scope: [design](docs/RADAR_EXTRACT_V4.md).
+
+Two counting choices taken in the implementation, **for my approval in review**:
+
+- A change of a narrower product (aluminium billet) is kept and shown but **not counted** for the whole asset.
+- A commodity named in an earlier paragraph can support a claim, when no other commodity is named in between.
+
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 
 Status: active (approved; merged; migration 0002 and the combined Worker applied to Cloudflare on 2026-12-28 by my
@@ -39,7 +51,7 @@ Scope: every part of the system that maps a name to an identity; first implement
 
 ## 2026-12-28 | E1a: `extract.v3`, the model points and code verifies
 
-Status: active (approved and implemented with mocks; pull request open, not merged; off). Owner approved the narrow hybrid: the model returns the original mention, a
+Status: active (approved; merged as #84; off). Owner approved the narrow hybrid: the model returns the original mention, a
 canonical English name, a context sentence and a development id; code checks that they exist and where, and keeps numbers,
 dates, the direction table and counting. Also decided: **no new linguistic rules**; the second AI reviewer is deferred; facts,
 forecasts, allegations and hypotheses stay apart; an unknown name is kept, never forced into a list; `v2` stays readable;

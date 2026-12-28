@@ -4,6 +4,10 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Radar `extract.v4` (2026-12-28): **proposed** ([design](docs/RADAR_EXTRACT_V4.md)), pull request open, not merged, not on the
+Air, no model call, switches off; adds database step 27. Tested on made-up posts only: real accuracy is **not measured**.
+Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
+
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed
 ([record](docs/RADAR_EXPORT_V2.md#production-record-2026-12-28)); anonymous requests get 401. Hermes verified the Air update to
@@ -16,10 +20,11 @@ Air, Run #2434 (owner's report, 2026-12-28): 5 articles, 6 calls, 36 claims, 15 
 Deterministic quality fixes and offline replay **merged** ([#83](https://github.com/jansoganci/investment-agents/pull/83));
 the owner reports the offline replay went from 15 to 19 accepted of 36; update of the Air not confirmed here. Linguistic rules
 are frozen. [`extract.v3`](docs/RADAR_EXTRACT_V3.md) with [labeling](docs/radar_eval/LABELING.md) and two permanent
-decisions (separate price columns; name policy, `DECISIONS.md`): **implemented with mocks**, pull request open, not merged, not
-on the Air, no model call; adds database step 25. Quality on real text is not measured.
-[Pipeline](docs/RADAR_ENRICHMENT.md). Next: independent review; then evaluation stage 1 only on the owner's word. Owner
-decided: no translation (2026-12-27);
+decisions (separate price columns; name policy, `DECISIONS.md`): **merged** ([#84](https://github.com/jansoganci/investment-agents/pull/84));
+database step 25. Owner's report (2026-12-28): two Codex runs on 15 real articles; in the run of 10, all processed, 28 of 29
+developments in the claims, 11 of 14 asset links supported, 7 of 10 directions right, about 2,031 tokens an article.
+Preliminary and not independently checked; the failures found are what `v4` answers.
+[Pipeline](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27);
 the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare

@@ -1,5 +1,5 @@
-"""extract.v3 on the made-up posts of docs/radar_eval/synthetic_examples.json, with a fake model: what code must do with what
-a model points at. No model, no network, a throwaway database."""
+"""The rules of extract.v3 (which v4 keeps) on the made-up posts of docs/radar_eval/synthetic_examples.json, with a fake model:
+what code must do with what a model points at. No model, no network, a throwaway database."""
 
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ from shared.db import migrations
 from shared.radar import __main__ as cli
 from shared.radar import enrich, evaluate, events, extract, impacts, mappings, replay, report, view
 from tests.radar.helpers import NOW, article, radar_settings, tag
-from tests.radar.test_enrich import Model, answer, claim, fake, on, post, rows, run, subject  # noqa: F401  (on: a fixture)
+from tests.radar.test_enrich import MOVEMENT, Model, answer, claim, fake, on, post, rows, run, subject  # noqa: F401
 
 EXAMPLES = json.loads((config.ROOT / "docs" / "radar_eval" / "synthetic_examples.json").read_text(encoding="utf-8"))
 POSTS = {p["id"]: p for p in EXAMPLES["posts"]}
@@ -22,8 +22,10 @@ STRIKE = "Örnek sahasında grev nedeniyle bakır üretimini durdurdu."
 
 def model_claim(raw: dict) -> dict:
     """An example claim with the shortened fields filled in."""
-    full = {**EXAMPLES["defaults"]["claim"], **raw}
-    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, **s} for s in raw["subjects"]]
+    full = {**EXAMPLES["defaults"]["claim"], "measure": None, "product": None, "market": None, "compared_to": None, **raw}
+    full.setdefault("movement", MOVEMENT[full.pop("change")])          # the examples are written as v3 answers
+    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, "affects": "own", **s}
+                        for s in raw["subjects"]]
     return {name: full[name] for name in FIELDS}
 
 
@@ -219,7 +221,8 @@ def test_an_unusable_linking_answer_joins_nothing(db, monkeypatch, on, metals):
 def v2_answer(quote, name="copper"):
     base = model_claim({"ref": "c1", "effect": "supply_down", "metric": "supply_volume", "change": "down", "quote": quote,
                         "subjects": []})
-    old = {k: v for k, v in base.items() if k not in ("development", "reading", "cause_quote")}
+    base["change"] = "down"
+    old = {k: base[k] for k in extract.ARTICLE_SCHEMAS[2]["properties"]["claims"]["items"]["properties"]}
     old["subjects"] = [{"type": "commodity", "name": name, "role": "direct"}]
     return {"article": 1, "article_kind": "driver", "claims": [old]}
 
