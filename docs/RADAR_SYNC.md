@@ -194,7 +194,7 @@ triggers refuse a completed or older sync and a commit that does not add up. So 
 without being made.
 
 The Air settings are in `settings.yaml` (`radar.sync`). The Worker variables are `DAILY_WRITE_LIMIT`, `MAX_DB_BYTES` and
-`WINDOW_DAYS` (defaults 25000, 350000000, 90). `WINDOW_DAYS` and `radar.window_days` must be changed together.
+`WINDOW_DAYS` (defaults 25000, 350000000, 90; production sets `DAILY_WRITE_LIMIT` to 50000 since 2026-12-28). `WINDOW_DAYS` and `radar.window_days` must be changed together.
 
 **Capacity, estimate:** about 10 rows a new article. At 87 articles a day this is about 2,000 rows a day, and a full 90-day
 first fill (about 80,000) takes about 5 days. These caps are comfortable at three times today's volume and **too small at ten

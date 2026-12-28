@@ -2,6 +2,13 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | Production `DAILY_WRITE_LIMIT` raised to 50,000 rows
+
+Status: active; applied on Cloudflare by my approval. Reason: the day's 25,000 was almost used (24,942) with the transfer
+unfinished. Scope: the `radar-ingest` production Worker variable only; the code default stays 25,000,
+`ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
+whole account).
+
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 
 Status: active (approved; merged; migration 0002 and the combined Worker applied to Cloudflare on 2026-12-28 by my
