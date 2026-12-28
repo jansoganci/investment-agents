@@ -41,7 +41,7 @@ _RANK = {"low": 0, "medium": 1, "high": 2}
 def confidence(claim: dict) -> str:
     """A rule, not a model's opinion of itself."""
     if (claim["verdict"] == "flagged" or claim["attribution"] in ("forecast", "allegation", "opinion")
-            or claim["state"] == "forecast" or not claim["source_name"] or observed_wording(claim)):
+            or claim["state"] == "forecast" or not claim["source_name"] or status(claim) in ("forecast", "allegation")):
         return "low"
     if claim["state"] in ("planned", "proposed"):
         return "medium"

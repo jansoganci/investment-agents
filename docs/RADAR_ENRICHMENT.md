@@ -134,7 +134,8 @@ A call that was made still counts against the run's and the day's limits.
 | `input_cut` | the text was cut before sending | flagged |
 
 **A seen price move** (`kind: observation`, `metric: price`, said as fact) gets `forecast_wording` when the move itself is put
-ahead ("yükselecek", "yükselebilir", "yükselmesi bekleniyor") and no done move is reported, and `allegation_wording` when it is
+ahead ("yükselecek", "yükselebilir", "yükselmesi bekleniyor") and no done move is reported in the clause about the same
+asset ("nikel düştü, bakır yükselecek" is a forecast for copper), and `allegation_wording` when it is
 worded as a rumour. A mentioned expectation ("faiz indirimi beklentisiyle yükseldi") changes nothing. `impacts.status` and
 `confidence` also read this wording when they are asked, so claims stored before the check are read the same way; the on/off
 comparison of `enrich-eval` therefore does not measure this one rule.

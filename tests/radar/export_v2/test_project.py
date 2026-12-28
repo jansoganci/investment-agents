@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from shared.radar import impacts, view
+from shared.radar import impacts, report, view
 from shared.radar.export_v2 import contract, project, source, sync
 from shared.radar.export_v2.rules import Rules, family
 from tests.radar.export_v2 import example
@@ -336,3 +336,36 @@ def test_the_frontend_example_is_what_the_projection_builds():
                 for s in r["signals"]}
     assert families == {"observed", "supply_pressure", "inventory_pressure", "reported", "forecast", "hypothesis",
                         "unconfirmed"}
+
+
+MIXED = "Nikel fiyatı düştü, bakır fiyatı yükselecek."
+
+
+def stored_before_the_wording_check(db):
+    """A price observation with no reason stored on it, as claims were before the check reached observations."""
+    n = post(db, 1)
+    enrichment(db, n, claim(kind="observation", metric="price", effect="none", cause=None, change="up", reading="stated",
+                            quote=MIXED), prompt=3, schema=3, kind="price_only")
+
+
+def test_an_earlier_claim_is_classified_as_the_report_classifies_it(db):
+    stored_before_the_wording_check(db)
+    [read] = report.claims(db)                                          # what the report and the digest read, with its quote
+    record = only(build().analyses)
+    assert impacts.status(read) == "forecast"
+    assert [(s["family"], s["status"], s["counted"], s["confidence"]) for s in record["signals"]] == [
+        ("forecast", "forecast", False, impacts.confidence(read))] and impacts.confidence(read) == "low"
+    assert record["claims"][0]["flags"] == ["forecast_wording"]
+    assert MIXED not in json.dumps(record, ensure_ascii=False) and "yükselecek" not in json.dumps(record, ensure_ascii=False)
+
+
+def test_the_passage_is_refused_again_after_its_wording_was_read(db):
+    stored_before_the_wording_check(db)
+    conn = source.connect()[0]
+    try:
+        assert list(source._seen_price_wording(conn).values()) == [["forecast_wording"]]
+        for sql in (source.WORDING_QUERY, "SELECT quote FROM radar_claims"):
+            with pytest.raises(Exception, match="prohibited|not authorized"):
+                conn.execute(sql).fetchall()
+    finally:
+        conn.close()

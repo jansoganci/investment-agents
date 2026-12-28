@@ -172,6 +172,10 @@ A sender against an old Worker gets 404 and sends nothing; a new Worker without 
 
 **Privacy.** The sender reads the database through an SQLite authorizer that refuses article text and title, every quotation
 column, the stored model answer and every portfolio table. The contract has no free-text field.
+One fixed query is the exception: it hands the passage of a price observation to the wording check
+([`wording.py`](../shared/radar/wording.py)) inside SQLite and gets back only reason codes (`forecast_wording`,
+`allegation_wording`), so that a claim stored before that check is classified here as it is in the report. No passage is
+kept or sent.
 
 ## Cost
 

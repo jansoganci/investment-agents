@@ -53,3 +53,22 @@ def test_the_stored_claim_is_flagged():
     quote = "Bakır fiyatının gelecek hafta yükselmesi bekleniyor."
     claim = checks.finish(checks.check_claim(seen(quote), 1, "price_only", quote, "2026-12-27"))
     assert claim["verdict"] == "flagged" and "forecast_wording" in claim["reasons"]
+
+
+def of(name, quote, change):
+    subject = {"type": "commodity", "name": name, "key": f"commodity:{name}", "role": "subject", "evidence": "quote"}
+    return seen(quote, change=change, subjects=[subject])
+
+
+@pytest.mark.parametrize("name, change, quote, status", [
+    ("copper", "up", "Nikel fiyatı düştü, bakır fiyatı yükselecek.", "forecast"),
+    ("nickel", "down", "Nikel fiyatı düştü, bakır fiyatı yükselecek.", "confirmed"),
+    ("copper", "up", "Bakır fiyatı yükselecek ancak nikel fiyatı düştü.", "forecast"),
+    ("copper", "down", "Nikel fiyatı yükselecek; bakır fiyatı geriledi.", "confirmed"),
+    ("copper", "up", "Nikel gerilerken bakır yükselebilir.", "forecast"),
+    ("copper", "up", "Nikel fiyatı düştü, bakır fiyatı, analistlere göre, yükselecek.", "forecast"),
+    ("copper", "up", "Bakır fiyatı dün geriledi, bakır fiyatı yarın yükselecek.", "forecast"),
+    ("copper", "down", "Bakır fiyatı dün geriledi, bakır fiyatı yarın yükselecek.", "confirmed"),
+])
+def test_only_the_clause_about_the_claimed_move_is_read(name, change, quote, status):
+    assert impacts.status(of(name, quote, change)) == status
