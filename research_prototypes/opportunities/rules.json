@@ -16,5 +16,6 @@
   "announced_primary_can_be_researched": true,
   "eval_horizons_months": [3, 6, 12, 24],
   "eval_max_price_gap_days": 35,
-  "eval_min_sample": 20
+  "eval_min_sample": 20,
+  "eval_neutral_band": 0.0
 }

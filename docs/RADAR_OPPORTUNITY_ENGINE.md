@@ -170,11 +170,18 @@ code. It needs its own rule card, error test set, budget and approval.
 - **Horizons** 3, 6, 12, 24 months; an unreached one is `not_matured`.
 - **Three tracks, apart:** price (return, against benchmark, drawdown, plus the commodity), thesis (held, broken, still open,
   unknown), reported margin (change in percentage points).
-- **No survivorship.** A series that stops is `series_stopped`, with its last price. A delisting and a data gap look the same
-  and must be checked by hand.
+- **Fresh prices at both ends.** The benchmark needs its own close within 35 days of the entry day and of the exit day, else
+  there is no excess return.
+- **Outcome of a direction:** `matched`, `missed`, `neutral` (no excess return; `eval_neutral_band` is 0, proposed),
+  `not_directional` (mixed), `not_matured`, or `incomplete` (`series_stopped`, `no_entry_price`, `no_benchmark`). Only `matched`
+  and `missed` enter a rate; the others are counted beside it.
+- **Stopped series are kept but not judged.** The last price stays on the row. A delisting and a data gap look the same and
+  must be checked by hand. **This can flatter the rate:** a company that failed leaves it, so read a rate only together with
+  the incomplete counts.
 - **Control group.** Watched and archived developments are measured too, so wrong exclusions show up.
-- **Small samples.** Companies of one event move together, so events are counted, not rows. No rate under 20 events; at 5 a week
-  and long horizons this takes many months.
+- **Events weigh the same.** The rate is the mean of each event's own matched / (matched + missed), so an event with many
+  companies does not dominate.
+- **Small samples.** No rate under 20 judged events; at 5 a week and long horizons this takes many months.
 
 **Replaying the past is weaker than it looks.** A graph, a thesis or a break condition written today carries hindsight, and a
 model trained after a date already knows what happened. Only forward records, written at the time, are clean evidence. Historical

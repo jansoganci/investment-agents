@@ -64,12 +64,14 @@ def main(argv: list | None = None) -> None:
     elif args.command == "evaluate":
         snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
         rows = evaluation.evaluate(data, snapshot, args.eval_date)
-        print("SYNTHETIC · bucket, horizon (months): candidate rows, events judged, direction matched")
+        print("SYNTHETIC · bucket, horizon (months): events judged / all, then candidates; the rate weighs events equally")
         for g in evaluation.summarize(rows):
             rate = "sample too small for a rate" if g["rate"] is None else f"{g['rate']:.0%}"
-            print(f"{g['bucket']:13} {g['months']:>2}  rows {g['rows']:>3}  events {g['developments']}  "
-                  f"matched {g['matched']}/{g['judged']}  margins {g['margins']}  series stopped {g['series_stopped']}  "
-                  f"thesis {g['thesis']}  {rate}")
+            incomplete = ", ".join(f"{k} {v}" for k, v in g["incomplete"].items() if v) or "none"
+            print(f"{g['bucket']:13} {g['months']:>2}  events {g['events_judged']}/{g['events']}  matched {g['matched']}  "
+                  f"missed {g['missed']}  neutral {g['neutral']}  not directional {g['not_directional']}  "
+                  f"not matured {g['not_matured']}  incomplete: {incomplete} ({g['events_incomplete']} events)  "
+                  f"margins {g['margins']}  thesis {g['thesis']}  {rate}")
     else:
         SAMPLES.mkdir(exist_ok=True)
         for name, text in samples(data).items():
