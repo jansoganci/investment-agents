@@ -6,10 +6,10 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed
-([record](docs/RADAR_EXPORT_V2.md#production-record-2026-12-28)); anonymous requests get 401. **Not tested** with the real
-token. Not done: the first news fill (unfinished), the Air update, any `radar.v2` sending, Decision Desk's binding, schedules.
-Next: `sync --target prod --verify` on the Air, then the other [rollout](docs/RADAR_EXPORT_V2.md#rollout) steps, one approval
-each.
+([record](docs/RADAR_EXPORT_V2.md#production-record-2026-12-28)); anonymous requests get 401. Hermes verified the Air update to
+`c767087` (database step 26) and authenticated GETs to both state endpoints (HTTP 200, schemas 1 and 2).
+The first news fill remains incomplete. No v2 data has been sent. Decision Desk binding and Radar schedules remain pending.
+Next, resume the [initial news fill](docs/RADAR_SYNC.md#first-fill) before enabling v2 delivery.
 
 Daily Radar E1a (enrichment engine, shadow mode): engine and Codex CLI executor **merged** (#81, #82). First live test on the
 Air, Run #2434 (owner's report, 2026-12-28): 5 articles, 6 calls, 36 claims, 15 accepted, 21 flagged, 17 events, 2 waiting.
