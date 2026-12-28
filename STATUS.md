@@ -6,7 +6,7 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests
-are stopped by Access. The screens are not yet checked by a signed-in person; no v2 data yet. This replaces the older
+are stopped by Access. The owner confirmed the screens show data (2026-12-28); no v2 data yet. This replaces the older
 "incomplete" and "binding pending" lines below.
 
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
