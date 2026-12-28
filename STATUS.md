@@ -7,7 +7,8 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
-measured**. Decision Desk must read the new scope codes before v4 data is synced: [decision-desk#99](https://github.com/jansoganci/decision-desk/pull/99), **merged** (owner reviewed, 2026-12-28).
+measured**. Decision Desk must read the new scope codes before v4 data is synced: [decision-desk#99](https://github.com/jansoganci/decision-desk/pull/99), **merged** (owner reviewed, 2026-12-28). Comparison lengths (day to year) are kept apart; their Decision
+Desk labels are [decision-desk#100](https://github.com/jansoganci/decision-desk/pull/100), open, not merged.
 Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
