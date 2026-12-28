@@ -1,0 +1,37 @@
+{
+ "note": "Each case edits a copy of consumer_example.json (the first batch, or the commit). Python and the Worker read these.",
+ "batch": [
+  {"name": "the example as it is", "ok": true, "set": []},
+  {"name": "a removal-only batch", "ok": true, "set": [["events", []], ["analyses", []], ["remove.events", [{"id": "ev_00000000000000000001", "reason": "retracted"}]]]},
+  {"name": "a quotation on a claim", "ok": false, "set": [["events.0.claims.0.quote", "Örnek alıntı"]]},
+  {"name": "a mention on an entity", "ok": false, "set": [["events.0.entities.0.mention", "bakır"]]},
+  {"name": "a summary on an event", "ok": false, "set": [["events.0.summary", "Copper output fell."]]},
+  {"name": "a body on an analysis", "ok": false, "set": [["analyses.0.body", "metin"]]},
+  {"name": "free text as a flag", "ok": false, "set": [["events.0.claims.0.flags", ["the company said so"]]]},
+  {"name": "free text as a state", "ok": false, "set": [["events.0.claims.0.state", "grev sürüyor"]]},
+  {"name": "a label that is too long", "ok": false, "set": [["events.0.entities.0.label", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]]},
+  {"name": "an entity key of another type", "ok": false, "set": [["events.0.entities.0.key", "company:copper"]]},
+  {"name": "an unknown entity type", "ok": false, "set": [["events.0.entities.0.type", "person"]]},
+  {"name": "a forecast counted as a fact", "ok": false, "set": [["events.0.signals.0.status", "forecast"]]},
+  {"name": "a hypothesis marked as counted", "ok": false, "set": [["events.0.signals.5.counted", true]]},
+  {"name": "a planned report in a pressure column", "ok": false, "set": [["events.0.signals.4.family", "demand_pressure"]]},
+  {"name": "an unknown direction", "ok": false, "set": [["events.0.signals.0.direction", "bullish"]]},
+  {"name": "a signal pointing at a claim that is not there", "ok": false, "set": [["events.0.signals.0.claims", [99]]]},
+  {"name": "an article linked twice", "ok": false, "set": [["events.0.articles.1.article_id", "0000000000000000000000000000000000000000000000000000000000000001"]]},
+  {"name": "a bad event id", "ok": false, "set": [["events.0.id", "ev_1"]]},
+  {"name": "an address as an article id", "ok": false, "set": [["events.0.articles.0.article_id", "https://example.test/a"]]},
+  {"name": "an unknown processing status", "ok": false, "set": [["analyses.0.status", "neutral"]]},
+  {"name": "a day that does not exist", "ok": false, "set": [["events.0.day", "2026-02-30"]]},
+  {"name": "another contract", "ok": false, "set": [["contract", "radar.v1"]]},
+  {"name": "no record at all", "ok": false, "set": [["events", []], ["analyses", []]]},
+  {"name": "a removal without a known reason", "ok": false, "set": [["remove.analyses", [{"id": "0000000000000000000000000000000000000000000000000000000000000001", "reason": "because"}]]]},
+  {"name": "a removal that is only an id", "ok": false, "set": [["remove.events", ["ev_00000000000000000001"]]]}
+ ],
+ "commit": [
+  {"name": "the example as it is", "ok": true, "set": []},
+  {"name": "an extra health field", "ok": false, "set": [["health.error_text", "boom"]]},
+  {"name": "a time with an offset", "ok": false, "set": [["sync_id", "2026-12-27T21:00:00+03:00"]]},
+  {"name": "a negative count", "ok": false, "set": [["health.failed", -1]]},
+  {"name": "complete as a number", "ok": false, "set": [["complete", 1]]}
+ ]
+}
