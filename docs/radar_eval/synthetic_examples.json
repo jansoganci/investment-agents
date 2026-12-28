@@ -1,0 +1,93 @@
+{
+  "format": "radar-extract-v3-examples.1",
+  "note": "Every post, company and number is made up. model_answer includes deliberately wrong entities; expected says what code must do with each subject. Claim fields that code does not read here are shortened by the defaults.",
+  "defaults": {
+    "claim": {"kind": "driver", "attribution": "fact", "state": "happened", "effect": "none", "cause": null, "metric": null, "change": null, "source_name": null, "source_class": "none", "value_text": null, "unit": null, "currency": null, "period_text": null, "anchor": null, "country": null, "happened_on": null, "development": "d1", "reading": "stated", "cause_quote": null},
+    "subject": {"role": "direct", "context_quote": null}
+  },
+  "posts": [
+    {
+      "id": "S1",
+      "title": "Haftanın notları",
+      "article_kind": "bulletin",
+      "text": "Kurgu Madencilik açıklama yaptı: Örnek sahasında grev nedeniyle bakır üretimini durdurdu.\nNikel tarafında ise Uydurma sahasında üretim tamamen durdu.",
+      "model_answer": [
+        {"ref": "c1", "effect": "supply_down", "cause": "labour", "metric": "supply_volume", "change": "down", "anchor": "Örnek", "quote": "Örnek sahasında grev nedeniyle bakır üretimini durdurdu", "subjects": [
+          {"type": "commodity", "canonical": "copper", "mention": "bakır"},
+          {"type": "company", "canonical": "Kurgu Madencilik", "mention": "Kurgu Madencilik", "context_quote": "Kurgu Madencilik açıklama yaptı: Örnek sahasında grev nedeniyle bakır üretimini durdurdu."}
+        ]},
+        {"ref": "c2", "effect": "supply_down", "metric": "supply_volume", "change": "down", "anchor": "Uydurma", "development": "d2", "quote": "Uydurma sahasında üretim tamamen durdu", "subjects": [
+          {"type": "commodity", "canonical": "nickel", "mention": "Nikel", "context_quote": "Nikel tarafında ise Uydurma sahasında üretim tamamen durdu."},
+          {"type": "commodity", "canonical": "copper", "mention": "bakır", "context_quote": "Kurgu Madencilik açıklama yaptı: Örnek sahasında grev nedeniyle bakır üretimini durdurdu."}
+        ]}
+      ],
+      "expected": {
+        "c1": {"class": "confirmed", "subjects": {"copper": "quote", "Kurgu Madencilik": "context"}},
+        "c2": {"class": "confirmed", "subjects": {"nickel": "context", "copper": "mention_not_local"}}
+      }
+    },
+    {
+      "id": "S2",
+      "title": "Bakırda arz endişesi",
+      "article_kind": "driver",
+      "text": "Şili'de bakır piyasasının gözü Örnek sahasında. İşçiler pazartesi günü işi bırakacaklarını açıkladı.\nBir aracı kurum, arzın gelecek yıl yüzde 3 daralacağını tahmin ediyor.\nSendikaya göre şirket üretim kaybını gizliyor.",
+      "model_answer": [
+        {"ref": "c1", "kind": "statement", "state": "planned", "effect": "supply_down", "cause": "labour", "quote": "İşçiler pazartesi günü işi bırakacaklarını açıkladı", "subjects": [
+          {"type": "commodity", "canonical": "copper", "mention": "bakır", "context_quote": "Şili'de bakır piyasasının gözü Örnek sahasında."}
+        ]},
+        {"ref": "c2", "attribution": "forecast", "state": "forecast", "effect": "supply_down", "metric": "supply_volume", "change": "down", "development": "d2", "value_text": "yüzde 3", "quote": "Bir aracı kurum, arzın gelecek yıl yüzde 3 daralacağını tahmin ediyor", "subjects": [
+          {"type": "commodity", "canonical": "copper", "mention": "Bakırda"}
+        ]},
+        {"ref": "c3", "kind": "statement", "attribution": "allegation", "development": "d1", "quote": "Sendikaya göre şirket üretim kaybını gizliyor", "subjects": [
+          {"type": "commodity", "canonical": "copper", "mention": null}
+        ]}
+      ],
+      "expected": {
+        "c1": {"class": "planned", "subjects": {"copper": "context"}},
+        "c2": {"class": "unsupported", "subjects": {"copper": "title"}},
+        "c3": {"class": "unsupported", "subjects": {"copper": "mention_missing"}}
+      }
+    },
+    {
+      "id": "S3",
+      "title": "Kapasite haberi",
+      "article_kind": "corporate",
+      "text": "Ferrokrom üreticisi Uydurma Metals, yeni fırınla yıllık kapasitesini 200 bin tona çıkardığını duyurdu.\nDoların altında kalan ons fiyatı yatırımcıyı tedirgin ediyor.",
+      "model_answer": [
+        {"ref": "c1", "metric": "capacity", "change": "up", "value_text": "200 bin ton", "source_class": "primary", "quote": "yeni fırınla yıllık kapasitesini 200 bin tona çıkardığını duyurdu", "subjects": [
+          {"type": "commodity", "canonical": "ferrochrome", "mention": "Ferrokrom", "context_quote": "Ferrokrom üreticisi Uydurma Metals, yeni fırınla yıllık kapasitesini 200 bin tona çıkardığını duyurdu."},
+          {"type": "company", "canonical": "Uydurma Metals", "mention": "Uydurma Metals", "context_quote": "Ferrokrom üreticisi Uydurma Metals, yeni fırınla yıllık kapasitesini 200 bin tona çıkardığını duyurdu."}
+        ]},
+        {"ref": "c2", "kind": "observation", "development": "d2", "quote": "Doların altında kalan ons fiyatı yatırımcıyı tedirgin ediyor", "subjects": [
+          {"type": "commodity", "canonical": "gold", "mention": "altın"}
+        ]}
+      ],
+      "expected": {
+        "c1": {"class": "capacity", "subjects": {"ferrochrome": "unlisted", "Uydurma Metals": "context"}},
+        "c2": {"class": "unsupported", "subjects": {"gold": "mention_not_found"}}
+      }
+    },
+    {
+      "id": "S4",
+      "title": "Metallerde gün",
+      "article_kind": "driver",
+      "text": "Bakır piyasası sakin. Nikel madeninde grev nedeniyle üretim durdu.",
+      "model_answer": [
+        {"ref": "c1", "effect": "supply_down", "metric": "supply_volume", "change": "down", "quote": "Nikel madeninde grev nedeniyle üretim durdu", "subjects": [
+          {"type": "commodity", "canonical": "copper", "mention": "Bakır", "context_quote": "Bakır piyasası sakin."}
+        ]}
+      ],
+      "expected": {
+        "c1": {"class": "unsupported", "subjects": {"copper": "quote_names_other"}}
+      }
+    }
+  ],
+  "linking": {
+    "note": "One question for all new developments of a run. The new post is a follow-up of S1 d1.",
+    "question": {
+      "new": [{"development": 1, "day": "2026-12-29", "quotes": ["Örnek sahasında grev sona erdi, ancak bakır sevkiyatı hâlâ başlayamadı"]}],
+      "candidates": {"1": [{"candidate": 1, "day": "2026-12-27", "quotes": ["Örnek sahasında grev nedeniyle bakır üretimini durdurdu"]}]}
+    },
+    "answer": {"developments": [{"development": 1, "candidate": 1, "relation": "development", "reason": "The strike at the same site ended."}]}
+  }
+}

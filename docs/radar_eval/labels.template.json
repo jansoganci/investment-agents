@@ -1,0 +1,38 @@
+{
+  "format": "radar-labels.v3",
+  "note": "Made-up example. Copy to the data folder; a filled file never goes to git. See LABELING.md.",
+  "articles": {
+    "101": {
+      "set": "test",
+      "article_kind": "driver",
+      "claims": [
+        {
+          "quote": "Örnek sahasında grev nedeniyle bakır üretimini durdurdu",
+          "entities": [{"type": "commodity", "canonical": "copper", "mention": "bakır"}],
+          "attribution": "fact",
+          "state": "happened",
+          "effect": "supply_down",
+          "countable": true,
+          "direction": {"metric": "supply_volume", "change": "down"},
+          "event": "ornek-strike"
+        },
+        {
+          "quote": "arzın gelecek yıl yüzde 3 daralacağını tahmin ediyor",
+          "entities": [{"type": "commodity", "canonical": "copper", "mention": "Bakırda"}],
+          "attribution": "forecast",
+          "state": "forecast",
+          "effect": "supply_down",
+          "countable": false,
+          "direction": null,
+          "event": "supply-outlook"
+        }
+      ]
+    }
+  },
+  "judgments": [
+    {"article_id": 101, "claim_ref": "c1", "entity": "copper", "verdict": "right", "note": ""}
+  ],
+  "usage_readings": [
+    {"stage": 1, "before_percent": null, "after_percent": null}
+  ]
+}

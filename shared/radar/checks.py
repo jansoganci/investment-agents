@@ -41,7 +41,8 @@ def event_day(value: str | None, published_day: str | None) -> tuple[str | None,
     return day.isoformat(), False
 
 
-def check_claim(claim: dict, number: int, article_kind: str, source: str, published_day: str | None) -> dict:
+def check_claim(claim: dict, number: int, article_kind: str, source: str, published_day: str | None,
+                worded: bool = True) -> dict:
     """The claim with `verdict` (accepted / flagged / rejected), `reasons`, `quote_start` and a checked `happened_on`.
     Entity reasons are added by the caller (entities.py) through `finish`."""
     reasons = []
@@ -61,7 +62,11 @@ def check_claim(claim: dict, number: int, article_kind: str, source: str, publis
     day, wrong = event_day(claim.get("happened_on"), published_day)
     if wrong:
         reasons.append("date_implausible")
-    reasons += wording.reasons({**claim, "quote": quote})
+    found = wording.reasons({**claim, "quote": quote})
+    reasons += found if worded else [r for r in found if r == "effect_change_mismatch"]       # two fields, no language
+    cause = claim.get("cause_quote")
+    if cause and locate(cause, source) < 0:                  # a cause the post does not have is not kept as evidence
+        claim = {**claim, "cause_quote": None}
     return {**claim, "quote": quote or None, "quote_start": start, "happened_on": day, "reasons": reasons}
 
 

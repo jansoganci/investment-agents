@@ -158,16 +158,15 @@ def test_only_confirmed_signals_are_counted_and_the_others_are_kept(changes, kin
     found = impacts.impacts([stored_claim(**changes)])
     price = next(r for r in found if r["basis"] == "rule")
     assert price["status"] == kind and price["direction"] == "positive"               # kept, whatever it is
-    counted = impacts.price_directions(found)
-    assert counted == ({"commodity:copper": "positive"} if kind == "confirmed" else {})
+    shown = {"confirmed": "supply_pressure", "forecast": "forecast"}.get(kind)
+    assert impacts.price_signals(found) == ({"commodity:copper": {shown: "positive"}} if shown else {})
     assert any(r["basis"] == "hypothesis" for r in found) == (kind == "confirmed")
 
 
 def test_a_forecast_does_not_cancel_a_fact_and_a_contradicted_claim_gives_nothing():
     found = impacts.impacts([stored_claim(), stored_claim(2, effect="supply_up", change="up", attribution="forecast",
                                                           state="forecast")])
-    assert impacts.price_directions(found) == {"commodity:copper": "positive"}
-    assert impacts.price_directions(found, "forecast") == {"commodity:copper": "negative"}
+    assert impacts.price_signals(found) == {"commodity:copper": {"supply_pressure": "positive", "forecast": "negative"}}
     assert impacts.impacts([stored_claim(reasons=("change_negated",))]) == []
 
 
@@ -253,12 +252,12 @@ def test_a_post_about_several_metals_counts_only_what_its_passages_support(db, m
     fake(monkeypatch, Model({"Nikel tarafında": answer(wrong, right, kind="bulletin")}))
     run(db)
     first, second = report.claims(db)
-    assert (first["verdict"], first["reasons"]) == ("flagged", ["entity_not_local"])
+    assert (first["verdict"], first["reasons"]) == ("flagged", ["mention_not_local"])
     assert first["subjects"][0]["key"] == "commodity:copper" and first["subjects"][0]["evidence"] is None    # kept
     assert second["verdict"] == "accepted" and second["subjects"][0]["evidence"] == "quote"
     found = impacts.impacts([first])
-    assert {r["status"] for r in found} == {"unsupported"} and impacts.price_directions(found) == {}
-    assert impacts.price_directions(impacts.impacts([first, second])) == {"commodity:copper": "positive"}
+    assert {r["status"] for r in found} == {"unsupported"} and impacts.price_signals(found) == {}
+    assert impacts.price_signals(impacts.impacts([first, second])) == {"commodity:copper": {"supply_pressure": "positive"}}
     assert "(not supported here)" in "\n".join(report.article(db, 1))
 
 
@@ -272,8 +271,8 @@ def test_an_unsupported_name_brings_no_claims_together(db, monkeypatch, on, copp
 
 def test_claims_stored_before_the_check_are_not_counted_when_flagged_for_their_name():
     old = stored_claim(reasons=("entity_not_named",))
-    assert impacts.price_directions(impacts.impacts([old])) == {}
-    assert impacts.price_directions(impacts.impacts([stored_claim()])) == {"commodity:copper": "positive"}
+    assert impacts.price_signals(impacts.impacts([old])) == {}
+    assert impacts.price_signals(impacts.impacts([stored_claim()])) == {"commodity:copper": {"supply_pressure": "positive"}}
 
 
 # --- events -----------------------------------------------------------------------------------------------------------------
@@ -293,9 +292,10 @@ def event_count(db):
     return len(events.memberships(db))
 
 
-def test_one_post_saying_one_thing_twice_is_one_event_without_a_question(db, monkeypatch, on, copper):
+def test_claims_of_one_development_are_one_event_without_a_question(db, monkeypatch, on, copper):
     post(db, 1, f"{MINE} {SAME}")
-    model = Model({MINE: answer(claim(MINE, anchor=None), claim(SAME, ref="c2", anchor=None))})
+    model = Model({MINE: answer(claim(MINE, anchor=None, development="d1"),
+                                claim(SAME, ref="c2", anchor=None, development="d1"))})
     fake(monkeypatch, model)
     stats = run(db).links
     assert (stats.new, stats.joined, stats.asked, event_count(db)) == (1, 1, 0, 1) and model.links == []
@@ -307,13 +307,14 @@ def test_one_post_saying_one_thing_twice_is_one_event_without_a_question(db, mon
     {"anchor": None, "effect": "supply_up", "change": "up", "cause": None},          # the other way round
     {"anchor": None, "country": "Peru"},
 ])
-def test_two_things_in_one_post_are_asked_about_and_stay_apart_when_unsure(db, monkeypatch, on, copper, second):
+def test_two_developments_of_one_post_stay_two_events(db, monkeypatch, on, copper, second):
     post(db, 1, f"{MINE} {OTHER_MINE}")
-    model = Model({MINE: answer(claim(MINE, anchor="Kurgu"), claim(OTHER_MINE, ref="c2", **second))}, link="different")
+    model = Model({MINE: answer(claim(MINE, anchor="Kurgu", development="d1"),
+                                claim(OTHER_MINE, ref="c2", development="d2", **second))}, link="development")
     fake(monkeypatch, model)
     stats = run(db).links
     assert stats.new == 2 and event_count(db) == 2
-    assert stats.joined == 0 and len(model.links) <= 1
+    assert stats.joined == 0 and model.links == []       # the model already called them two: nothing more to ask
 
 
 def test_the_items_of_a_bulletin_are_not_grouped(db, monkeypatch, on, copper):
@@ -459,7 +460,7 @@ def test_replay_shows_what_todays_rules_change_and_writes_nothing(db, monkeypatc
     assert "stored 1 / 1 / 0 → now 2 / 0 / 0" in text and "entity_not_named: 1 → 0" in text
     assert "Events over these claims: stored 1 → now 1." in text and "joined from a recorded link 1" in text
     assert "article 1 · claim 1: flagged (entity_not_named) → accepted (-)" in text
-    assert "commodity:copper · price · positive: 1 (2) → 1 (2)" in text and "total:" in text
+    assert "commodity:copper · price · supply · positive: 1 (2) → 1 (2)" in text and "total:" in text
     assert "\n".join(db.iterdump()) == before and MINE not in text
 
 
@@ -473,8 +474,8 @@ def test_replay_reports_how_the_confirmed_counts_change(db, monkeypatch, on, cop
     assert cli.main(["enrich-replay"]) == 0
     text = capsys.readouterr().out
     # the first rules counted both as copper pressure; now one is not supported and the other is a forecast
-    assert "commodity:copper · price · positive: 2 (2) → 0 (0)" in text
-    assert "commodity:copper · supply_volume · negative: 2 (2) → 0 (0)" in text and "total: 4 (4) → 0 (0)" in text
+    assert "commodity:copper · price · supply · positive: 2 (2) → 0 (0)" in text
+    assert "commodity:copper · supply_volume · reported · negative: 2 (2) → 0 (0)" in text and "total: 4 (4) → 0 (0)" in text
     assert "\n".join(db.iterdump()) == before
 
 

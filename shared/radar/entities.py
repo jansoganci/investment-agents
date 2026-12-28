@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from agents.eye.companies import named_in
 from agents.eye.extract import slugify
-from agents.eye.tags import SecList, names_close
+from agents.eye.tags import SecList, names_close, tokens
 from shared import config, sec
-from shared.radar import aliases, checks, evidence
+from shared.radar import aliases, checks, evidence, mention
 from shared.radar.extract import CHAINS, MACRO, THEMES
 
 LISTS = {"theme": THEMES, "macro": MACRO, "chain": CHAINS}
@@ -53,6 +53,9 @@ class Resolver:
 
     def _company(self, name: str) -> tuple[str, str]:
         _, tag = self._company_tag(name)
+        return self._company_key(name, tag)
+
+    def _company_key(self, name: str, tag: dict | None) -> tuple[str, str]:
         fallback = (f"company:name:{slugify(name)}", "none")
         if tag is None:
             return fallback
@@ -67,6 +70,102 @@ class Resolver:
         if tag["us_listed"] == 0 and symbol and tag["exchange"]:
             return f"company:{slugify(tag['exchange']).upper()}:{symbol}", by_me
         return fallback
+
+    # --- extract.v3 ------------------------------------------------------------------------------------------------------
+
+    def _same_company(self, name: str) -> dict | None:
+        """My confirmed tag for exactly this name (legal words aside). A close name is not the same company: "Glencore Nickel"
+        is not "Glencore", so nothing is merged on closeness."""
+        wanted = tokens(name)
+        for other, tag in self.tags.items():
+            if tag["kind"] == "company" and (slugify(other) == slugify(name) or (wanted and tokens(other) == wanted)):
+                return tag
+        return None
+
+    def _similar_companies(self, name: str) -> list[str]:
+        return sorted(n for n, t in self.tags.items() if t["kind"] == "company" and names_close(n, name))
+
+    def _company_v3(self, out: dict, subject: dict, evidence_at: str | None, texts: tuple) -> str | None:
+        name = out["name"]
+        tag = self._same_company(name)
+        out["key"], out["verified_by"] = self._company_key(name, tag)
+        said = mention.without_endings(subject.get("mention") or "")
+        written = evidence_at and (mention.longer_name(said, texts) or said)
+        if written and tokens(written) > tokens(name):
+            # the post writes more than the model did ("Glencore Nickel"): it never gets the shorter company's key by itself
+            out.update(key=f"company:name:{slugify(written)}", verified_by="none", counted=False, pending="longer_name",
+                       written=written, similar=[name])
+            return "company_longer_name"
+        if evidence_at and tokens(said) != tokens(name):
+            theirs = self._same_company(said)
+            if not (tag and theirs and tag["maps_to"] and tag["maps_to"] == theirs["maps_to"]):
+                out.update(counted=False, pending="mention_unverified")
+                return "mention_unverified"
+        if tag is None and (similar := self._similar_companies(name)):
+            out.update(key=f"company:name:{slugify(name)}", verified_by="none", counted=False, pending="similar_company",
+                       similar=similar)
+            return "company_ambiguous"
+        return None
+
+    def _similar_assets(self, kind: str, name: str) -> list[str]:
+        """Listed names that share a whole word with an unknown one ("copper concentrate" and copper)."""
+        words = set(name.lower().split())
+        return sorted(canonical for canonical, (english, _) in aliases.TABLES[kind].items()
+                      if any(words & set(n.split()) for n in {canonical, *english}))
+
+    def _tagged(self, kind: str, name: str) -> str | None:
+        """The listed name a confirmed tag of this kind gives a word, or None."""
+        row = self.tags.get(name)
+        if not row or row["kind"] != kind:
+            return None
+        value = row["maps_to"] or name
+        return aliases.group(kind, value)[0] or value.lower()
+
+    def _asset_v3(self, out: dict, subject: dict, quote: str, evidence_at: str | None, vetoes: bool) -> str | None:
+        kind, name = subject["type"], out["name"]
+        table = aliases.group(kind, name)[0]
+        mine = any(row["kind"] == kind and (row["maps_to"] or tag).lower() == name.lower() for tag, row in self.tags.items())
+        canonical, _ = self._canonical(kind, name)
+        if table is None and not mine and self._tagged(kind, name) is None:      # unknown: kept, never forced into a list
+            out.update(key=f"{kind}:unlisted:{slugify(name)}", listed=False, counted=False, pending="unlisted")
+            if similar := self._similar_assets(kind, name):                      # could be one of these: not for code to say
+                out.update(pending="similar_asset", similar=similar)
+            return "entity_unlisted"
+        out["key"] = f"commodity:{canonical}" if kind == "commodity" else f"{kind}:{slugify(canonical)}"
+        out["listed"] = True
+        if not evidence_at or not vetoes:
+            return None
+        known_as = aliases.group(kind, canonical)[0] or canonical.lower()
+        said = mention.usable(subject.get("mention"))
+        reason = mention.veto(kind, known_as, said, quote, self._tagged(kind, mention.without_endings(said)))
+        if reason:
+            out["evidence"] = None
+        return reason
+
+    def resolve_v3(self, subject: dict, claim: dict, title: str | None, text: str, article_kind: str,
+                   vetoes: bool = True) -> tuple[dict, str | None]:
+        """(the subject with its key and where it is supported; the reason the claim is flagged, or None). Nothing is
+        dropped: what cannot be counted is kept for review."""
+        kind = subject["type"]
+        out = {**subject, "slug": slugify(subject["name"]), "verified_by": "none", "counted": True}
+        if kind in LISTS:
+            wanted = slugify(subject["name"]).replace("-", "_")
+            out["key"], out["counted"] = f"{kind}:{wanted}", wanted in LISTS[kind]
+            return out, None
+        quote = claim.get("quote") or ""
+        at, why = mention.place(subject, quote, title, text, article_kind)
+        out["evidence"] = at
+        if why == "mention_title_only":
+            out["seen"] = "title"
+        if kind == "company":
+            problem = self._company_v3(out, subject, at, (title, text))
+        else:
+            problem = self._asset_v3(out, subject, quote, at, vetoes)
+        if claim.get("quote_start", 0) < 0:          # no passage to be local to: the claim is rejected for that already
+            return out, None
+        return out, why or problem
+
+    # --- extract.v2 (stored answers) ---------------------------------------------------------------------------------------
 
     def _finder(self, kind: str, name: str, mine: set[str]):
         """A function text → the canonical names of this kind that it mentions: the table's, my tags' and this one."""

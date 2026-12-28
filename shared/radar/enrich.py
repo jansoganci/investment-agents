@@ -182,16 +182,22 @@ def _close_dead_runs(conn, run_id, now: datetime) -> None:
     conn.commit()
 
 
-def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str) -> int:
-    """Check every claim, give its subjects keys, store it. Returns how many were rejected."""
+def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str,
+                  *, vetoes: bool = True, worded: bool = True) -> int:
+    """Check every claim, give its subjects keys, store it. Returns how many were rejected. `vetoes` and `worded` turn the
+    frozen rules off for a v3 answer: the evaluation measures them that way (evaluate.py); a run never does."""
     rejected = 0
     companies = item["companies"] + [s["name"] for claim in claims for s in claim["subjects"] if s["type"] == "company"]
     for number, claim in enumerate(claims, 1):
-        claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"])
+        old = claim.get("version") == 2
+        claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"], worded or old)
         claim["article_kind"] = article_kind
         subjects = []
         for subject in claim["subjects"]:
-            found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
+            if old:
+                found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
+            else:
+                found, code = resolver.resolve_v3(subject, claim, item["title"], item["source"], article_kind, vetoes)
             if found:
                 subjects.append(found)
             if code and code not in claim["reasons"]:
@@ -205,6 +211,8 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
             "quote_start", "value_text", "unit", "currency", "period_text", "anchor", "country", "happened_on", "verdict")}
         row.update(enrichment_id=enrichment_id, article_id=item["id"], subjects=json.dumps(subjects, ensure_ascii=False),
                    reasons=json.dumps(claim["reasons"]), created_at=stamp)
+        if not old:                                          # `reading` is what marks a v3 claim (events.py)
+            row.update(development=claim.get("development"), reading=claim.get("reading"), cause_quote=claim.get("cause_quote"))
         conn.execute(f"INSERT INTO radar_claims ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     return rejected
 

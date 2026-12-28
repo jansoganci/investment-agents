@@ -30,14 +30,17 @@ from pathlib import Path
 
 from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
-from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, replay, report, sync, translate, view
+from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, mappings, replay, report, sync, translate, view
 from shared.radar import executor as executors
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
-         "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | enrich-report [--days N | --article ID | --event ID] | "
+         "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | "
+         "enrich-report [--days N | --article ID | --event ID | --review [--all]] | "
+         "enrich-map --kind KIND --name NAME (--same KEY | --new | --ignore | --reset) [--note TEXT] | "
          "enrich-replay | enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
-ENRICH_STEP = 24         # … and the enrichment tables, with the queue
+ENRICH_STEP = 24         # … and the enrichment tables, with the queue: what reading them needs
+WRITE_STEP = 25          # what writing extract.v3 claims and name decisions needs
 
 
 def _ready(step: int = FIRST_STEP) -> None:
@@ -156,7 +159,7 @@ def _enrich(ids: list[int] | None, limit: int | None, max_calls: int | None = No
     if off:
         print(notify.message("RADAR · enrich", [off]))
         return 0
-    _ready(ENRICH_STEP)
+    _ready(WRITE_STEP)
 
     def work(run) -> str:
         conn = dbmod.connect()
@@ -191,6 +194,28 @@ def _flags(argv: list[str], known: dict[str, bool]) -> dict | None:
     return out
 
 
+def _map(flags: dict) -> int:
+    """Keep one decision of mine about an entity name. No model; a new row, never a change to an old one."""
+    chosen = [name for name in ("--same", "--new", "--ignore", "--reset") if name in flags]
+    if "--kind" not in flags or "--name" not in flags or len(chosen) != 1:
+        raise ValueError("enrich-map needs --kind, --name and one of --same KEY, --new, --ignore, --reset")
+    _ready(WRITE_STEP)
+    conn = dbmod.connect()
+    try:
+        mappings.record(conn, flags["--kind"], flags["--name"], chosen[0][2:], flags.get("--same"), flags.get("--note"))
+    finally:
+        conn.close()
+    print(notify.message("RADAR · enrich-map", [f"Kept: {flags['--kind']} \"{flags['--name']}\" → {chosen[0][2:]}. It applies "
+                                               "to stored claims when they are read; events already made are not changed."]))
+    return 0
+
+
+def _evaluation(conn, labels: dict) -> list[str]:
+    values = evaluate.measure(conn, labels)
+    return (evaluate.lines(values) + evaluate.to_judge(conn, labels)
+            + evaluate.compare_rules(conn, labels, view.cfg()["enrich"]) + evaluate.consumption(conn, labels, values))
+
+
 def _enrich_command(argv: list[str]) -> int | None:
     command, rest = argv[0], argv[1:]
     if command == "codex-check":
@@ -215,9 +240,11 @@ def _enrich_command(argv: list[str]) -> int | None:
                 return 0
             return _enrich(ids, limit, max_calls)
         if command == "enrich-report":
-            flags = _flags(rest, {"--days": True, "--article": True, "--event": True})
-            if flags is None or len(flags) > 1:
+            flags = _flags(rest, {"--days": True, "--article": True, "--event": True, "--review": False, "--all": False})
+            if flags is None or len([f for f in flags if f != "--all"]) > 1 or ("--all" in flags and "--review" not in flags):
                 return None
+            if "--review" in flags:
+                return _read(lambda conn: report.review(conn, "--all" in flags))
             if "--article" in flags:
                 number = int(flags["--article"])
                 return _read(lambda conn: report.article(conn, number))
@@ -225,11 +252,17 @@ def _enrich_command(argv: list[str]) -> int | None:
                 return _read(lambda conn: report.event(conn, flags["--event"]))
             days = int(flags.get("--days", 7))
             return _read(lambda conn: report.period(conn, days))
+        if command == "enrich-map":
+            flags = _flags(rest, {"--kind": True, "--name": True, "--same": True, "--new": False, "--ignore": False,
+                                  "--reset": False, "--note": True})
+            if flags is None:
+                return None
+            return _map(flags)
         if command == "enrich-replay" and not rest:
             return _read(lambda conn: replay.run(conn, view.cfg()["enrich"]))
         if command == "enrich-eval" and len(rest) == 2 and rest[0] == "--labels":
             labels = json.loads(Path(rest[1]).read_text(encoding="utf-8"))
-            return _read(lambda conn: evaluate.lines(evaluate.measure(conn, labels)))
+            return _read(lambda conn: _evaluation(conn, labels))
     except ValueError:
         return None
     return None

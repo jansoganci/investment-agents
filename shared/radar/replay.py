@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 from shared import clock, sec
@@ -39,12 +40,10 @@ def _copy(source, target, table: str, where: str = "1", args: tuple = ()) -> Non
 
 
 def _confirmed(rows: list[dict]) -> set[tuple]:
-    """{(entity, metric, direction)} that these rows count: confirmed, not a hypothesis, the two bases put together."""
-    found: dict = {}
-    for row in rows:
-        if row["status"] == "confirmed" and row["basis"] in impacts.COUNTED:
-            found.setdefault((row["entity"], row["metric"]), set()).add(row["direction"])
-    return {(*key, impacts.combine(directions)) for key, directions in found.items()}
+    """{(entity, metric, where it comes from, direction)} that these rows count: confirmed, not a hypothesis. A seen or
+    reported movement and the pressure of each kind of driver stay apart."""
+    return {(row["entity"], row["metric"], row["via"] or row["basis"], row["direction"]) for row in rows
+            if row["status"] == "confirmed" and row["basis"] in impacts.COUNTED}
 
 
 def _counts(conn, claims: dict, version: int) -> tuple[Counter, Counter]:
@@ -71,24 +70,42 @@ def _events_of(conn, claim_ids: set[int]) -> int:
     return sum(1 for members in events.memberships(conn).values() if claim_ids & set(members))
 
 
+def _latest(source) -> list[int]:
+    return [r[0] for r in source.execute("SELECT max(id) FROM radar_enrichments WHERE status = 'ok' GROUP BY article_id")]
+
+
 def run(source, settings: dict) -> list[str]:
     """The report lines: stored against replayed. `source` is only read."""
+    if not _latest(source):
+        return ["Nothing to replay: no article has a stored answer."]
     target = sqlite3.connect(":memory:")
     try:
-        dbmod.upgrade(target)
-        return _replay(source, target, settings)
+        return _lines(source, target, rebuild(source, target, settings))
     finally:
         target.close()
 
 
-def _replay(source, target, settings: dict) -> list[str]:
-    latest = [r[0] for r in source.execute("SELECT max(id) FROM radar_enrichments WHERE status = 'ok' GROUP BY article_id")]
-    if not latest:
-        return ["Nothing to replay: no article has a stored answer."]
+@dataclass
+class Rebuilt:
+    old: dict                   # stored claim id → stored claim
+    before: dict                # replayed claim id → stored claim id
+    skipped: list
+    links: object               # events.Stats
+    answers: int
+    reused: int
+
+
+def rebuild(source, target, settings: dict, *, vetoes: bool = True, worded: bool = True) -> Rebuilt:
+    """Run today's code over the newest stored answer of every article into `target`, an empty database. `vetoes` and `worded`
+    turn the frozen rules off for extract.v3 answers (evaluate.py measures what they are worth)."""
+    dbmod.upgrade(target)
+    latest = _latest(source)
     marks = ", ".join("?" * len(latest))
     _copy(source, target, "tags")
     _copy(source, target, "articles", f"id IN (SELECT article_id FROM radar_enrichments WHERE id IN ({marks}))", tuple(latest))
     _copy(source, target, "radar_enrichments", f"id IN ({marks})", tuple(latest))
+    if source.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'radar_mappings'").fetchone():
+        _copy(source, target, "radar_mappings")
 
     old = {c["id"]: c for c in report.claims(source, f"c.enrichment_id IN ({marks})", tuple(latest))}
     recorded = _RecordedSec()
@@ -102,17 +119,17 @@ def _replay(source, target, settings: dict) -> list[str]:
     stamp = clock.utc_iso()
     before: dict[int, int] = {}                  # replayed claim id → stored claim id
     skipped = []
-    for enrichment_id, article_id, digest, answer in target.execute(
-            "SELECT id, article_id, input_hash, answer FROM radar_enrichments ORDER BY article_id").fetchall():
+    for enrichment_id, article_id, digest, version, answer in target.execute(
+            "SELECT id, article_id, input_hash, schema_version, answer FROM radar_enrichments ORDER BY article_id").fetchall():
         row = target.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing, companies "
                              "FROM articles WHERE id = ?", (article_id,)).fetchone()
         item = enrich.prepare(row, settings["max_input_chars"])
-        read = extract.stored(answer)
+        read = extract.stored(answer, version)
         if item["hash"] != digest or read is None:
             why = "its text or the input limit changed since it was asked" if read else "its stored answer no longer reads"
             skipped.append(f"article {article_id}: {why}")
             continue
-        enrich._store_claims(target, enrichment_id, item, read[0], read[1], resolver, stamp)
+        enrich._store_claims(target, enrichment_id, item, read[0], read[1], resolver, stamp, vetoes=vetoes, worded=worded)
         ids = [r[0] for r in target.execute("SELECT id FROM radar_claims WHERE enrichment_id = ? ORDER BY id", (enrichment_id,))]
         were = sorted(i for i, c in old.items() if c["enrichment_id"] == enrichment_id)
         before.update(zip(ids, were))
@@ -131,11 +148,15 @@ def _replay(source, target, settings: dict) -> list[str]:
         return {}
 
     links = events.assign(target, SimpleNamespace(id=None), None, settings, relate=relate)
+    return Rebuilt(old, before, skipped, links, len(latest) - len(skipped), reused)
 
+
+def _lines(source, target, built: Rebuilt) -> list[str]:
+    old, before, links, skipped = built.old, built.before, built.links, built.skipped
     new = {before[c["id"]]: c for c in report.claims(target) if c["id"] in before}
     was = [old[i] for i in sorted(new)]
     count = lambda claims: " / ".join(str(sum(c["verdict"] == v for c in claims)) for v in VERDICTS)     # noqa: E731
-    lines = [f"Replay of {len(latest) - len(skipped)} stored answer(s), {len(new)} claim(s). No model was asked; the database "
+    lines = [f"Replay of {built.answers} stored answer(s), {len(new)} claim(s). No model was asked; the database "
              "was only read.",
              f"Accepted / flagged / rejected: stored {count(was)} → now {count(new.values())}."]
     reasons = [Counter(r for c in claims for r in c["reasons"]) for claims in (was, new.values())]
@@ -144,7 +165,7 @@ def _replay(source, target, settings: dict) -> list[str]:
     lines.append(f"Events over these claims: stored {_events_of(source, set(new))} → now "
                  f"{_events_of(target, {c['id'] for c in new.values()})}.")
     lines.append(f"  supporting statements {links.supported} · \"same event?\" questions the rules would ask {links.asked}, "
-                 f"of them joined from a recorded link {reused}")
+                 f"of them joined from a recorded link {built.reused}")
     replayed = {c["id"]: c for c in report.claims(target)}
     lines += _count_lines(_counts(source, {i: old[i] for i in new}, 1), _counts(target, replayed, impacts.RULES_VERSION))
     changed = [(i, old[i], new[i]) for i in sorted(new)

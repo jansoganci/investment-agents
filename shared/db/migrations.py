@@ -1062,6 +1062,30 @@ CREATE TRIGGER radar_executor_calls_no_update BEFORE UPDATE ON radar_executor_ca
 BEGIN SELECT RAISE(ABORT, 'radar_executor_calls is append-only: rows are never changed'); END;
 """
 
+STEP_25 = """
+-- Daily Radar extract.v3 (docs/RADAR_EXTRACT_V3.md). New columns stay NULL on the claims of earlier answers.
+ALTER TABLE radar_claims ADD COLUMN development TEXT;     -- claims of one post about one development share it
+ALTER TABLE radar_claims ADD COLUMN reading TEXT;         -- 'stated' or 'inferred'
+ALTER TABLE radar_claims ADD COLUMN cause_quote TEXT;     -- the passage that states the cause
+
+-- My decisions on entity names. Claims are never rewritten: the newest decision of (kind, name) is applied when they are read.
+CREATE TABLE radar_mappings (
+    id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL CHECK (kind IN ('commodity', 'company', 'region', 'sector')),
+    name       TEXT NOT NULL,               -- the canonical name as written, made into a slug
+    decision   TEXT NOT NULL CHECK (decision IN ('same', 'new', 'ignore', 'reset')),
+    target_key TEXT,                        -- for 'same': the entity key it is
+    note       TEXT,
+    decided_by TEXT NOT NULL CHECK (decided_by = 'user'),
+    created_at TEXT NOT NULL
+);
+
+CREATE TRIGGER radar_mappings_no_delete BEFORE DELETE ON radar_mappings
+BEGIN SELECT RAISE(ABORT, 'radar_mappings is append-only: rows are never deleted'); END;
+CREATE TRIGGER radar_mappings_no_update BEFORE UPDATE ON radar_mappings
+BEGIN SELECT RAISE(ABORT, 'radar_mappings is append-only: rows are never changed'); END;
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -1088,6 +1112,7 @@ STEPS: list[tuple[int, str]] = [
     (22, STEP_22),
     (23, STEP_23),
     (24, STEP_24),
+    (25, STEP_25),
 ]
 
 
