@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 
 from agents.eye import report as eye
 from shared import clock
-from shared.radar import aliases
 from shared.radar import events, impacts
 from shared.radar.digest import source, words
 from shared.radar.digest.topics import current_claims
@@ -96,26 +95,16 @@ def _commodities(claim: dict) -> list[str]:
             if s["type"] == "commodity" and supported(s, claim["reasons"]) and s.get("counted") is not False]
 
 
-# The enrichment's wording check does not look at observations, so a seen price move is read once more here. Only words that
-# put the move itself ahead or call it a rumour: "faiz indirimi beklentisiyle yükseldi" stays a movement.
-_AHEAD = re.compile(r"\b(?:yüksel|art|düş|gerile|azal|çık|in|toparlan|tırman|zayıfla|güçlen|kazan|kaybed)y?(?:[ae]c[ae][kğ]|[ae]bil)\w*"
-                    r"|\b(?:bekleniyor|beklenmekte|tahmin ed|öngör(?:ülüyor|üyor)|olabil)\w*")
-_CLAIMED = re.compile(r"\b(?:iddia(?!l[ıi])|öne sür|söylenti|doğrulanma(?:dı|mış))\w*")
-
-
-def _signal_status(claim: dict) -> str:
-    """`impacts.status`, with the wording of a price observation taken into account."""
-    if claim["kind"] != "observation" or claim["metric"] != "price":
-        return impacts.status(claim)
-    quote = aliases.lower_tr(claim["quote"] or "")
-    found = [reason for pattern, reason in ((_AHEAD, "forecast_wording"), (_CLAIMED, "allegation_wording")) if pattern.search(quote)]
-    return impacts.status({**claim, "reasons": [*claim["reasons"], *found]})
+NOT_SAID_AS_DONE = ("forecast", "allegation", "hypothesis")
 
 
 def _happened(claim: dict) -> bool:
     """Stated as fact and as done, and not worded as something expected or rumoured."""
-    return (claim["state"] == "happened" and claim["attribution"] == "fact"
-            and impacts.status(claim) not in ("forecast", "allegation", "hypothesis"))
+    return claim["state"] == "happened" and claim["attribution"] == "fact" and impacts.status(claim) not in NOT_SAID_AS_DONE
+
+
+def _planned(claim: dict) -> bool:
+    return claim["state"] in ("planned", "proposed") and impacts.status(claim) not in NOT_SAID_AS_DONE
 
 
 def _driver(claim: dict) -> str | None:
@@ -150,7 +139,7 @@ def _score(claims: list[dict], articles: int, contested: bool) -> int:
     score += 2 * any(c["cause"] in STRONG_CAUSES for c in said)
     if any(_happened(c) for c in said):
         score += 2
-    elif any(c["state"] in ("planned", "proposed") for c in said):
+    elif any(_planned(c) for c in said):
         score += 1
     score += 2 if any(c["source_class"] == "primary" for c in said) else any(c["source_class"] == "secondary" for c in said)
     score += any(c["value_text"] for c in said)
@@ -228,7 +217,7 @@ def _doubts(lead: dict, claims: list[dict], sites: set) -> list[str]:
 
 def _confidence(lead: dict) -> str:
     """Never "high": one newsletter confirms nothing independently."""
-    low = impacts.confidence(lead) == "low" or impacts.status(lead) in ("forecast", "allegation", "hypothesis")
+    low = impacts.confidence(lead) == "low" or impacts.status(lead) in NOT_SAID_AS_DONE
     return "düşük" if low else "orta"
 
 
@@ -341,7 +330,7 @@ def _signals(conn, window, articles, out: Findings) -> None:
     moves: dict = {}
     pressure: dict = {}
     for claim in claims:
-        status = _signal_status(claim)
+        status = impacts.status(claim)
         names = _commodities(claim)
         if claim["attribution"] == "opinion" or claim["kind"] == "opinion":
             continue

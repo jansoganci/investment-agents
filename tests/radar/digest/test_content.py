@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from shared import clock
-from shared.radar import digest
+from shared.radar import digest, impacts
 from shared.radar.digest import developments, source
 from shared.radar.digest.options import Options
 from shared.radar.digest.render import length, render
@@ -247,7 +247,7 @@ def test_only_a_confirmed_observation_is_an_actual_price_movement(db, monkeypatc
     assert bool(found.findings.allegations) == (section == "allegations")
 
 
-# The enrichment's wording check does not look at observations, so these arrive as `confirmed` with no reason on them
+# Stored with no reason, as claims were before the wording check reached observations (shared/radar/wording.py)
 @pytest.mark.parametrize("quote, section", [
     ("Bakır fiyatı gelecek hafta yükselecek.", "forecasts"),
     ("Bakır fiyatının yükselmesi bekleniyor.", "forecasts"),
@@ -284,3 +284,29 @@ def test_three_developments_by_default(db, monkeypatch):
     found = built(db)
     assert Options().top == 3 and len(found.findings.developments) == 3
     assert "İNCELENMEYE DEĞER 3 GELİŞME" in render(found, Options()) and found.findings.hidden >= 1
+
+
+def stored(quote, number, **changes):
+    """A copper price observation as the digest reads it, with no reason stored on it."""
+    claim = scenarios.said(quote, "copper", kind="observation", effect="none", cause=None, metric="price", change="up",
+                           reading="stated", source_name="Örnek Borsa", source_class="primary")
+    return {**claim, "id": number, "verdict": "accepted", "reasons": [],
+            "subjects": [{"type": "commodity", "name": "copper", "key": "commodity:copper", "evidence": "quote", "counted": True}],
+            **changes}
+
+
+def test_ranking_lead_and_confidence_read_the_same_status_as_the_signals():
+    ahead, done = stored("Bakır fiyatı yükselecek.", 1), stored("Bakır fiyatı yükseldi.", 2, source_class="secondary")
+    assert impacts.status(ahead) == "forecast"
+    assert not developments._happened(ahead) and developments._happened(done)
+    plain = {**ahead, "source_class": "none"}
+    assert developments._score([plain], 1, False) == 0                             # no points for having happened
+    assert developments._score([{**done, "source_class": "none"}], 1, False) == 2
+    assert developments._lead([ahead, done]) is done                               # although its source is the weaker one
+    assert developments._confidence(ahead) == "düşük" and developments._confidence(done) == "orta"
+
+
+def test_a_move_put_ahead_is_rendered_only_as_a_forecast(db, monkeypatch):
+    text = render(one_move(db, monkeypatch, "Bakır fiyatı yükselecek."), Options())
+    assert MOVEMENTS not in text
+    assert "Tahmin:\n• kaynak adı yok: “Bakır fiyatı yükselecek.”" in text

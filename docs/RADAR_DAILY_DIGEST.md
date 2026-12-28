@@ -72,11 +72,9 @@ price pressure from confirmed supply, demand and inventory drivers, **each in it
 hypotheses (from one column that points one way only).
 
 A reported price move is listed only when `impacts.status` is `confirmed`: a forecast, plan, proposal, rumour, capacity
-remark, concluded claim or a claim without a state is not a movement. The enrichment's wording check skips observations, so
-the digest reads their wording itself: a move put ahead ("yükselecek", "yükselebilir", "yükselmesi bekleniyor", "tahmin
-ediliyor") is shown under *Tahmin*, a rumoured one ("iddia ediliyor") under *İddia*. A mere mention of an expectation
-("faiz indirimi beklentisiyle yükseldi") leaves it a movement. The word list is Turkish and short: a wording it does not
-know passes as the model classified it.
+remark, concluded claim or a claim without a state is not a movement. The same status decides the label (*Tahmin*, *İddia*),
+the points for having happened, the leading claim and the confidence. The digest has no classification of its own: how a
+price observation is worded is read in `shared/radar/wording.py` ([PR #88](https://github.com/jansoganci/investment-agents/pull/88)).
 
 **Without analysis** (off, paused, failed) there are no developments. Unanalysed posts are offered as headlines picked by
 words and labelled as such. The collection summary and article counts still work.
