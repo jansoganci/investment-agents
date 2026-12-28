@@ -2,6 +2,8 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+2026-12-28 · Radar E (active). Enable radar.v1 sync on invocation after the verified first fill to keep Decision Desk current. Scheduling is separate. Keep enrichment, translation and radar.v2 delivery disabled.
+
 ## 2026-12-28 | E1a: comparisons of different lengths are never mixed
 
 Status: active (my instruction; in #91, not merged).
