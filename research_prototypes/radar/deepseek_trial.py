@@ -6,11 +6,17 @@
     --ids 11,12,13,14,15   these articles (default: the newest five with text that were never analysed)
     --db FILE              read the articles from this database instead of the system's
     --out DIR              where the throwaway copy goes (default: a new folder under the system's temporary folder)
-    --max-tokens N         room for thinking and answer together (default: ai.max_tokens in settings.yaml)
+    --max-tokens N         room for thinking and answer together (default: ai.max_tokens in settings.yaml, or what fits the ceiling)
+    --ledger FILE          where the trials' own spend is kept (default: ~/radar-trials/spend.jsonl)
 
 The database is opened read-only. The chosen articles, my tags and my name decisions are copied into a new database in the
 output folder, and today's prompt, checks and event rules run on that copy. No fallback, no automatic resend and no "same
-event?" question: after the one call every further question is refused. The spend is not booked in the system's own database.
+event?" question: after the one call every further question is refused.
+
+Money: one call may cost at most $0.10 in the worst case, and nothing raises that; a call that could cost more is not made. The
+system's database does not learn of the spend, so the trials keep their own record, a file that is only added to. The worst case
+is written before the call and the real cost after it; a call whose cost was never learnt stays at its worst case. The monthly AI
+limit is checked against the system's spend and this record together.
 
 What is measured: seconds, tokens (cached, thinking), the balance DeepSeek reports before and after, and the cost those tokens
 have at the list price. The balance can be coarser than the cost of one call, so both are shown."""
@@ -18,6 +24,7 @@ have at the list price. The balance can be coarser than the cost of one call, so
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import sqlite3
@@ -26,6 +33,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -41,6 +50,9 @@ from shared.radar.entities import Resolver
 
 BASE = "https://api.deepseek.com"
 ARTICLES = 5
+MAX_USD = 0.10                      # the most one call may cost, at the peak prices of settings.yaml. No option changes it
+LEAST_TOKENS = 16_000               # less room than the system itself gives would only pay for a cut answer
+LEDGER = Path("~/radar-trials/spend.jsonl")
 CACHED_PER_MILLION = 0.006          # dollars, peak, deepseek-flash (DeepSeek's pricing page, 2026-12); off-peak is half
 WAIT_SECONDS, EVERY_SECONDS = 180, 15       # how long a late booking of the balance is waited for
 COLUMNS = "id, title, full_text, published_at, created_at, tags, text_missing, companies"
@@ -130,6 +142,70 @@ def list_price(used: dict, model: str) -> float | None:
     per_in, per_out, _ = ai.price_of(model)
     cached = used.get("cached") or 0
     return ((used["input"] - cached) * per_in + cached * CACHED_PER_MILLION + used["output"] * per_out) / 1_000_000
+
+
+# --- the trials' own money -------------------------------------------------------------------------------------------------
+
+def room(payload: str, wanted: int | None) -> tuple[int, float]:
+    """(answer limit in tokens, worst case in dollars) of the call. Never above MAX_USD."""
+    cost = lambda n: budget.worst_case(executors.JOB, system_prompt(), payload, n, None)       # noqa: E731
+    _, per_out, _ = ai.price_of(ai.chain(executors.JOB)[0]["model"])
+    fits = int((MAX_USD - cost(0)) / per_out * 1_000_000) - 1
+    limit = min(int(config.settings()["ai"]["max_tokens"]), fits) if wanted is None else wanted
+    if limit < 1 or limit > fits or (wanted is None and limit < LEAST_TOKENS):
+        raise Refused(f"the call could cost more than ${MAX_USD:.2f}: these articles leave room for {max(fits, 0):,} answer tokens "
+                      f"({limit if wanted else LEAST_TOKENS:,} wanted). Choose shorter articles or fewer (--ids)")
+    return limit, cost(limit)
+
+
+class Ledger:
+    """What the trials spent: one JSON object a line, only ever added to. Kinds: `reserved` (the worst case, before the call),
+    `settled` (the cost of its tokens at the peak price), `balance` (what DeepSeek's balance showed)."""
+
+    def __init__(self, path: Path):
+        self.path = path.expanduser().resolve()
+        outside(self.path)
+
+    def spent(self, month: str = "") -> float:
+        """Dollars of every trial, or of those of `month` (YYYY-MM). A trial that was never settled counts as its worst case."""
+        found: dict = {}
+        try:
+            text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+            for row in map(json.loads, text.splitlines()):
+                if row["kind"] in ("reserved", "settled"):
+                    at, _ = found.get(row["trial"], (row["at"], 0))
+                    found[row["trial"]] = (at, float(row["usd"]))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise Refused(f"the spend record {self.path} cannot be read ({type(error).__name__}); look at it before paying") from None
+        return sum(usd for at, usd in found.values() if at.startswith(month))
+
+    def add(self, trial_id: str, kind: str, usd: float | None, **more) -> None:
+        line = json.dumps({"at": clock.utc_iso(), "trial": trial_id, "kind": kind, "usd": usd, **more}, default=str, ensure_ascii=False)
+        with open(self.path, "a", encoding="utf-8") as file:
+            file.write(line + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+
+    @contextmanager
+    def alone(self):
+        """One paid trial at a time: two would pass the monthly limit together and mix their balances."""
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            handle = open(self.path, "a", encoding="utf-8")
+        except OSError as error:
+            raise Refused(f"the spend record {self.path} cannot be written ({type(error).__name__})") from None
+        with handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Refused("another trial is running (or the spend record cannot be locked)") from None
+            yield
+
+
+def outside(path: Path) -> None:
+    config._refuse_drive(path)
+    if path == config.ROOT or config.ROOT in path.parents:
+        raise Refused(f"choose a place outside the repository, not {path}")
 
 
 # --- the throwaway copy ----------------------------------------------------------------------------------------------------
@@ -261,6 +337,16 @@ def quality(target) -> list[str]:
             f"rejected {verdicts.count('rejected')} · counted signals: {counted}"]
 
 
+def money_lines(cost: float | None, most: float, ledger: Ledger) -> list[str]:
+    lines = [f"Booked in {ledger.path}: ${cost if cost is not None else most:.5f}"
+             + (" (peak price)" if cost is not None else " (the worst case: the real cost was not learnt)")
+             + f". All trials so far: ${ledger.spent():.5f}."]
+    if cost is not None and cost > MAX_USD:
+        lines.append(f"WARNING: the call cost more than the ${MAX_USD:.2f} ceiling. DeepSeek did not keep to the answer limit: "
+                     "make no further call before this is understood.")
+    return lines
+
+
 def measured(one: OneCall, count: int, before: dict, after: dict, waited: int, other: tuple | None) -> list[str]:
     used = one.usage
     show = lambda name: "not reported" if used.get(name) is None else f"{used[name]:,}"       # noqa: E731
@@ -302,7 +388,8 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--ids", type=lambda text: [int(n) for n in text.replace(",", " ").split()])
     parser.add_argument("--db", type=Path)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--max-tokens", type=int, default=int(config.settings()["ai"]["max_tokens"]))
+    parser.add_argument("--max-tokens", type=int)
+    parser.add_argument("--ledger", type=Path, default=LEDGER)
     args = parser.parse_args(argv)
     if args.ids is not None and (len(set(args.ids)) != len(args.ids) or not 1 <= len(args.ids) <= ARTICLES):
         parser.error(f"--ids takes 1 to {ARTICLES} different article numbers")
@@ -316,7 +403,7 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
     entry = ai.chain(executors.JOB)[0]
     if entry["provider"] != "deepseek":
         raise Refused(f"the first model of the '{executors.JOB}' job is {entry['provider']}'s, not DeepSeek's")
-    system_db = config.db_path()
+    system_db, ledger = config.db_path(), Ledger(args.ledger)
     settings = dict(view.cfg()["enrich"])
     source = open_readonly((args.db or system_db).expanduser())
     try:
@@ -324,15 +411,16 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
             items = choose(source, args.ids, settings["max_input_chars"])
         except sqlite3.Error as error:
             raise Refused(f"the articles could not be read: {error}") from None
+        payload = extract.payload([item["post"] for item in items])
+        limit, most = room(payload, args.max_tokens)
         # one batch whatever the articles' length: a second batch would be left out by the one-call limit
         settings.update(batch_size=len(items), per_run_max=len(items), per_day_max=len(items), batch_max_chars=sys.maxsize,
-                        max_tokens=args.max_tokens)
-        payload = extract.payload([item["post"] for item in items])
-        most = budget.worst_case(executors.JOB, system_prompt(), payload, args.max_tokens, None)
+                        max_tokens=limit)
         print(f"Model: {entry['model']} · one call · {len(items)} article(s) in one batch · {len(payload):,} characters of articles")
         for item in items:
             print(f"  {item['id']} · {item['day'] or '-'} · {len(item['source']):,} characters · {(item['title'] or '')[:70]}")
-        print(f"Worst case: ${most:.3f} (peak price, the whole answer limit of {args.max_tokens:,} tokens used)")
+        print(f"Worst case: ${most:.3f}, ceiling ${MAX_USD:.2f} (peak price, the whole answer limit of {limit:,} tokens used)")
+        print(f"Earlier trials: ${ledger.spent():.5f} in all ({ledger.path})")
         if busy := running(system_db):
             print(f"WARNING: running now: {', '.join(busy)}. If they use DeepSeek, the balance difference holds their calls too.")
         before = read(key)
@@ -340,28 +428,46 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
         if not args.pay:
             print("Nothing was asked and nothing was paid. Add --pay to make the one call.")
             return 0
-        if most > month_room(system_db):
-            raise Refused("the program's monthly AI limit has no room for the worst case")
-        out = (args.out or Path(tempfile.mkdtemp(prefix="radar-deepseek-"))).expanduser().resolve()
-        config._refuse_drive(out)
-        if out == config.ROOT or config.ROOT in out.parents:
-            raise Refused("choose a folder outside the repository: article texts never go into git")
-        out.mkdir(parents=True, exist_ok=True)
-        if (out / "trial.sqlite").exists():
-            raise Refused(f"{out} already holds a trial")
-        target = throwaway(source, out / "trial.sqlite", [item["id"] for item in items])
+        with ledger.alone():
+            if most > month_room(system_db) - ledger.spent(clock.utc_iso()[:7]):
+                raise Refused("the program's monthly AI limit has no room for the worst case")
+            out = (args.out or Path(tempfile.mkdtemp(prefix="radar-deepseek-"))).expanduser().resolve()
+            outside(out)
+            out.mkdir(parents=True, exist_ok=True)
+            if (out / "trial.sqlite").exists():
+                raise Refused(f"{out} already holds a trial")
+            target = throwaway(source, out / "trial.sqlite", [item["id"] for item in items])
+            client = make_client(api_key=key, base_url=BASE, timeout=float(config.settings()["ai"]["timeout_s"]), max_retries=0)
+            return _paid(OneCall(client, entry, out), target, items, settings, most, ledger, key, before, read, sleep, seclist)
     finally:
         source.close()
 
+
+def _late(problem: str, work) -> str:
+    """Do something with the spend record after the call. A failure is a problem to show, never an end: the money is spent."""
+    try:
+        work()
+    except (OSError, Refused) as error:
+        return f"{problem} · spend record: {error}".strip(" ·")
+    return problem
+
+
+def _paid(one: OneCall, target, items, settings, most, ledger, key, before, read, sleep, seclist) -> int:
+    trial_id, model, out, problem = uuid.uuid4().hex[:12], one.entry["model"], one.out, ""
+    try:
+        ledger.add(trial_id, "reserved", most, model=model, articles=[item["id"] for item in items])
+    except OSError as error:
+        raise Refused(f"the spend record could not be written ({type(error).__name__})") from None
     since = clock.utc_iso()
-    client = make_client(api_key=key, base_url=BASE, timeout=float(config.settings()["ai"]["timeout_s"]), max_retries=0)
-    one, problem = OneCall(client, entry, out), ""
     print("Asking now; this can take several minutes. Do not stop it: a stopped call can still be billed.", flush=True)
     try:
-        problem = analyse(target, items, settings, one, most * 2, seclist)
+        problem = analyse(target, items, settings, one, MAX_USD, seclist)          # the ceiling is checked once more in there
     except Exception as error:  # noqa: BLE001: the money is spent, so what it cost is reported whatever happened after
         target.rollback()
         problem = f"{type(error).__name__}: {redact.clean(str(error))}"
+    cost = list_price(one.usage, model) if one.sent else 0.0
+    if cost is not None:                     # at once: the wait for the balance can be stopped by hand
+        problem = _late(problem, lambda: ledger.add(trial_id, "settled", cost, tokens=one.usage))
     answered = target.execute("SELECT count(DISTINCT article_id) FROM radar_enrichments WHERE status = 'ok'").fetchone()[0]
     if not problem and one.finish == "length":
         problem = "the answer was cut at the token limit, so nothing of it could be used"
@@ -372,14 +478,17 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
     except Refused as error:
         after, waited = {}, 0
         problem = f"{problem} · {error}".strip(" ·")
-    lines = measured(one, len(items), before, after, waited, others(system_db, since)) + quality(target)
+    problem = _late(problem, lambda: ledger.add(trial_id, "balance", None, before=before, after=after))
+    lines = measured(one, len(items), before, after, waited, others(config.db_path(), since))
+    problem = _late(problem, lambda: lines.extend(money_lines(cost, most, ledger)))
+    lines += quality(target)
     if problem:
         lines.append(f"Problem: {problem}")
     claims = [line for item in items for line in report.article(target, item["id"])]
     (out / "claims.txt").write_text("\n".join(claims) + "\n", encoding="utf-8")
     (out / "result.json").write_text(json.dumps({
-        "asked_at": since, "articles": [item["id"] for item in items], "model": entry["model"], "served": one.served,
-        "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "list_price_peak_usd": list_price(one.usage, entry["model"]),
+        "trial": trial_id, "asked_at": since, "articles": [item["id"] for item in items], "model": model, "served": one.served,
+        "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "worst_case_usd": most, "list_price_peak_usd": cost,
         "balance_before": before, "balance_after": after, "problem": problem}, default=str, ensure_ascii=False, indent=1),
         encoding="utf-8")
     target.close()

@@ -51,29 +51,33 @@ def driver(claim: dict, title: str, text: str) -> None:
 
 
 def context(claim: dict, title: str, text: str) -> None:
-    """The sentence that holds the mention: before the passage in its own paragraph, else in the nearest one above, else the title."""
+    """The sentence of the last mention written BEFORE the passage: in its own paragraph, else in the nearest one above, else the
+    title. A name written only after the passage supports nothing, also when it stands in the passage's own paragraph or sentence."""
     quote = checks.plain(claim["quote"])
     paragraphs = [part for part in map(checks.plain, text.split("\n")) if part]
     end = next((i for i, part in enumerate(paragraphs) if quote and quote in part), None)
+    places = [] if end is None else [(paragraphs[end], paragraphs[end].find(quote))]
+    places += [(part, len(part)) for part in reversed(paragraphs[:end or 0])] + [(checks.plain(title), len(checks.plain(title)))]
     for subject in claim["subjects"]:
         subject["context_quote"] = None
         name = mention.usable(subject["mention"])
-        if not name or mention.whole(name, quote):
-            continue
-        above = [] if end is None else [paragraphs[end], *reversed(paragraphs[:end])]
-        for part in [*above, checks.plain(title)]:
-            if found := [s for s in _SENTENCE.split(part) if mention.whole(name, s)]:
-                before = [s for s in found if quote not in part or part.find(s) < part.find(quote)]
-                subject["context_quote"] = _around((before or found)[-1], name)
-                break
+        if name and not mention.whole(name, quote):
+            subject["context_quote"] = next(filter(None, (_sentence(part, name, limit) for part, limit in places)), None)
 
 
-def _around(sentence: str, name: str) -> str:
-    """At most `extract.MAX_TEXT` characters of it, with the name inside: a longer field is cut when the answer is read."""
-    if len(sentence) <= extract.MAX_TEXT:
-        return sentence
-    at = max(0, re.search(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", sentence).start() - extract.MAX_TEXT // 2)
-    return sentence[at:at + extract.MAX_TEXT].strip()
+def _sentence(part: str, name: str, limit: int) -> str | None:
+    """The sentence of the last `name` that ends at or before `limit`, or None. At most `extract.MAX_TEXT` characters around the
+    name: a longer field is cut when the answer is read."""
+    said = [m for m in re.finditer(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", part) if m.end() <= limit]
+    if not said:
+        return None
+    at = said[-1].start()
+    start = max((m.end() for m in _SENTENCE.finditer(part) if m.end() <= at), default=0)
+    stop = min((m.start() for m in _SENTENCE.finditer(part) if m.start() >= said[-1].end()), default=len(part))
+    if stop - start > extract.MAX_TEXT:
+        start = max(start, at - extract.MAX_TEXT // 2)
+        stop = min(stop, start + extract.MAX_TEXT)
+    return part[start:stop].strip()
 
 
 def role(claim: dict, title: str, text: str) -> None:

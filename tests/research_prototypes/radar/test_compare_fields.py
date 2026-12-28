@@ -69,6 +69,33 @@ def test_a_name_written_only_after_the_passage_is_not_carried_back():
     assert one["subjects"][0]["context_quote"] is None
 
 
+@pytest.mark.parametrize("text, wanted", [
+    # the reviewed fault: the name stands in the passage's own paragraph, but only after it
+    ("Üretim geçen ay belirgin biçimde azaldı. Bakır piyasası sakin.", None),
+    ("Üretim geçen ay belirgin biçimde azaldı, Bakır ise sakin.", None),                      # … or later in its own sentence
+    ("Bakır piyasası sakin. Üretim geçen ay belirgin biçimde azaldı. Bakır yükseldi.", "Bakır piyasası sakin."),
+    ("Bakır pahalı. Bakır piyasası sakin. Üretim geçen ay belirgin biçimde azaldı.", "Bakır piyasası sakin."),
+    ("Bakır sakin.\nÜretim geçen ay belirgin biçimde azaldı. Bakır yükseldi.", "Bakır sakin."),   # the paragraph above
+    ("Bakırda ise Üretim geçen ay belirgin biçimde azaldı.", None),                            # not the whole word
+    ("Bakır için Üretim geçen ay belirgin biçimde azaldı.", "Bakır için Üretim geçen ay belirgin biçimde azaldı."),
+])
+def test_only_a_name_written_before_the_passage_supports_it(text, wanted):
+    one = claim("Üretim geçen ay belirgin biçimde azaldı", subjects=[subject(mention="Bakır")])
+    fields.context(one, "Başlık", text)
+    assert one["subjects"][0]["context_quote"] == wanted
+
+
+def test_the_title_is_the_last_resort_and_a_long_sentence_is_cut_around_the_name():
+    quote = "Üretim geçen ay belirgin biçimde azaldı"
+    one = claim(quote, subjects=[subject(mention="Bakır")])
+    fields.context(one, "Bakır haberleri", f"{quote}. Bakır yükseldi.")
+    assert one["subjects"][0]["context_quote"] == "Bakır haberleri"
+    text = "uzun söz " * 80 + "Bakır " + "uzun söz " * 80 + quote
+    fields.context(one, "", text)
+    found = one["subjects"][0]["context_quote"]
+    assert len(found) <= extract.MAX_TEXT and "Bakır" in found and found in text
+
+
 def test_every_rewritten_claim_still_fits_todays_schema():
     entry = {"article": 1, **answer(stock(), stock(attribution="allegation", state=None), stock(attribution="forecast", state="forecast"))}
     text = json.dumps(entry, ensure_ascii=False)

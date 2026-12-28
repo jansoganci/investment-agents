@@ -24,7 +24,8 @@ Next: independent review; then, only on the owner's word, an evaluation on at le
 
 Radar trial scripts (2026-12-28): **proposed**, in `research_prototypes/radar/`, imported by nothing. `compare_fields` replays
 stored answers with fields derived by code; `deepseek_trial` makes one measured DeepSeek call over five articles on a
-throwaway copy. Tested on made-up data and a local stand-in server; not yet run on real data, no paid call made. Found on the
+throwaway copy, at most $0.10 in the worst case, booked in a record of its own (`~/radar-trials/spend.jsonl`), not in the
+system's database. Tested on made-up data and a local stand-in server; not yet run on real data, no paid call made. Found on the
 way: the `api` executor does not send the JSON schema and does not record cached and thinking tokens. Next: independent
 review, then the owner's trial on the Air.
 

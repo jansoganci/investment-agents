@@ -65,7 +65,7 @@ def ready(db, monkeypatch):
 
 def go(tmp_path, client, balance, *argv):
     out = tmp_path / "out"
-    code = trial.trial(trial.arguments(["--out", str(out), *argv]), client, balance, lambda s: None, SecList(lambda: []))
+    code = trial.trial(trial.arguments(["--out", str(out), "--ledger", str(tmp_path / "spend.jsonl"), *argv]), client, balance, lambda s: None, SecList(lambda: []))
     return code, out
 
 
@@ -183,3 +183,104 @@ def test_the_list_price_counts_cached_input_apart():
     used = trial.tokens(USAGE)
     assert trial.list_price(used, "deepseek-v4-flash") == pytest.approx((8000 * 0.30 + 1000 * 0.006 + 12000 * 1.20) / 1e6)
     assert trial.list_price({"input": None, "output": 5}, "deepseek-v4-flash") is None
+
+
+# --- the trials' own money -------------------------------------------------------------------------------------------------
+
+def rows(tmp_path):
+    return [json.loads(line) for line in (tmp_path / "spend.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_spend_is_kept_beside_the_system_and_not_in_it(ready, tmp_path, capsys):
+    before = fingerprint()
+    go(tmp_path, Client(ANSWERS), Balance("5.00", "4.98"), "--pay")
+    assert [r["kind"] for r in rows(tmp_path)] == ["reserved", "settled", "balance"] and len({r["trial"] for r in rows(tmp_path)}) == 1
+    reserved, settled, seen = rows(tmp_path)
+    assert settled["usd"] == pytest.approx(0.016806) and settled["usd"] < reserved["usd"] <= trial.MAX_USD
+    assert (seen["before"], seen["after"]) == ({"USD": "5.00"}, {"USD": "4.98"})
+    assert trial.Ledger(tmp_path / "spend.jsonl").spent() == pytest.approx(0.016806)
+    assert fingerprint() == before and "All trials so far: $0.01681." in capsys.readouterr().out
+
+
+def test_the_worst_case_is_on_disk_before_the_call_and_stays_when_the_cost_is_not_learnt(ready, tmp_path, capsys):
+    client, seen = Client(ANSWERS, error=openai.APITimeoutError(request=None)), []
+    asked = client.create
+
+    def create(**request):
+        seen.extend(rows(tmp_path))
+        return asked(**request)
+    client.chat.completions.create = create
+    go(tmp_path, client, Balance("5.00"), "--pay")
+    assert [r["kind"] for r in seen] == ["reserved"] and [r["kind"] for r in rows(tmp_path)] == ["reserved", "balance"]
+    assert trial.Ledger(tmp_path / "spend.jsonl").spent() == seen[0]["usd"]
+    assert "the real cost was not learnt" in capsys.readouterr().out
+
+
+def test_the_free_look_writes_no_record(ready, tmp_path):
+    go(tmp_path, Client(ANSWERS), Balance("5.00"))
+    assert not (tmp_path / "spend.jsonl").exists()
+
+
+def test_the_answer_limit_shrinks_so_that_no_call_can_pass_ten_cents(ready, tmp_path):
+    for n in range(11, 16):
+        post(ready, n, f"{n} " + "uzun yazı " * 1500, day=26)
+    client = Client({})
+    go(tmp_path, client, Balance("5.00"), "--pay")
+    [request] = client.requests
+    assert trial.LEAST_TOKENS <= request["max_tokens"] < config.settings()["ai"]["max_tokens"]
+    said = sum(len(m["content"].encode()) for m in request["messages"]) + trial.budget.OVERHEAD_TOKENS
+    assert (said * 0.30 + request["max_tokens"] * 1.20) / 1e6 <= trial.MAX_USD
+
+
+@pytest.mark.parametrize("argv, long", [(("--max-tokens", "200000"), False), ((), True)])
+def test_a_call_that_could_cost_more_is_not_made(ready, tmp_path, argv, long):
+    if long:
+        for n in range(11, 16):
+            post(ready, n, f"{n} " + "şğüöçı" * 5000, day=26)              # two bytes a letter
+    client = Client(ANSWERS)
+    with pytest.raises(trial.Refused, match=r"more than \$0.10"):
+        go(tmp_path, client, Balance("5.00"), "--pay", *argv)
+    assert client.requests == [] and not (tmp_path / "spend.jsonl").exists()
+
+
+def test_the_monthly_limit_counts_the_earlier_trials_of_this_month_too(ready, tmp_path):
+    ledger = trial.Ledger(tmp_path / "spend.jsonl")
+    ledger.add("old", "reserved", 0.05)
+    ledger.add("old", "settled", 0.02)
+    ledger.add("lost", "reserved", 29.95)
+    assert ledger.spent() == pytest.approx(29.97) and ledger.spent("2020-01") == 0
+    client = Client(ANSWERS)
+    with pytest.raises(trial.Refused, match="monthly AI limit"):
+        go(tmp_path, client, Balance("5.00"), "--pay")
+    assert client.requests == []
+
+
+def test_an_unreadable_record_or_a_second_trial_stops_the_call(ready, tmp_path):
+    client = Client(ANSWERS)
+    with trial.Ledger(tmp_path / "spend.jsonl").alone(), pytest.raises(trial.Refused, match="another trial"):
+        go(tmp_path, client, Balance("5.00"), "--pay")
+    (tmp_path / "spend.jsonl").write_text("not json\n")
+    with pytest.raises(trial.Refused, match="cannot be read"):
+        go(tmp_path, client, Balance("5.00"), "--pay")
+    with pytest.raises(trial.Refused, match="outside the repository"):
+        trial.Ledger(config.ROOT / "spend.jsonl")
+    assert client.requests == []
+
+
+def test_a_call_above_the_ceiling_is_said_loudly(tmp_path):
+    ledger = trial.Ledger(tmp_path / "spend.jsonl")
+    assert any("WARNING" in line for line in trial.money_lines(0.11, 0.09, ledger))
+    assert not any("WARNING" in line for line in trial.money_lines(0.09, 0.09, ledger))
+
+
+def test_a_record_that_breaks_after_the_call_does_not_hide_the_spend(ready, tmp_path, capsys):
+    client = Client(ANSWERS)
+    asked = client.create
+
+    def create(**request):
+        (tmp_path / "spend.jsonl").write_text("not json\n")
+        return asked(**request)
+    client.chat.completions.create = create
+    code, _ = go(tmp_path, client, Balance("5.00", "4.98"), "--pay")
+    said = capsys.readouterr().out
+    assert code == 1 and "REAL SPEND by balance: 0.02 USD" in said and "spend record:" in said and "nothing was paid" not in said
