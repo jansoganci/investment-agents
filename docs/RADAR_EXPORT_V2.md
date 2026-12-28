@@ -4,7 +4,7 @@ What the AI enrichment found, projected into the cloud copy for the frontend. Ne
 ([RADAR_CONTRACT.md](RADAR_CONTRACT.md), [RADAR_SYNC.md](RADAR_SYNC.md)); `radar.v2` only adds beside it.
 
 **State (2026-12-28): on Cloudflare, sending off.** The D1 tables are on `radar-prod` and the combined Worker is deployed
-([rollout](#rollout) steps 2 and 3). Nothing has been sent: the tables are empty, the Air still runs the earlier code, both
+([rollout](#rollout) steps 2 and 3). The Air runs `c767087` with database step 26. No v2 data has been sent. Both
 switches are off and Decision Desk has no binding.
 
 Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables) · [Records](#records) ·
@@ -319,8 +319,7 @@ of 2026-12-27. Read it again before the rollout.
 
 ## Rollout
 
-Each step is its own approval. **Done: 2 and 3** (2026-12-28, before step 1: both only add, and the guard keeps `radar.v2`
-back until step 1 is done).
+Each step is its own approval. **Steps 2, 3 and 4 completed on 2026-12-28.** Step 1 is still in progress. The sender waits for a complete news sync before sending enrichment.
 
 1. **Finish the `radar.v1` first fill** (by hand, [RADAR_SYNC.md](RADAR_SYNC.md#first-fill)). Until a sync is committed as
    complete, the guard sends nothing of `radar.v2`.
@@ -330,7 +329,7 @@ back until step 1 is done).
 3. **Worker:** upload the 8 modules of `src/` under their paths (`enrichment/entry.js` as main module, `../index.js` beside the
    folder), with `compatibility_date` `2026-12-01`, the `DB` binding, and `keep_bindings: ["plain_text"]` so that the values set
    on the Worker stay. **Do not use `wrangler deploy`:** it would replace them with the empty ones of `wrangler.jsonc`.
-   Then check: an anonymous request still gets Access's 401; `sync --target prod --verify` still matches.
+   Check anonymous rejection and both authenticated state endpoints as described in the production record below.
 4. **Air:** update the code (database step 26, with its `pre-upgrade/` copy).
 5. **Look before sending:** `python -m shared.radar.export_v2 --out FILE`, and count events per article for a few days.
 6. **One run by hand:** `radar.sync.enabled` and `radar.enrich_sync.enabled` true, `enrich-sync --target prod`, then
@@ -359,8 +358,10 @@ Steps 2 and 3, from `main` at `c767087`, through the Cloudflare connector. No su
 | Settings | the 5 bindings, custom domain, `workers.dev` and previews off, no cron, Access policy: as before |
 | From outside | 7 requests without a valid identity (GET and POST, both versions, fake token, forged JWT): all 401 by Access |
 
-**Not tested in production:** a request with the real service token (its secret is only on the Air), so the new code has not
-answered a request there yet. `sync --target prod --verify` on the Air does that and reads only.
+**Authenticated checks from the Air (Hermes, 2026-12-28).** Using `sync.transport_for("prod")`, GET `/v1/state`
+returned HTTP 200 with schema 1 and GET `/v2/enrichment/state` returned HTTP 200 with schema 2. Both contracts matched.
+These checks sent no records and did not verify delivery. With sync disabled, `sync --target prod --verify` exits
+before making a request. When enabled, that command compares v1 delivery records only.
 
 ## Rollback
 
