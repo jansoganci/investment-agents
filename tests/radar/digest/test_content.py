@@ -310,3 +310,10 @@ def test_a_move_put_ahead_is_rendered_only_as_a_forecast(db, monkeypatch):
     text = render(one_move(db, monkeypatch, "Bakır fiyatı yükselecek."), Options())
     assert MOVEMENTS not in text
     assert "Tahmin:\n• kaynak adı yok: “Bakır fiyatı yükselecek.”" in text
+
+
+def test_a_fall_of_another_asset_does_not_make_the_forecast_a_movement(db, monkeypatch):
+    quote = "Nikel fiyatı düştü, bakır fiyatı yükselecek."
+    text = render(one_move(db, monkeypatch, quote), Options())          # the claim is about the copper
+    assert MOVEMENTS not in text
+    assert f"Tahmin:\n• kaynak adı yok: “{quote}”" in text
