@@ -290,3 +290,31 @@ def test_a_record_that_breaks_after_the_call_does_not_hide_the_spend(ready, tmp_
     code, _ = go(tmp_path, client, Balance("5.00", "4.98"), "--pay")
     said = capsys.readouterr().out
     assert code == 1 and "REAL SPEND by balance: 0.02 USD" in said and "spend record:" in said and "nothing was paid" not in said
+
+
+# --- thinking off ---------------------------------------------------------------------------------------------------------
+
+def test_thinking_is_turned_off_only_when_asked(ready, tmp_path, capsys):
+    client = Client(ANSWERS)
+    go(tmp_path / "a", client, Balance("5.00"), "--pay")
+    assert "extra_body" not in client.requests[0] and "Thinking: on (the default)" in capsys.readouterr().out
+    client = Client(ANSWERS)
+    code, out = go(tmp_path / "b", client, Balance("5.00"), "--pay", "--no-thinking", "--max-tokens", "16000")
+    [request] = client.requests
+    assert request["extra_body"] == {"thinking": {"type": "disabled"}} and request["max_tokens"] == 16000
+    assert code == 0 and json.loads((out / "result.json").read_text(encoding="utf-8"))["thinking"] is False
+    said = capsys.readouterr().out
+    assert "Thinking: off · answer limit 16,000 tokens" in said
+    assert "WARNING: thinking was turned off, but" in said                 # the stand-in reports 7,000 thinking tokens
+
+
+def test_no_warning_when_no_thinking_is_reported(ready, tmp_path, capsys, monkeypatch):
+    monkeypatch.setitem(USAGE, "completion_tokens_details", {"reasoning_tokens": 0})
+    go(tmp_path, Client(ANSWERS), Balance("5.00"), "--pay", "--no-thinking")
+    assert "thinking was turned off, but" not in capsys.readouterr().out
+
+
+def test_the_free_look_says_thinking_is_off_and_asks_nothing(ready, tmp_path, capsys):
+    client = Client(ANSWERS)
+    go(tmp_path, client, Balance("5.00"), "--no-thinking", "--max-tokens", "16000")
+    assert client.requests == [] and "Thinking: off" in capsys.readouterr().out

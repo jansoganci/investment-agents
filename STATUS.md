@@ -25,9 +25,10 @@ Next: independent review; then, only on the owner's word, an evaluation on at le
 Radar trial scripts (2026-12-28): **proposed**, in `research_prototypes/radar/`, imported by nothing. `compare_fields` replays
 stored answers with fields derived by code; `deepseek_trial` makes one measured DeepSeek call over five articles on a
 throwaway copy, at most $0.30 in the worst case, booked in a record of its own (`~/radar-trials/spend.jsonl`), not in the
-system's database. Tested on made-up data and a local stand-in server; not yet run on real data, no paid call made. Found on the
-way: the `api` executor does not send the JSON schema and does not record cached and thinking tokens. Next: independent
-review, then the owner's trial on the Air.
+system's database. First paid trial (owner, on the Air, five articles): **0 of 5 usable**, the answer was cut at 64,000 tokens, 59,198 of them
+thinking; 209 s, $0.04 by balance. `--no-thinking` added for the next trial, tested on made-up data only. Found on the way: the
+`api` executor does not send the JSON schema and does not record cached and thinking tokens. Next: the owner repeats the same
+five articles without thinking, at most 16,000 tokens.
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed

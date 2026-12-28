@@ -7,6 +7,7 @@
     --db FILE              read the articles from this database instead of the system's
     --out DIR              where the throwaway copy goes (default: a new folder under the system's temporary folder)
     --max-tokens N         room for thinking and answer together (default: ai.max_tokens in settings.yaml, or what fits the ceiling)
+    --no-thinking          turn DeepSeek's thinking mode off (it is on by default); the whole limit is then for the answer
     --ledger FILE          where the trials' own spend is kept (default: ~/radar-trials/spend.jsonl)
 
 The database is opened read-only. The chosen articles, my tags and my name decisions are copied into a new database in the
@@ -86,8 +87,8 @@ def system_prompt() -> str:
 class OneCall(executors.ApiExecutor):
     """Sends one request in its life. The raw answer is on disk before anything reads it."""
 
-    def __init__(self, client, entry: dict, out: Path):
-        self.client, self.entry, self.out = client, entry, out
+    def __init__(self, client, entry: dict, out: Path, thinking: bool = True):
+        self.client, self.entry, self.out, self.thinking = client, entry, out, thinking
         self.sent = False
         self.seconds: float | None = None
         self.usage: dict = {}
@@ -104,10 +105,12 @@ class OneCall(executors.ApiExecutor):
             raise executors.NotSent("this trial makes one call only")
         self.sent = True
         began = time.monotonic()
+        # api-docs.deepseek.com/guides/thinking_mode: on unless the request says this
+        more = {} if self.thinking else {"extra_body": {"thinking": {"type": "disabled"}}}
         try:
             got = self.client.chat.completions.create(
                 model=self.entry["model"], max_tokens=max_tokens,
-                messages=[{"role": "system", "content": system_prompt()}, {"role": "user", "content": payload}])
+                messages=[{"role": "system", "content": system_prompt()}, {"role": "user", "content": payload}], **more)
         except openai.APIStatusError as error:
             raise executors.Failed(f"HTTP {error.status_code}") from error
         except openai.APIConnectionError as error:
@@ -354,6 +357,8 @@ def measured(one: OneCall, count: int, before: dict, after: dict, waited: int, o
              f"Time of the call: {one.seconds or 0:.1f} s",
              f"Input tokens: {show('input')} (from cache: {show('cached')})",
              f"Output tokens: {show('output')} (thinking: {show('thinking')})"]
+    if not one.thinking and used.get("thinking"):
+        lines.append("WARNING: thinking was turned off, but DeepSeek reports thinking tokens: this is not a run without thinking.")
     if used.get("input") is not None and used.get("output") is not None:
         total = used["input"] + used["output"]
         lines.append(f"Total: {total:,} tokens, {total / count:,.0f} an article")
@@ -389,6 +394,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--db", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--max-tokens", type=int)
+    parser.add_argument("--no-thinking", action="store_true", help="turn DeepSeek's thinking mode off")
     parser.add_argument("--ledger", type=Path, default=LEDGER)
     args = parser.parse_args(argv)
     if args.ids is not None and (len(set(args.ids)) != len(args.ids) or not 1 <= len(args.ids) <= ARTICLES):
@@ -419,6 +425,7 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
         print(f"Model: {entry['model']} · one call · {len(items)} article(s) in one batch · {len(payload):,} characters of articles")
         for item in items:
             print(f"  {item['id']} · {item['day'] or '-'} · {len(item['source']):,} characters · {(item['title'] or '')[:70]}")
+        print(f"Thinking: {'off' if args.no_thinking else 'on (the default)'} · answer limit {limit:,} tokens")
         print(f"Worst case: ${most:.3f}, ceiling ${MAX_USD:.2f} (peak price, the whole answer limit of {limit:,} tokens used)")
         print(f"Earlier trials: ${ledger.spent():.5f} in all ({ledger.path})")
         if busy := running(system_db):
@@ -438,7 +445,7 @@ def trial(args, make_client=openai.OpenAI, read=balance, sleep=time.sleep, secli
                 raise Refused(f"{out} already holds a trial")
             target = throwaway(source, out / "trial.sqlite", [item["id"] for item in items])
             client = make_client(api_key=key, base_url=BASE, timeout=float(config.settings()["ai"]["timeout_s"]), max_retries=0)
-            return _paid(OneCall(client, entry, out), target, items, settings, most, ledger, key, before, read, sleep, seclist)
+            return _paid(OneCall(client, entry, out, not args.no_thinking), target, items, settings, most, ledger, key, before, read, sleep, seclist)
     finally:
         source.close()
 
@@ -488,7 +495,7 @@ def _paid(one: OneCall, target, items, settings, most, ledger, key, before, read
     (out / "claims.txt").write_text("\n".join(claims) + "\n", encoding="utf-8")
     (out / "result.json").write_text(json.dumps({
         "trial": trial_id, "asked_at": since, "articles": [item["id"] for item in items], "model": model, "served": one.served,
-        "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "worst_case_usd": most, "list_price_peak_usd": cost,
+        "thinking": one.thinking, "finish": one.finish, "seconds": one.seconds, "tokens": one.usage, "worst_case_usd": most, "list_price_peak_usd": cost,
         "balance_before": before, "balance_after": after, "problem": problem}, default=str, ensure_ascii=False, indent=1),
         encoding="utf-8")
     target.close()
