@@ -1,0 +1,208 @@
+"""What the digest says, on the three made-up days and on a few edge days."""
+
+import sqlite3
+
+import pytest
+
+from shared import clock
+from shared.radar import digest
+from shared.radar.digest import developments, source
+from shared.radar.digest.options import Options
+from shared.radar.digest.render import length, render
+from tests.radar.digest import scenarios
+from tests.radar.digest.scenarios import DAY, NOW, at, job, post, scan
+from tests.radar.helpers import SECRET_BODY
+
+
+def built(db, previous_failed=False, **options):
+    db.commit()
+    chosen = Options(**options)
+    conn = source.connect()
+    try:
+        return digest.build(conn, DAY, NOW, chosen, previous_failed)
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def clocks(monkeypatch):
+    return scenarios.Clock(monkeypatch)
+
+
+def topic(found, group, label):
+    return next(t for t in found.topics.groups[group] if t.label == label)
+
+
+def test_normal_day(db, monkeypatch):
+    scenarios.normal(db, monkeypatch)
+    found = built(db)
+    c = found.collection
+    assert (c.verdict, c.expected, c.confirmed, c.new, c.cut, c.analysed, c.analysable) == ("ok", 3, 3, 9, 1, 8, 8)
+    copper = topic(found, "commodity", "Bakır")
+    assert (copper.articles, copper.events, copper.change) == (4, 2, "up")     # two strike posts are one event
+    assert (topic(found, "commodity", "Nikel").articles, topic(found, "commodity", "Nikel").events_partial) == (2, True)
+    first = found.findings.developments[0]
+    assert first.title == "Kurgu Madencilik bakır üretimini durdurdu" and first.articles == 2
+    assert first.sources[0].url.endswith("/ornek-1/")                          # the post of the leading claim comes first
+    assert all(d.confidence in ("düşük", "orta") for d in found.findings.developments)
+    assert [m[:2] for m in found.findings.moves] == [("Bakır", "↓")]
+    assert found.findings.closes[0][:2] == ("Brent", 71.9)
+
+
+def test_a_price_that_only_moved_is_no_development_and_a_forecast_is_no_pressure(db, monkeypatch):
+    scenarios.normal(db, monkeypatch)
+    found = built(db).findings
+    assert not any("geri çekilme" in d.title for d in found.developments)
+    assert "Petrol" not in [name for name, _ in found.pressure]                # only a forecast spoke about oil
+    assert "Nikel" not in [name for name, _ in found.pressure]                 # planned, not happened
+    assert [who for who, _, _ in found.forecasts] == ["Örnek Bank"]
+
+
+def test_geopolitical_day_shows_the_other_side_once(db, monkeypatch):
+    scenarios.geopolitical(db, monkeypatch)
+    found = built(db)
+    listed = found.findings.developments
+    halt = listed[0]
+    assert halt.title.startswith("Kurgu Boğazı") and halt.articles == 3
+    assert halt.counter.url.endswith("/ornek-5/") and "ters yönde haber" in halt.against[0]
+    assert "Kuzey kanalından yükleme yeniden başladı" not in [d.title for d in listed]
+    assert "Ham petrole yeni yaptırım önerisi" in [d.title for d in listed]
+    assert len(listed) == 5 and found.findings.hidden == 1
+    assert dict(found.findings.pressure)["Petrol"]["supply"][0] == "↑↓"        # never netted into one direction
+    assert "Petrol" not in [name for name, _ in found.findings.hypotheses]     # and no hypothesis from a contradiction
+
+
+def test_repetition_cannot_outrank_substance():
+    weak = {"effect": "none", "cause": "other", "state": None, "attribution": "fact", "source_class": "none",
+            "value_text": None, "verdict": "accepted", "subjects": [], "reasons": []}
+    strong = {**weak, "effect": "supply_down", "cause": "disruption", "state": "happened", "source_class": "primary",
+              "subjects": [{"type": "commodity", "key": "commodity:copper", "evidence": "quote"}]}
+    assert developments._score([weak], 50, False) < developments.MIN_SCORE < developments._score([strong], 1, False)
+    assert developments._score([weak], 50, False) - developments._score([weak], 1, False) == 2
+
+
+def test_failed_day(db, monkeypatch):
+    scenarios.failed(db, monkeypatch)
+    found = built(db, previous_failed=True)
+    c = found.collection
+    assert c.verdict == "partial" and not c.complete_picture
+    assert (c.expected, c.slots["partial"], c.slots["failed"], c.slots["missing"]) == (3, 1, 1, 1)
+    assert c.failed_runs == {"eye": 1, "radar-sync": 1} and c.sync_stale and c.ai_paused_until
+    assert c.processing[("summary", "failed")] == 1
+    assert not found.findings.developments
+    assert [title for title, _ in found.findings.headlines] == ["Alüminyuma ek gümrük vergisi gündemde",
+                                                                "Bakır madeninde grev kararı"]
+    text = render(found, Options())
+    assert "Dünkü özet teslim edilemedi" in text and "Analiz olmadığı için" in text and "olay ?" in text
+
+
+def test_passes_without_a_slot_are_unknown_not_missing_and_not_confirmed(db, clocks):
+    clocks.set(at(26, 13))
+    scan(db, job(db, "eye", at(26, 13)), None, day=26)
+    clocks.set(at(27, 13))
+    scan(db, job(db, "eye", at(27, 13)), None)
+    clocks.set(None)
+    post(db, 1, "Not.", title="Bir not")
+    c = built(db).collection
+    assert (c.verdict, c.slots["unknown"], c.slots["missing"], c.confirmed, c.unlabelled) == ("unverified", 3, 0, 0, 1)
+    assert "Saat etiketi olmayan" in render(built(db), Options())
+
+
+def test_nothing_ever_recorded_is_unknown_and_not_no_news(db):
+    found = built(db)
+    assert found.collection.verdict == "unknown" and found.collection.slots["unknown"] == 3
+    text = render(found, Options())
+    assert "bilinmiyor" in text and "“haber yok” demek değil" in text
+
+
+def test_a_tracked_day_without_a_pass_is_down(db, clocks):
+    clocks.set(at(25, 13))
+    scan(db, job(db, "eye", at(25, 13)), "13:00", day=25)
+    clocks.set(None)
+    c = built(db).collection
+    assert c.verdict == "down" and c.slots["missing"] == 3
+
+
+def test_without_enrichment_the_digest_still_says_what_it_can(db, monkeypatch, clocks):
+    scenarios.switches(monkeypatch, enrich_on=False, sync_on=False)
+    scenarios.tags(db)
+    clocks.set(at(27, 13))
+    scan(db, job(db, "eye", at(27, 13)), "13:00")
+    clocks.set(None)
+    post(db, 1, "Grev.", title="Bakır madeninde grev", tags=["Bakır"])
+    text = render(built(db), Options())
+    assert "Analiz: kapalı" in text and "ANALİZ EDİLMEMİŞ BAŞLIKLAR" in text and "Senkron kapalı" in text
+    assert "karşılaştırma için yeterli veri yok" in text and "▲" not in text
+
+
+def test_no_article_falls_between_two_digests(db):
+    post(db, 1, "a", day=26, hour=20, title="before the cut")
+    post(db, 2, "b", day=26, hour=22, title="after the cut")
+    post(db, 3, "c", day=27, hour=22, title="tomorrow")
+    db.commit()
+    conn = source.connect()
+    try:
+        today = source.window(DAY, "21:00", NOW)
+        assert [a.title for a in source.articles(conn, today.start, today.end)] == ["after the cut"]
+        assert [a.title for a in source.articles(conn, today.back(1).start, today.back(1).end)] == ["before the cut"]
+    finally:
+        conn.close()
+
+
+def test_the_window_follows_the_configured_time():
+    early = source.window(DAY, "18:30", NOW)
+    assert clock.local(early.start).strftime("%d %H:%M") == "26 18:30" and clock.local(early.end).strftime("%d %H:%M") == "27 18:30"
+
+
+@pytest.mark.parametrize("sql", ["SELECT full_text FROM articles", "SELECT * FROM stocks", "SELECT error FROM runs",
+                                 "SELECT close FROM prices", "DELETE FROM articles", "UPDATE runs SET status = 'ok'"])
+def test_the_reading_connection_refuses_everything_else(db, sql):
+    conn = source.connect()
+    try:
+        with pytest.raises(sqlite3.DatabaseError):
+            conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_no_article_text_reaches_the_message_and_it_fits(db, monkeypatch):
+    scenarios.normal(db, monkeypatch)
+    db.execute("UPDATE articles SET full_text = ?", (SECRET_BODY,))
+    text = render(built(db), Options())
+    assert SECRET_BODY not in text and length(text) <= 4096
+
+
+def test_building_writes_nothing(db, monkeypatch):
+    scenarios.normal(db, monkeypatch)
+    db.commit()
+    before = db.execute("PRAGMA data_version").fetchone()[0]
+    render(built(db), Options())
+    assert db.execute("PRAGMA data_version").fetchone()[0] == before
+
+
+def test_one_commodity_takes_at_most_two_places_and_top_is_honoured(db, monkeypatch):
+    scenarios.geopolitical(db, monkeypatch)
+    found = built(db, top=8)                                  # the third oil event stays out, and is counted
+    assert [d.commodity for d in found.findings.developments].count("crude oil") == developments.PER_COMMODITY
+    assert len(found.findings.developments) == 5 and found.findings.hidden == 1
+    assert len(built(db, top=3).findings.developments) == 3
+    monkeypatch.setattr(developments, "PER_COMMODITY", 8)     # without that cap, a top above five is not cut back to five
+    more = built(db, top=8)
+    text = render(more, Options(top=8, max_length=20_000))
+    assert len(more.findings.developments) == 6
+    assert "İNCELENMEYE DEĞER 6 GELİŞME" in text and "gelişme daha" not in text
+
+
+def test_a_concluded_claim_is_never_a_price_move_a_pressure_or_a_development(db, monkeypatch):
+    scenarios.switches(monkeypatch)
+    scenarios.tags(db)
+    driver, move = "Uydurma bir sonuç cümlesi.", "Uydurma bir fiyat cümlesi."
+    post(db, 1, driver, title="Bakır notu", tags=["Bakır"])
+    post(db, 2, move, title="Nikel notu", tags=["Nikel"])
+    scenarios.analyse(db, {
+        driver: scenarios.said(driver, "copper", reading="inferred", source_class="primary", value_text="yüzde 5"),
+        move: scenarios.said(move, "nickel", kind="observation", effect="none", cause=None, metric="price", reading="inferred"),
+    }, at(27, 20, 30))
+    found = built(db).findings
+    assert found.moves == [] and found.pressure == [] and found.hypotheses == []
+    assert found.developments == []
