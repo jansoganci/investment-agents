@@ -28,8 +28,8 @@ Made on 2026-12-27 by hand through the Cloudflare connector, and read back.
 
 | Resource | State |
 |---|---|
-| D1 `radar-prod` (`574dbf99-484c-4be9-80f6-93fd1a21471f`, region EEUR) | `0001_init.sql` applied and recorded in `d1_migrations`; schema fingerprint equals the file; no record |
-| Worker `radar-ingest` | the four modules of `src/`, same hashes as `main`; bound to `radar-prod`; `ACCESS_*` set |
+| D1 `radar-prod` (`574dbf99-484c-4be9-80f6-93fd1a21471f`, region EEUR) | `0001_init.sql` and, since 2026-12-28, `0002_enrichment.sql` ([radar.v2](RADAR_EXPORT_V2.md#production-record-2026-12-28)) applied and recorded in `d1_migrations` |
+| Worker `radar-ingest` | since 2026-12-28 the combined `radar.v1` + `radar.v2` entry, the eight modules of `src/`, same hashes as `main`; bound to `radar-prod`; `ACCESS_*` set |
 | Service token `radar-prod` | made by me, entered on the Air by me; expires 2027-12-27; never used yet |
 | Access application `radar-ingest` | one Service Auth policy admitting only that token; no Allow or Bypass; 401 on failure |
 | Host name `radar-ingest.truecost.lol` | custom domain, attached after the three above read back correctly; no route, `workers.dev`, preview URL or cron |

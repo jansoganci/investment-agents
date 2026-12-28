@@ -3,9 +3,9 @@
 What the AI enrichment found, projected into the cloud copy for the frontend. News itself stays `radar.v1`
 ([RADAR_CONTRACT.md](RADAR_CONTRACT.md), [RADAR_SYNC.md](RADAR_SYNC.md)); `radar.v2` only adds beside it.
 
-**State (2026-12-28): wired into the code and tested locally with made-up data; off; not deployed.** No cloud resource was
-changed and nothing ran on the Air. The D1 tables and the `radar.v2` routes are not on Cloudflare until the
-[rollout](#rollout) is done.
+**State (2026-12-28): on Cloudflare, sending off.** The D1 tables are on `radar-prod` and the combined Worker is deployed
+([rollout](#rollout) steps 2 and 3). Nothing has been sent: the tables are empty, the Air still runs the earlier code, both
+switches are off and Decision Desk has no binding.
 
 Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables) · [Records](#records) ·
 [Queries](#queries) · [Synchronization](#synchronization) · [Switches and commands](#switches-and-commands) ·
@@ -40,8 +40,8 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
 
 ## Tables
 
-D1, [`cloud/radar-ingest/migrations/0002_enrichment.sql`](../cloud/radar-ingest/migrations/0002_enrichment.sql) (not yet applied
-to `radar-prod`).
+D1, [`cloud/radar-ingest/migrations/0002_enrichment.sql`](../cloud/radar-ingest/migrations/0002_enrichment.sql) (applied to `radar-prod`
+on 2026-12-28).
 
 | Table | One row per | Key | Read it for |
 |---|---|---|---|
@@ -319,7 +319,8 @@ of 2026-12-27. Read it again before the rollout.
 
 ## Rollout
 
-Each step is its own approval. **None is done.**
+Each step is its own approval. **Done: 2 and 3** (2026-12-28, before step 1: both only add, and the guard keeps `radar.v2`
+back until step 1 is done).
 
 1. **Finish the `radar.v1` first fill** (by hand, [RADAR_SYNC.md](RADAR_SYNC.md#first-fill)). Until a sync is committed as
    complete, the guard sends nothing of `radar.v2`.
@@ -341,6 +342,25 @@ Each step is its own approval. **None is done.**
 
 `radar.v2` shows something only if enrichment runs on the Air (`radar.enrich`, off; [RADAR_ENRICHMENT.md](RADAR_ENRICHMENT.md)).
 This branch does not turn it on and makes no AI call.
+
+### Production record, 2026-12-28
+
+Steps 2 and 3, from `main` at `c767087`, through the Cloudflare connector. No subscription or paid service was touched.
+
+| | |
+|---|---|
+| Recovery point (D1 Time Travel bookmark, 11:34 UTC, before the migration; 7 days on Free) | `0000000b-00000000-0000514f-a158671189b13662e2e3acad1a345819` |
+| Worker version before | `ca8007a2-47f3-4cba-94d9-214b05a1497a` |
+| Worker version now (deployment `29a969de-9dce-4846-99d5-241ed85b10ab`) | `381383ba-16cd-4435-8cad-856782097aec` |
+| Migration | `0002_enrichment.sql`, one batch, 29 rows written, recorded at 11:35:23 UTC |
+| `radar.v1` data | 1,940 items, 7,488 entities, 2 syncs, 194 batches: every row of every `radar.v1` table as before (fingerprints) |
+| Schema | `radar.v1` objects unchanged; the new ones equal the file; `quick_check` ok, no foreign key error |
+| Deployed code | the 8 modules equal `main` (hashes) |
+| Settings | the 5 bindings, custom domain, `workers.dev` and previews off, no cron, Access policy: as before |
+| From outside | 7 requests without a valid identity (GET and POST, both versions, fake token, forged JWT): all 401 by Access |
+
+**Not tested in production:** a request with the real service token (its secret is only on the Air), so the new code has not
+answered a request there yet. `sync --target prod --verify` on the Air does that and reads only.
 
 ## Rollback
 

@@ -4,7 +4,8 @@ Newest first. Each entry has a status: `active`, or `superseded` with a link to 
 
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 
-Status: active (approved; pull request open, not merged; nothing applied or deployed). Reason: what the enrichment found should
+Status: active (approved; merged; migration 0002 and the combined Worker applied to Cloudflare on 2026-12-28 by my
+approval; sending off). Reason: what the enrichment found should
 reach the frontend without ever putting the news copy, privacy or the free limits at risk. Scope:
 [integration and rollout](docs/RADAR_EXPORT_V2.md#integration).
 
