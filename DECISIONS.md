@@ -15,6 +15,9 @@ Status: active (my revision of the proposed "earlier paragraph" rule; implemente
 No fixed paragraph distance. A link needs written support, one compatible candidate of the right type, and no competing one
 or change of topic; when ambiguous, code abstains. Explicit mention, coreference, implicit subject and economic inference are
 kept apart. The model proposes, code checks. An unresolved case is kept and not put to me.
+Also approved (implementation choices): a name written only after the passage is not linked back; an implicit subject needs a
+single candidate in the whole post; a title can be the support; only candidates code knows (tags, the Eye's list, the model's
+answer) can compete.
 Scope: [linking](docs/RADAR_EXTRACT_V4.md#4-linking-a-claim-to-a-name-written-elsewhere).
 
 ## 2026-12-28 | E1a: `extract.v4`, the model says what changed and whose measure it is
