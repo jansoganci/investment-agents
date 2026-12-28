@@ -1,0 +1,546 @@
+{
+ "batches": [
+  {
+   "contract": "radar.v2",
+   "batch_id": "109012d022db51b0c6461452988cdf7f",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "events": [
+    {
+     "id": "ev_00000000000000000001",
+     "day": "2026-12-27",
+     "first_day": "2026-12-26",
+     "first_article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+     "confidence": "high",
+     "uncertainty": {
+      "articles": 2,
+      "sources": 1,
+      "counted_signals": 4,
+      "uncounted_signals": 3,
+      "flagged_claims": 0,
+      "truncated": false
+     },
+     "articles": [
+      {
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+       "relation": "first",
+       "decided_by": "code"
+      },
+      {
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000002",
+       "relation": "development",
+       "decided_by": "model"
+      }
+     ],
+     "related": [
+      "ev_00000000000000000002"
+     ],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      },
+      {
+       "type": "company",
+       "key": "company:name:kurgu-madencilik",
+       "label": "Kurgu Madencilik",
+       "role": "direct",
+       "evidence": "context"
+      }
+     ],
+     "claims": [
+      {
+       "claim": 1,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+       "kind": "driver",
+       "attribution": "fact",
+       "state": "happened",
+       "reading": "stated",
+       "effect": "supply_down",
+       "cause": "disruption",
+       "metric": "supply_volume",
+       "change": "down",
+       "happened_on": "2026-12-26",
+       "verdict": "accepted",
+       "flags": []
+      },
+      {
+       "claim": 3,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000002",
+       "kind": "driver",
+       "attribution": "fact",
+       "state": "happened",
+       "reading": "stated",
+       "effect": "supply_down",
+       "cause": "disruption",
+       "metric": "supply_volume",
+       "change": "down",
+       "happened_on": null,
+       "verdict": "accepted",
+       "flags": []
+      },
+      {
+       "claim": 4,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000002",
+       "kind": "driver",
+       "attribution": "fact",
+       "state": "happened",
+       "reading": "stated",
+       "effect": "inventory_down",
+       "cause": "disruption",
+       "metric": "inventory",
+       "change": "down",
+       "happened_on": null,
+       "verdict": "accepted",
+       "flags": []
+      },
+      {
+       "claim": 5,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000002",
+       "kind": "driver",
+       "attribution": "fact",
+       "state": "planned",
+       "reading": "stated",
+       "effect": "demand_up",
+       "cause": "capacity",
+       "metric": "demand_volume",
+       "change": "up",
+       "happened_on": null,
+       "verdict": "accepted",
+       "flags": []
+      }
+     ],
+     "signals": [
+      {
+       "family": "inventory_pressure",
+       "entity": "commodity:copper",
+       "metric": "price",
+       "direction": "positive",
+       "status": "confirmed",
+       "counted": true,
+       "basis": "rule",
+       "via": "inventory",
+       "confidence": "high",
+       "claims": [
+        4
+       ]
+      },
+      {
+       "family": "reported",
+       "entity": "commodity:copper",
+       "metric": "supply_volume",
+       "direction": "negative",
+       "status": "confirmed",
+       "counted": true,
+       "basis": "reported",
+       "via": null,
+       "confidence": "high",
+       "claims": [
+        1,
+        3
+       ]
+      },
+      {
+       "family": "supply_pressure",
+       "entity": "commodity:copper",
+       "metric": "price",
+       "direction": "positive",
+       "status": "confirmed",
+       "counted": true,
+       "basis": "rule",
+       "via": "supply",
+       "confidence": "high",
+       "claims": [
+        1,
+        3
+       ]
+      },
+      {
+       "family": "reported",
+       "entity": "company:name:kurgu-madencilik",
+       "metric": "supply_volume",
+       "direction": "negative",
+       "status": "confirmed",
+       "counted": true,
+       "basis": "reported",
+       "via": null,
+       "confidence": "high",
+       "claims": [
+        1
+       ]
+      },
+      {
+       "family": "unconfirmed",
+       "entity": "commodity:copper",
+       "metric": "price",
+       "direction": "positive",
+       "status": "planned",
+       "counted": false,
+       "basis": "rule",
+       "via": "demand",
+       "confidence": "medium",
+       "claims": [
+        5
+       ]
+      },
+      {
+       "family": "hypothesis",
+       "entity": "group:producers:copper",
+       "metric": "selling_price",
+       "direction": "positive",
+       "status": "hypothesis",
+       "counted": false,
+       "basis": "hypothesis",
+       "via": "supply",
+       "confidence": "low",
+       "claims": [
+        1,
+        3
+       ]
+      },
+      {
+       "family": "hypothesis",
+       "entity": "group:users:copper",
+       "metric": "input_cost",
+       "direction": "negative",
+       "status": "hypothesis",
+       "counted": false,
+       "basis": "hypothesis",
+       "via": "supply",
+       "confidence": "low",
+       "claims": [
+        1,
+        3
+       ]
+      }
+     ],
+     "rules_version": 3,
+     "analyzed_at": "2026-12-27T11:00:00Z"
+    }
+   ],
+   "analyses": [
+    {
+     "article_id": "0000000000000000000000000000000000000000000000000000000000000005",
+     "day": "2026-12-27",
+     "status": "waiting_link",
+     "stale": false,
+     "analyzed_at": "2026-12-27T11:03:00Z",
+     "attempted_at": "2026-12-27T11:03:00Z",
+     "article_kind": "driver",
+     "prompt_version": 3,
+     "schema_version": 3,
+     "counts": {
+      "accepted": 0,
+      "flagged": 1,
+      "rejected": 0
+     },
+     "events": [],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      }
+     ],
+     "claims": [
+      {
+       "claim": 7,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000005",
+       "kind": "driver",
+       "attribution": "fact",
+       "state": "happened",
+       "reading": "stated",
+       "effect": "supply_up",
+       "cause": "capacity",
+       "metric": "supply_volume",
+       "change": "up",
+       "happened_on": null,
+       "verdict": "flagged",
+       "flags": [
+        "input_cut"
+       ]
+      }
+     ],
+     "signals": [],
+     "truncated": false
+    },
+    {
+     "article_id": "0000000000000000000000000000000000000000000000000000000000000004",
+     "day": "2026-12-27",
+     "status": "failed",
+     "stale": false,
+     "analyzed_at": null,
+     "attempted_at": "2026-12-27T11:02:00Z",
+     "article_kind": null,
+     "prompt_version": null,
+     "schema_version": null,
+     "counts": {
+      "accepted": 0,
+      "flagged": 0,
+      "rejected": 0
+     },
+     "events": [],
+     "entities": [],
+     "claims": [],
+     "signals": [],
+     "truncated": false
+    },
+    {
+     "article_id": "0000000000000000000000000000000000000000000000000000000000000003",
+     "day": "2026-12-27",
+     "status": "analyzed",
+     "stale": false,
+     "analyzed_at": "2026-12-27T11:01:00Z",
+     "attempted_at": "2026-12-27T11:01:00Z",
+     "article_kind": "price_only",
+     "prompt_version": 3,
+     "schema_version": 3,
+     "counts": {
+      "accepted": 1,
+      "flagged": 0,
+      "rejected": 0
+     },
+     "events": [],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      }
+     ],
+     "claims": [
+      {
+       "claim": 6,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000003",
+       "kind": "observation",
+       "attribution": "fact",
+       "state": "happened",
+       "reading": "stated",
+       "effect": "none",
+       "cause": null,
+       "metric": "price",
+       "change": "down",
+       "happened_on": null,
+       "verdict": "accepted",
+       "flags": []
+      }
+     ],
+     "signals": [
+      {
+       "family": "observed",
+       "entity": "commodity:copper",
+       "metric": "price",
+       "direction": "negative",
+       "status": "confirmed",
+       "counted": true,
+       "basis": "observed",
+       "via": null,
+       "confidence": "high",
+       "claims": [
+        6
+       ]
+      }
+     ],
+     "truncated": false
+    },
+    {
+     "article_id": "0000000000000000000000000000000000000000000000000000000000000002",
+     "day": "2026-12-27",
+     "status": "analyzed",
+     "stale": false,
+     "analyzed_at": "2026-12-27T11:00:00Z",
+     "attempted_at": "2026-12-27T11:00:00Z",
+     "article_kind": "driver",
+     "prompt_version": 3,
+     "schema_version": 3,
+     "counts": {
+      "accepted": 3,
+      "flagged": 0,
+      "rejected": 0
+     },
+     "events": [
+      "ev_00000000000000000001"
+     ],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      }
+     ],
+     "claims": [],
+     "signals": [],
+     "truncated": false
+    }
+   ],
+   "remove": {
+    "events": [],
+    "analyses": []
+   }
+  },
+  {
+   "contract": "radar.v2",
+   "batch_id": "8c65c04c8d7a087da47a19406dbfce3f",
+   "generated_at": "2026-12-27T18:00:00Z",
+   "window": {
+    "days": 90,
+    "from": "2026-09-29",
+    "to": "2026-12-27"
+   },
+   "events": [
+    {
+     "id": "ev_00000000000000000002",
+     "day": "2026-12-26",
+     "first_day": "2026-12-26",
+     "first_article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+     "confidence": "low",
+     "uncertainty": {
+      "articles": 1,
+      "sources": 1,
+      "counted_signals": 0,
+      "uncounted_signals": 1,
+      "flagged_claims": 0,
+      "truncated": false
+     },
+     "articles": [
+      {
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+       "relation": "first",
+       "decided_by": "code"
+      }
+     ],
+     "related": [
+      "ev_00000000000000000001"
+     ],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      }
+     ],
+     "claims": [
+      {
+       "claim": 2,
+       "article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+       "kind": "statement",
+       "attribution": "forecast",
+       "state": "forecast",
+       "reading": "stated",
+       "effect": "none",
+       "cause": null,
+       "metric": "price",
+       "change": "up",
+       "happened_on": null,
+       "verdict": "accepted",
+       "flags": []
+      }
+     ],
+     "signals": [
+      {
+       "family": "forecast",
+       "entity": "commodity:copper",
+       "metric": "price",
+       "direction": "positive",
+       "status": "forecast",
+       "counted": false,
+       "basis": "reported",
+       "via": null,
+       "confidence": "low",
+       "claims": [
+        2
+       ]
+      }
+     ],
+     "rules_version": 3,
+     "analyzed_at": "2026-12-26T11:00:00Z"
+    }
+   ],
+   "analyses": [
+    {
+     "article_id": "0000000000000000000000000000000000000000000000000000000000000001",
+     "day": "2026-12-26",
+     "status": "analyzed",
+     "stale": false,
+     "analyzed_at": "2026-12-26T11:00:00Z",
+     "attempted_at": "2026-12-26T11:00:00Z",
+     "article_kind": "driver",
+     "prompt_version": 3,
+     "schema_version": 3,
+     "counts": {
+      "accepted": 2,
+      "flagged": 0,
+      "rejected": 0
+     },
+     "events": [
+      "ev_00000000000000000001",
+      "ev_00000000000000000002"
+     ],
+     "entities": [
+      {
+       "type": "commodity",
+       "key": "commodity:copper",
+       "label": "copper",
+       "role": "subject",
+       "evidence": "quote"
+      },
+      {
+       "type": "company",
+       "key": "company:name:kurgu-madencilik",
+       "label": "Kurgu Madencilik",
+       "role": "direct",
+       "evidence": "context"
+      }
+     ],
+     "claims": [],
+     "signals": [],
+     "truncated": false
+    }
+   ],
+   "remove": {
+    "events": [],
+    "analyses": []
+   }
+  }
+ ],
+ "commit": {
+  "contract": "radar.sync.v2",
+  "sync_id": "2026-12-27T18:00:00Z",
+  "complete": true,
+  "window": {
+   "days": 90,
+   "from": "2026-09-29",
+   "to": "2026-12-27"
+  },
+  "batches": 2,
+  "records": 7,
+  "health": {
+   "last_analyzed_at": "2026-12-27T11:03:00Z",
+   "analyzed": 3,
+   "waiting_link": 1,
+   "failed": 1,
+   "no_text": 0,
+   "pending": 0,
+   "not_analyzed": 0,
+   "paused_until": null,
+   "rules_version": 3,
+   "prompt_version": 3,
+   "schema_version": 3
+  }
+ }
+}
