@@ -63,7 +63,8 @@ The model judges meaning; code only applies what follows from the answers. No ne
 **Subtypes.** A development is stored at its most specific level: the claim keeps `product` under its parent commodity, so it
 is found there, and nothing of it is carried or weighted into the parent's signals. Code never joins claims of different
 products, markets or comparisons into one event by itself. In the digest such a claim is named with its product, does not get
-the score of a whole-commodity driver, and says it is not carried to the commodity. A **regional market** is not a subtype:
+the score of a whole-commodity driver, and says it is not carried to the commodity. Price moves and pressure lines in the
+digest are named and grouped by market and comparison period too. A **regional market** is not a subtype:
 it is the same commodity, counted, and kept apart from a market that points the other way.
 
 **Scope** (`impacts.py`, rules version 4). Claims of one row that differ in product, market or comparison **and point
@@ -163,4 +164,5 @@ Synthetic tests (`tests/radar/test_v4.py`) show what code does with an answer. T
 - A clause-level quote helps the frozen wording rules; a whole sentence with a future clause can still downgrade a fact.
 - A subtype signal is lost to the parent's columns even when it does say something about the asset.
 - `market` is compared as written (after the region table): "Europe" and "European Union" are two markets.
-- `period_text` is kept but not used to separate rows; only `compared_to` is.
+- `period_text` is kept but not used to separate rows; only `compared_to` is. A weekly and a monthly change are both
+  `previous_period` and still share a label and a line.

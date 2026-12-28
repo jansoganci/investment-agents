@@ -2,6 +2,7 @@
 what code does with an answer, never how well a model reads. No model, no network, a throwaway database."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -584,3 +585,43 @@ def test_an_agency_that_only_reports_is_no_rival_company(db, monkeypatch, on):
                                                                  "source_analyst")])
     found = extracted(db, monkeypatch, body, company(), reported)
     assert found[0]["subjects"][0]["reference"] == "coreference"
+
+
+# --- a weekly and a yearly observation in the Telegram digest -----------------------------------------------------------
+
+WEEK = "Alüminyum fiyatı geçen haftaya göre yüzde 2 arttı."
+YEAR = "Alüminyum fiyatı geçen yıla göre yüzde 9 arttı."
+
+
+def digest_signals(db):
+    found = developments.Findings()
+    developments._signals(db, None, [SimpleNamespace(id=1)], found)
+    return found
+
+
+def test_the_digest_keeps_the_price_moves_of_two_periods_apart(db, monkeypatch, on, assets):
+    def moved(quote, ref, value, compared_to):
+        return claim(quote, ref=ref, kind="observation", effect="none", cause=None, metric="price", change="up", anchor=None,
+                     value_text=value, compared_to=compared_to, subjects=[subject("aluminium", "Alüminyum")])
+
+    extracted(db, monkeypatch, f"{WEEK} {YEAR}", moved(WEEK, "c1", "yüzde 2", "previous_period"),
+              moved(YEAR, "c2", "yüzde 9", "year_earlier"))
+    assert [(name, value) for name, _, value, _ in digest_signals(db).moves] == [
+        ("Alüminyum (geçen yıla göre)", "yüzde 9"), ("Alüminyum (önceki döneme göre)", "yüzde 2")]
+
+
+def test_the_digest_keeps_the_pressure_of_two_periods_apart(db, monkeypatch, on, assets):
+    month = "Alüminyum talebi bir önceki aya göre azaldı."
+    year = "Alüminyum talebi geçen yılın aynı ayına göre arttı."
+    plain = "Bakır talebi de ağustosta arttı."
+
+    def wanted(quote, ref, change, compared_to, name="Alüminyum", canonical="aluminium"):
+        return claim(quote, ref=ref, effect=f"demand_{change}", metric="demand_volume", change=change, cause=None,
+                     compared_to=compared_to, subjects=[subject(canonical, name)])
+
+    extracted(db, monkeypatch, f"{month} {year} {plain}", wanted(month, "c1", "down", "previous_period"),
+              wanted(year, "c2", "up", "year_earlier"), wanted(plain, "c3", "up", None, "Bakır", "copper"))
+    found = digest_signals(db)
+    assert {name: columns["demand"][0] for name, columns in found.pressure} == {      # never "both ways" of one label
+        "Alüminyum (önceki döneme göre)": "↓", "Alüminyum (geçen yıla göre)": "↑", "Bakır": "↑"}
+    assert ("Alüminyum (geçen yıla göre)", "↑") in found.hypotheses

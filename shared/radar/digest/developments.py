@@ -100,13 +100,20 @@ def _commodities(claim: dict) -> list[str]:
 RELATION = {"subtype": "alt ürün", "input": "girdi", "derivative": "türev"}
 
 
-def _limited(name: str, claim: dict) -> str:
-    """The commodity's Turkish name, with the grade and the market the claim is about: each is a thing of its own."""
+PERIOD = {"previous_period": "önceki döneme göre", "year_earlier": "geçen yıla göre",
+          "year_to_date": "yıl başından bu yana", "forecast": "tahmine göre", "plan": "plana göre"}
+
+
+def _limited(name: str, claim: dict, measured: bool = False) -> str:
+    """The commodity's Turkish name, with the grade and the market the claim is about: each is a thing of its own. `measured`
+    = it labels a change, so the period it is compared with is part of the name too: a weekly and a yearly one are two."""
     limits = []
     if claim.get("product"):
         limits.append(words.clean(claim["product"], 30))
     if place := impacts.market(claim):
         limits.append(words.clean(aliases.REGIONS.get(place, ((), (place.title(),)))[1][0], 30))
+    if measured and (period := PERIOD.get(claim.get("compared_to"))):
+        limits.append(period)
     return f"{words.commodity(name)} ({', '.join(limits)})" if limits else words.commodity(name)
 
 
@@ -360,12 +367,13 @@ def _signals(conn, window, articles, out: Findings) -> None:
             continue
         if (status == "confirmed" and claim["kind"] == "observation" and claim["metric"] == "price" and len(names) == 1
                 and claim["change"] in ("up", "down", "unchanged") and not CONTRADICTED & set(claim["reasons"])):
-            label = _limited(names[0], claim)
+            label = _limited(names[0], claim, measured=True)
             moves[(label, claim["change"])] = (label, {"up": "↑", "down": "↓"}.get(claim["change"], "→"),
                                                   words.clean(claim["value_text"], 20) or None, claim["article_id"])
         if direction := _driver(claim):
             for name in names:
-                entry = pressure.setdefault(_limited(name, claim), {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
+                label = _limited(name, claim, measured=True)
+                entry = pressure.setdefault(label, {}).setdefault(claim["effect"].rsplit("_", 1)[0], (set(), set()))
                 entry[0].add(direction)
                 entry[1].add(member_of.get(claim["id"], f"claim:{claim['id']}"))
         if status in ("forecast", "allegation") and claim["quote"]:
