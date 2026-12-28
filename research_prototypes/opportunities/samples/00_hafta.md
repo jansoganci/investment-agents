@@ -8,8 +8,8 @@
 
 | Olay | Değişti mi | Pay | Süre | Fiyat | Karşı inceleme | Agent 3 | Neden |
 |---|---|---|---|---|---|---|---|
-| Veri merkezi siparişleri bellek, trafo, soğutma ve elektrikte talebi büyütüyor | Evet | %13.3 | Yapısal | Az hareket | Şimdilik ayakta · 4 alternatif sınanmadı | 3 / 5 | Tüm kapıları geçti |
 | Nadir toprak ihracatına lisans şartı getirildi | Evet | %20.0 | Yapısal | Kısmi hareket | Sınanamıyor (temel veri yok) · 2 alternatif sınanmadı | 1 / 3 | Tüm kapıları geçti |
+| Veri merkezi siparişleri bellek, trafo, soğutma ve elektrikte talebi büyütüyor | Evet | %13.3 | Yapısal | Bilinmiyor | Şimdilik ayakta · 4 alternatif sınanmadı | 3 / 5 | Tüm kapıları geçti |
 | Çin'de iç talep zayıf; çelik ihracatı sıçradı | Evet | %5.6 | Yapısal | Kısmi hareket | Şimdilik ayakta · 2 alternatif sınanmadı | 2 / 2 | Tüm kapıları geçti |
 | İzabe kapasitesi kapandı; alüminyum kutu maliyeti yükseliyor | Evet | %3.4 | Geçici | Kısmi hareket | Şimdilik ayakta · 2 alternatif sınanmadı | 3 / 3 | Tüm kapıları geçti |
 | Büyük bir bakır sahasında üretim durdu | Evet | %2.2 | Geçici | Kısmi hareket | Tez zayıfladı · 2 alternatif sınanmadı | 4 / 8 | Tüm kapıları geçti; karşı inceleme zayıflattı (6. bölüm) |

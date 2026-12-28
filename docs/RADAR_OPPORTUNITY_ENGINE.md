@@ -75,8 +75,11 @@ Six answers, each with its data and evidence ids. `unknown` is an answer; there 
 | Material? | yes · no · unknown | affected volume / market volume, same unit, both sourced |
 | Temporary or structural? | temporary · structural · unknown | only from a sourced duration (structural from 24 months) |
 | What was expected? | expected · not_expected · unknown | only a baseline published before the change |
-| Already priced in? | little · some · large move · unknown | asset and documented beneficiaries against a benchmark since the first report. A move is not proof of pricing-in |
+| Already priced in? | little · some · large move · unknown | asset and documented beneficiaries against a benchmark since the first report. Every series needs a close within 35 days of both ends; else `unknown`, unless a large move is already visible. A move is not proof of pricing-in |
 | Testable? | yes · no | at least one break condition with metric, limit and date |
+
+**A missing price is never "no movement".** A theme with no traded asset of its own (AI demand in the data) is therefore
+`unknown`. `unknown` does not block research; it is labelled, and it ranks behind a little or partial move.
 
 Novelty: `new`, `updated` (something happened or was decided since last week) or `repeat`. Another forecast or rumour does not
 make a development new.

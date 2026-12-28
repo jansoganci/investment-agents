@@ -124,4 +124,4 @@ Hesap yalnız gerekli rakamların hepsi kaynaklıysa yapılır. Senaryo: olayın
 5. Alternatifi sına (Talep de düşüyor ve kayıp arzı dengeliyor): sipariş ve tüketim verisi.
 
 ---
-_Kurallar: `opp-rules.draft-1` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._
+_Kurallar: `opp-rules.draft-2` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._

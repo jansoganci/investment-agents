@@ -104,19 +104,32 @@ def expectation(evidence: list) -> Answer:
 
 
 def priced_in(view: View, evidence: list, symbols: list, rules: dict) -> Answer:
-    """How far prices have already moved since the first report, against the broad benchmark. A move is not proof that the
-    information is priced in, and no move is not proof that it is not."""
+    """How far prices have already moved since the first report, against a benchmark. A move is not proof that the
+    information is priced in, and no move is not proof that it is not.
+
+    Every watched pair needs both prices, fresh at both ends. With one missing or stale the answer is unknown, because the
+    unseen series may be the one that moved; only a large move already seen still stands. `asset` stands for a development
+    whose own asset has no traded price."""
     since = first_report(evidence)
-    moves = []
-    for symbol, benchmark in symbols:
-        move, base = view.move(symbol, since), view.move(benchmark, since) if since else None
-        if since and move is not None and base is not None:
-            moves.append((abs(move - base), symbol, move, base))
-    if not moves:
+    if not since:
         return Answer("unknown", "no_price_history")
-    gap, symbol, move, base = max(moves)
-    data = {"symbol": symbol, "move": move, "benchmark": base, "since": since, "series": len(moves)}
-    if gap >= rules["priced_large_move"]:
+    fresh = rules["max_price_gap_days"]
+    moves, missing = [], set()
+    for symbol, benchmark in symbols:
+        move, base = view.move(symbol, since, fresh), view.move(benchmark, since, fresh)
+        if move is None:
+            missing.add(symbol or "asset")
+        if base is None:
+            missing.add(benchmark or "benchmark")
+        if move is not None and base is not None:
+            moves.append((abs(move - base), symbol, move, base))
+    top = max(moves, default=None)
+    large = bool(top) and top[0] >= rules["priced_large_move"]
+    if not top or (missing and not large):
+        return Answer("unknown", "stale_or_missing_price", data={"missing": sorted(missing)})
+    gap, symbol, move, base = top
+    data = {"symbol": symbol, "move": move, "benchmark": base, "since": since, "series": len(moves), "missing": sorted(missing)}
+    if large:
         return Answer("large_move", "price_move", data=data)
     if gap >= rules["priced_partly_move"]:
         return Answer("some_move", "price_move", data=data)

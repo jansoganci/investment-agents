@@ -1,4 +1,8 @@
+import pytest
+
+from research_prototypes.opportunities import challenge
 from research_prototypes.opportunities.challenge import invalidation_state
+from research_prototypes.opportunities.world import View
 
 CONDITION = {"metric": "m", "op": ">", "threshold": 1, "by": "2030-06-30"}
 
@@ -36,3 +40,13 @@ def test_a_move_the_whole_basket_made_is_an_alternative_explanation(data, run, b
 
 def test_without_the_core_figure_a_thesis_is_untested(run, by_id):
     assert by_id(run())["rare-earth-licences"]["challenge"]["verdict"] == "untested"
+
+
+@pytest.mark.parametrize("stale", ["asset", "basket"])
+def test_a_stale_price_leaves_the_general_rally_unchecked(data, rules, make_evidence, stale):
+    fresh, old = [["2030-02-28", 100.0], ["2030-03-08", 110.0]], [["2025-01-01", 100.0], ["2030-03-08", 110.0]]
+    data.prices.update({"A": old if stale == "asset" else fresh, data.basket: old if stale == "basket" else fresh})
+    items = [{**make_evidence("e", "d"), "status": "confirmed"}]
+    rally = next(a for a in challenge.alternatives(View(data, "2030-03-10"), ["supply"], items, "A", rules)
+                 if a["needs"] == "basket")
+    assert rally["state"] == "unchecked" and "measured" not in rally

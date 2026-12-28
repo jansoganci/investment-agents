@@ -44,7 +44,8 @@ def alternatives(view: View, families: list, evidence: list, symbol: str | None,
             done.add(key)
             row = {"key": key, "state": "unchecked", "needs": needs}
             if needs == "basket":
-                move, base = view.move(symbol, since), view.move(view.basket, since)
+                fresh = rules["max_price_gap_days"]
+                move, base = view.move(symbol, since, fresh), view.move(view.basket, since, fresh)
                 if move is not None and base is not None:
                     gap = abs(move) - abs(base)
                     row["state"] = "plausible" if gap < rules["basket_explains_gap"] else "not_enough"

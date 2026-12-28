@@ -27,7 +27,7 @@
 | Ekonomik olarak önemli mi? | Evet | 120 / 900 GVA/yıl = %13.3 (önerilen sınır %1.0) (2030-01-25, 2030-02-26) |
 | Geçici mi, yapısal mı? | Yapısal | 36 ay (2030-03-06) |
 | Önceden ne bekleniyordu? | Beklenmiyordu | Trafo siparişlerinin 2029 düzeyine yakın kalması bekleniyor. (2030-01-08) |
-| Ne kadarı fiyatlanmış olabilir? | Az hareket | SYN.GRID +5.7%, ölçüt +1.0% (ilk haber 2030-02-26; 4 seriden en büyük fark). Fiyat hareketi, bilginin fiyatlandığının kanıtı değildir |
+| Ne kadarı fiyatlanmış olabilir? | Bilinmiyor | fiyat verisi eksik ya da eski: olayın kendi varlığı (işlem gören fiyatı yok). Hareket yok demek değildir |
 | Tez sınanabilir mi? | Evet | ölçüsü, sınırı ve tarihi olan 2 koşul |
 
 ## 3. Aktarım zinciri
@@ -111,7 +111,7 @@ Hesap yalnız gerekli rakamların hepsi kaynaklıysa yapılır. Senaryo: olayın
 
 ### Eksik kanıt
 
-- Cevabı bilinmeyen sorular: yok
+- Cevabı bilinmeyen sorular: Ne kadarı fiyatlanmış olabilir?
 - Maruziyet rakamı eksik şirket: 4 / 5
 
 ### Geçersizlik koşulları
@@ -134,4 +134,4 @@ Hesap yalnız gerekli rakamların hepsi kaynaklıysa yapılır. Senaryo: olayın
 9. Kurgu Alüminyum Corp. bağlantısını belgele; şu an varsayım.
 
 ---
-_Kurallar: `opp-rules.draft-1` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._
+_Kurallar: `opp-rules.draft-2` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._

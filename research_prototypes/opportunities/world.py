@@ -49,6 +49,12 @@ def day(text: str) -> date:
     return date.fromisoformat(text)
 
 
+def close_on(series: list, when: str, gap: int) -> tuple | None:
+    """The last (day, close) on or before `when`, or None when there is none or it is more than `gap` days older."""
+    found = next((p for p in reversed(series) if p[0] <= when), None)
+    return found if found and (day(when) - day(found[0])).days <= gap else None
+
+
 @dataclass
 class World:
     developments: list
@@ -134,10 +140,10 @@ class View:
     def series(self, symbol: str | None) -> list:
         return [p for p in self._world.prices.get(symbol, []) if p[0] <= self.as_of]
 
-    def move(self, symbol: str | None, since: str) -> float | None:
-        """From the last close BEFORE `since` to the last close known at the cutoff; None when either is missing."""
+    def move(self, symbol: str | None, since: str, gap: int) -> float | None:
+        """From the last close BEFORE `since` to the last close known at the cutoff. None (unknown, never zero) when either
+        close is missing or more than `gap` days older than its endpoint, or nothing has traded since `since`."""
         series = self.series(symbol)
-        before = [close for d, close in series if d < since]
-        if not before or not series or series[-1][0] < since:
-            return None
-        return series[-1][1] / before[-1] - 1
+        start = close_on([p for p in series if p[0] < since], since, gap)
+        end = close_on(series, self.as_of, gap)
+        return end[1] / start[1] - 1 if start and end and end[0] >= since else None

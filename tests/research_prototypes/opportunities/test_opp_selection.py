@@ -1,4 +1,4 @@
-from research_prototypes.opportunities import selection
+from research_prototypes.opportunities import selection, significance as sig
 
 SIX = {"copper-mine-halt", "ai-infrastructure", "aluminium-curtailment", "rare-earth-licences", "china-steel-exports",
        "lng-outage"}
@@ -65,3 +65,13 @@ def test_the_order_is_fixed_and_a_forecast_cannot_promote(run, by_id):
     china, lng = found["china-steel-exports"], found["lng-outage"]
     assert china["answers"]["duration"].value == "structural" and china["answers"]["duration"].data["status"] == "forecast"
     assert selection.order(china)[1] == selection.order(lng)[1]              # ranked like a temporary one
+
+
+def test_an_unknown_price_never_ranks_as_unmoved(run, by_id):
+    """Otherwise equal developments: one whose price is unknown comes after a little or some move, never ahead of it."""
+    base = by_id(run())["china-steel-exports"]
+
+    def ranked(value):
+        return selection.order({**base, "answers": {**base["answers"], "priced_in": sig.Answer(value, "test")}})
+
+    assert ranked("little_move") < ranked("some_move") < ranked("unknown") < ranked("large_move")

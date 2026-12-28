@@ -14,7 +14,7 @@ from datetime import date
 
 from research_prototypes.opportunities import challenge
 from research_prototypes.opportunities.pipeline import digest
-from research_prototypes.opportunities.world import World, day, rules as load_rules
+from research_prototypes.opportunities.world import World, close_on, day, rules as load_rules
 
 
 def add_months(d: date, months: int) -> date:
@@ -28,15 +28,9 @@ def _entry_point(series: list, as_of: str, gap: int) -> tuple | None:
     return after if after and (day(after[0]) - day(as_of)).days <= gap else None
 
 
-def _close_near(series: list, when: str, gap: int) -> tuple | None:
-    """The last (day, close) on or before `when`, or None when it is more than `gap` days older."""
-    found = next((p for p in reversed(series) if p[0] <= when), None)
-    return found if found and (day(when) - day(found[0])).days <= gap else None
-
-
 def _move(series: list, start: str, end: str, gap: int) -> float | None:
     """The move between two days, only when each has its own recent close; a stale one would read as "nothing happened"."""
-    first, last = _close_near(series, start, gap), _close_near(series, end, gap)
+    first, last = close_on(series, start, gap), close_on(series, end, gap)
     return last[1] / first[1] - 1 if first and last and last[0] > first[0] else None
 
 
@@ -44,7 +38,7 @@ def price_outcome(world: World, symbol: str, benchmark: str, as_of: str, months:
     target = add_months(day(as_of), months).isoformat()
     if target > eval_date:
         return {"state": "not_matured", "target": target}
-    gap = rules["eval_max_price_gap_days"]
+    gap = rules["max_price_gap_days"]
     series = [p for p in world.prices.get(symbol, []) if p[0] <= target]
     entry = _entry_point(series, as_of, gap)
     if not entry:

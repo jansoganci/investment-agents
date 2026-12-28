@@ -1,5 +1,5 @@
 {
-  "version": "opp-rules.draft-1",
+  "version": "opp-rules.draft-2",
   "status": "PROPOSED. Not approved, not calibrated. Starting values for the owner to decide.",
   "materiality_min_share": 0.01,
   "structural_min_months": 24,
@@ -15,7 +15,7 @@
   "sensitivity_shock": 0.10,
   "announced_primary_can_be_researched": true,
   "eval_horizons_months": [3, 6, 12, 24],
-  "eval_max_price_gap_days": 35,
+  "max_price_gap_days": 35,
   "eval_min_sample": 20,
   "eval_neutral_band": 0.0
 }

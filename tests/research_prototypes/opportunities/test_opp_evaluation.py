@@ -83,7 +83,7 @@ def test_a_stale_benchmark_gives_no_excess_return(data, rules, benchmark):
 
 def test_the_benchmark_freshness_limit_is_exact(data, rules):
     data.prices["T.STOCK"] = [["2030-03-11", 100.0], ["2030-06-07", 110.0]]
-    gap = rules["eval_max_price_gap_days"]
+    gap = rules["max_price_gap_days"]
     entry = world.day("2030-03-11")
     for age, expected in ((gap, 0.10), (gap + 1, None)):
         data.prices["T.BENCH"] = [[(entry - timedelta(days=age)).isoformat(), 50.0], ["2030-06-07", 55.0]]

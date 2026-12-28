@@ -151,4 +151,4 @@ Hesap yalnız gerekli rakamların hepsi kaynaklıysa yapılır. Senaryo: olayın
 7. Kurgu Alüminyum Corp. bağlantısını belgele; şu an varsayım.
 
 ---
-_Kurallar: `opp-rules.draft-1` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._
+_Kurallar: `opp-rules.draft-2` (öneri, onaylanmadı). Model çağrısı, gerçek veri ve portföy bilgisi yok._

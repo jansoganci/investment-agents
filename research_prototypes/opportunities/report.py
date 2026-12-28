@@ -45,7 +45,8 @@ WHY_UNKNOWN = {"no_affected_volume": "etkilenen miktar için kaynaklı rakam yok
                "no_market_volume": "pazar büyüklüğü için kaynaklı rakam yok", "units_differ": "iki rakamın birimi farklı",
                "no_source_for_duration": "süreyi söyleyen kaynak yok",
                "no_earlier_expectation": "önceki beklenti kayıtlı değil; sürpriz denemez",
-               "no_price_history": "olay çevresinde fiyat verisi yok"}
+               "no_price_history": "olay çevresinde fiyat verisi yok",
+               "stale_or_missing_price": "fiyat verisi eksik ya da eski"}
 CONDITION = {"triggered": "❌ gerçekleşti (tez düştü)", "holding": "henüz gerçekleşmedi", "no_data": "veri yok",
              "expired": "süresi doldu, gerçekleşmedi"}
 VERDICT = {"broken": "Tez düştü", "weakened": "Tez zayıfladı", "untested": "Sınanamıyor (temel veri yok)",
@@ -120,6 +121,9 @@ def answer_note(a: dict, key: str) -> str:
         note = {"fact_happened": "gerçekleşmiş olgu", "decided_by_primary_source": "birincil kaynak karar verdi, henüz olmadı",
                 "only_expectation": "yalnız beklenti", "nothing_happened_or_decided": "gerçekleşen ya da karara bağlanan bir şey yok"}[
             answer.code]
+    elif answer.code == "stale_or_missing_price":
+        names = ["olayın kendi varlığı (işlem gören fiyatı yok)" if s == "asset" else s for s in data["missing"]]
+        note = f"{WHY_UNKNOWN[answer.code]}: {', '.join(names) or 'izlenecek seri yok'}. Hareket yok demek değildir"
     elif answer.value == "unknown":
         note = WHY_UNKNOWN[answer.code]
     elif key == "material":
@@ -132,6 +136,8 @@ def answer_note(a: dict, key: str) -> str:
     elif key == "priced_in":
         note = (f"{data['symbol']} {_pct(data['move'])}, ölçüt {_pct(data['benchmark'])} (ilk haber {data['since']}; "
                 f"{data['series']} seriden en büyük fark). Fiyat hareketi, bilginin fiyatlandığının kanıtı değildir")
+        if data["missing"]:
+            note += f". {len(data['missing'])} seride fiyat eksik ya da eski"
     else:
         note = (f"ölçüsü, sınırı ve tarihi olan {data['count']} koşul" if answer.value == "yes"
                 else "tezi yanlışlayacak koşul yazılmamış")
