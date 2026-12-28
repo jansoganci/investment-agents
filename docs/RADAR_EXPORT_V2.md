@@ -263,7 +263,7 @@ column, and both storage figures, are extrapolated: growth was 15.5 KB an articl
 |---|---|---|
 | Air, `radar.enrich_sync.daily_write_limit` | 12,000 rows | |
 | Worker, `ENRICH_DAILY_WRITE_LIMIT` | 15,000 rows | |
-| Worker, `DAILY_WRITE_LIMIT`, shared with the news | 25,000 rows | 100,000 written a day |
+| Worker, `DAILY_WRITE_LIMIT`, shared with the news | 25,000 rows by default; 50,000 in production since 2026-12-28 | 100,000 written a day |
 | Worker, `ENRICH_MAX_DB_BYTES` (whole database, both versions) | 300 MB | 500 MB a database |
 | Air, `daily_request_limit` | 400 | 100,000 requests a day |
 | D1 queries in one request (most seen: 16) | | 50 |

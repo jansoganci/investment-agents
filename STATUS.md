@@ -6,6 +6,15 @@ Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge i
 
 ## Active work
 
+Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
+**complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests
+are stopped by Access. The owner confirmed the screens show data (2026-12-28); no v2 data yet. This replaces the older
+"incomplete" and "binding pending" lines below.
+
+Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
+code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
+`settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
+
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
