@@ -133,6 +133,13 @@ A call that was made still counts against the run's and the day's limits.
 | `capacity_wording` | a volume claim whose passage is about capacity (MW, GW, "kapasite") | flagged, kept apart as capacity |
 | `input_cut` | the text was cut before sending | flagged |
 
+**A seen price move** (`kind: observation`, `metric: price`, said as fact) gets `forecast_wording` when the move itself is put
+ahead ("yükselecek", "yükselebilir", "yükselmesi bekleniyor") and no done move is reported in the clause about the same
+asset ("nikel düştü, bakır yükselecek" is a forecast for copper), and `allegation_wording` when it is
+worded as a rumour. A mentioned expectation ("faiz indirimi beklentisiyle yükseldi") changes nothing. `impacts.status` and
+`confidence` also read this wording when they are asked, so claims stored before the check are read the same way; the on/off
+comparison of `enrich-eval` therefore does not measure this one rule.
+
 **Names, `v2`** (`aliases.py`): an English name is matched to its Turkish words, whole words with Turkish endings only ("bakırda",
 "çeliğin"; not "altında" for gold or "borsada" for boron). A country needs its capital letter. A name missing from the table
 is flagged, never passed; add it there. Synonyms give one key ("oil" and "crude oil"), the one your tags already use.

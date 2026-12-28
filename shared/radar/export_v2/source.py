@@ -1,9 +1,10 @@
 """The adapter from the engine's tables (database steps 23 and 24, and the v3 columns when they exist) to `model.Snapshot`.
 
 Reading is enforced by an SQLite authorizer: an article's text and title, every quotation column (`quote`, `value_text`,
-`cause_quote`, `period_text`), the stored model answer and every portfolio table are refused by SQLite itself. The mention
-and context words inside a claim's `subjects` JSON are read into memory and go no further: the contract has no field for them.
-Read only; nothing is written."""
+`cause_quote`, `period_text`), the stored model answer and every portfolio table are refused by SQLite itself. One fixed
+query is the exception (`_seen_price_wording`): the passage of a price observation goes to the wording check inside SQLite
+and only reason codes come back. The mention and context words inside a claim's `subjects` JSON are read into memory and go
+no further: the contract has no field for them. Read only; nothing is written."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from datetime import datetime
 
 from shared import clock
 from shared import db as dbmod
-from shared.radar import view
+from shared.radar import view, wording
 from shared.radar.export_v2.model import Article, Attempt, Link, Snapshot
 
 READS = {
@@ -32,6 +33,11 @@ READS = {
     "radar_mappings": {"id", "kind", "name", "decision", "target_key"},
 }
 NEEDED = ("radar_enrichments", "radar_claims", "radar_events", "radar_event_claims")
+
+# What the wording check of a price observation reads. The passage is only ever an argument of `seen_wording`.
+WORDING_READS = {"radar_claims": {"", "id", "kind", "metric", "attribution", "change", "subjects", "quote"}}
+WORDING_QUERY = ("SELECT id, seen_wording(quote, kind, metric, attribution, change, subjects) FROM radar_claims "
+                 "WHERE kind = 'observation' AND metric = 'price'")
 
 
 class SourceError(Exception):
@@ -69,6 +75,30 @@ def _json(text: str | None) -> list:
     return data if isinstance(data, list) else []
 
 
+def _wording_authorizer(action, arg1, arg2, *_):
+    if action == sqlite3.SQLITE_READ:
+        return sqlite3.SQLITE_OK if (arg2 or "") in WORDING_READS.get(arg1, ()) else sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION) else sqlite3.SQLITE_DENY
+
+
+def _codes(quote, kind, metric, attribution, change, subjects) -> str:
+    return ",".join(wording.observed_wording({
+        "quote": quote, "kind": kind, "metric": metric, "attribution": attribution, "change": change,
+        "subjects": [s for s in _json(subjects) if isinstance(s, dict)]}))
+
+
+def _seen_price_wording(conn) -> dict[int, list[str]]:
+    """claim id → the wording reasons of its passage, for claims stored before the check reached observations: without
+    them this export would call a move confirmed that the report and the digest, which have the passage, call a forecast.
+    The strict authorizer is back before this returns, and changing it expires every prepared statement."""
+    conn.create_function("seen_wording", 6, _codes)
+    conn.set_authorizer(_wording_authorizer)
+    try:
+        return {number: codes.split(",") for number, codes in conn.execute(WORDING_QUERY) if codes}
+    finally:
+        conn.set_authorizer(_authorizer)
+
+
 def _mapper(conn, tables: set):
     """My decisions about entity names, as the engine applies them, when this checkout has them (extract.v3)."""
     if "radar_mappings" not in tables or importlib.util.find_spec("shared.radar.mappings") is None:
@@ -100,6 +130,7 @@ def _read(conn, tables: set, columns: set, now: datetime) -> Snapshot:
         attempts.setdefault(number, []).append(Attempt(status, digest, prompt, schema, created, kind))
 
     subjects_of = _mapper(conn, tables)
+    seen = _seen_price_wording(conn)
     extra = ", ".join(f"c.{name}" if name in columns else f"NULL AS {name}" for name in ("development", "reading"))
     cursor = conn.execute(
         "SELECT c.id, c.article_id AS article, c.kind, c.attribution, c.state, c.effect, c.cause, c.metric, c.change, "
@@ -113,6 +144,7 @@ def _read(conn, tables: set, columns: set, now: datetime) -> Snapshot:
     for row in cursor:
         claim = dict(zip(names, row))
         claim["reasons"] = _json(claim["reasons"])
+        claim["reasons"] += [r for r in seen.get(claim["id"], ()) if r not in claim["reasons"]]
         claim["subjects"] = subjects_of([s for s in _json(claim["subjects"]) if isinstance(s, dict)])
         claim["source_name"] = bool(claim["source_name"])
         claim["bare"] = bool(claim["bare"])
