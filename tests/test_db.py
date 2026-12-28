@@ -283,7 +283,7 @@ def test_the_airs_upgrade_from_version_5_to_the_latest_keeps_every_row(env):
     """)
     conn.commit()
     done = dbmod.upgrade(conn)
-    assert done == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] and dbmod.version(conn) == 26
+    assert done == [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27] and dbmod.version(conn) == 27
     assert conn.execute("SELECT tag, kind, maps_to, exchange, sector, source, status, us_listed, note FROM tags ORDER BY id").fetchall() == [
         ("Coca-Cola", "company", "KO", "NYSE", "Consumer Staples", "ai", "confirmed", None, None),
         ("Bakır", "commodity", "copper", None, None, "user", "confirmed", None, None)]
