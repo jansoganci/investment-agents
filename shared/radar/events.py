@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from agents.eye.extract import slugify
 from shared import ai, clock
 from shared.bulletin import check
-from shared.radar import calls, extract, mappings
+from shared.radar import calls, extract, impacts, mappings
 from shared.radar.evidence import supported
 from shared.radar.executor import Failed
 from shared.radar.view import window_day
@@ -73,7 +73,8 @@ most one of its candidates and say how the new one relates to it:
   related      a connected but separate development
   different    anything else
 A shared commodity, company or country is not enough. The same rule, decision or policy reported in different words is one
-development; two different rules of one government are not. When unsure, or when no candidate fits, answer "candidate": null
+development; two different rules of one government are not. A change of one grade, input or market is not the change of
+another, or of the whole asset. When unsure, or when no candidate fits, answer "candidate": null
 and "different".
 Answer with one JSON object only, one entry for every new development:
 {"developments": [{"development": 1, "candidate": 1, "relation": "...", "reason": "one short sentence"}, ...]}"""
@@ -226,7 +227,8 @@ def _same_in_post(claim: dict, other: dict) -> bool:
     return (_one_post(claim, other) and _shared_asset(claim, other)
             and bool(claim["country_key"]) and claim["country_key"] == other["country_key"]
             and claim["effect"] not in (None, "none") and claim["effect"] == other["effect"]
-            and agree(claim["anchor_key"], other["anchor_key"]) and agree(claim["cause"], other["cause"]))
+            and agree(claim["anchor_key"], other["anchor_key"]) and agree(claim["cause"], other["cause"])
+            and impacts.scope(claim) == impacts.scope(other))
 
 
 def _by_code(claim: dict, candidates: list) -> tuple[str, str] | None:
@@ -238,7 +240,7 @@ def _by_code(claim: dict, candidates: list) -> tuple[str, str] | None:
                 continue
             if other["article_id"] == claim["article_id"] and other["family"] == claim["family"]:
                 return event, "same article, same asset"
-            if (_days(claim["day"], other["day"]) <= SAME_REPORT_DAYS
+            if (_days(claim["day"], other["day"]) <= SAME_REPORT_DAYS and impacts.scope(claim) == impacts.scope(other)
                     and _shared_numbers(claim["numbers"], other["numbers"]) >= SAME_REPORT_NUMBERS):
                 return event, "same asset and numbers"
     same = [event for event, group in candidates if all(_same_in_post(claim, other) for other in group
@@ -434,8 +436,9 @@ def _question(open_: list[tuple]) -> str:
         out = {"day": group[0]["day"], "quotes": [c["quote"] for c in group[:4]],
                "asset": next((c["anchor"] for c in group if c["anchor"]), None),
                "country": next((c["country"] for c in group if c["country"]), None)}
-        if measured := list(dict.fromkeys(c["measure"] for c in group[:4] if c.get("measure"))):
-            out["measures"] = measured                       # extract.v4 names what changed, in English
+        for name, field in (("measures", "measure"), ("products", "product"), ("markets", "market")):
+            if said := list(dict.fromkeys(c[field] for c in group[:4] if c.get(field))):
+                out[name] = said                             # extract.v4 names what changed, of which grade, where
         return out
     return json.dumps({"new": [{"development": n, **show(group)} for n, group, _ in open_],
                        "candidates": {str(n): [{"candidate": k, **show(others[-4:])}

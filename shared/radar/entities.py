@@ -17,6 +17,14 @@ from shared.radar.extract import CHAINS, MACRO, THEMES
 LISTS = {"theme": THEMES, "macro": MACRO, "chain": CHAINS}
 
 
+def _other_kind(kind: str, refers: str) -> bool:
+    """Is the word that points back a listed commodity or region, where the subject is something else? Only a single word is
+    judged: "the stocks in China" points to stocks, not to China."""
+    found = aliases.words(refers) if len(refers.split()) == 1 else []
+    return any(aliases.mentions(other, name, found) for other in ("commodity", "region") if other != kind
+               for name in aliases.TABLES[other])
+
+
 class Resolver:
     """One per run: the confirmed tags are read once and SEC's list is loaded at most once."""
 
@@ -158,16 +166,21 @@ class Resolver:
             out["evidence"] = None
         return reason
 
-    def _elsewhere_v4(self, subject: dict):
-        """A function text → does it name a listed commodity other than this subject's?"""
-        canonical, mine = self._canonical("commodity", subject["name"])
-        known_as = aliases.group("commodity", canonical)[0] or canonical.lower()
-        find = self._finder("commodity", known_as, mine)
+    def _rival(self, subject: dict, companies, reporters):
+        """A function text → does it name another candidate of this subject's kind? Only names code knows: the tables, my
+        tags and, for companies, those of this post and answer, without who only reports (`reporters`, as name tokens)."""
+        kind, name = subject["type"], subject["name"]
+        if kind == "company":
+            find = self._companies(list(companies), name)
+            return lambda text: any(tokens(other) not in reporters for other in find(text) - {name})
+        canonical, mine = self._canonical(kind, name)
+        known_as = aliases.group(kind, canonical)[0] or canonical.lower()
+        find = self._finder(kind, known_as, mine)
         allowed = {known_as} | evidence.RELATED.get(known_as, set())
         return lambda text: bool(find(text) - allowed)
 
     def resolve_v3(self, subject: dict, claim: dict, title: str | None, text: str, article_kind: str,
-                   vetoes: bool = True, companies=()) -> tuple[dict, str | None]:
+                   vetoes: bool = True, companies=(), reporters=()) -> tuple[dict, str | None]:
         """(the subject with its key and where it is supported; the reason the claim is flagged, or None). Nothing is
         dropped: what cannot be counted is kept for review."""
         kind = subject["type"]
@@ -178,8 +191,13 @@ class Resolver:
             return out, None
         quote = claim.get("quote") or ""
         later = (claim.get("version") or 3) >= 4
-        elsewhere = self._elsewhere_v4(subject) if later and kind == "commodity" else None
-        at, why = mention.place(subject, quote, title, text, article_kind, elsewhere)
+        at, why = mention.place(subject, quote, title, text, article_kind, self._rival(subject, companies, reporters) if later else None)
+        if later and at:
+            refers = mention.referring(subject, quote)
+            if at != "quote" and _other_kind(kind, refers):
+                at, why = None, "reference_type"            # "the country" cannot be a metal
+            else:
+                out["reference"] = "explicit" if at == "quote" else "coreference" if refers else "implicit"
         out["evidence"] = at
         if why == "mention_title_only":
             out["seen"] = "title"
@@ -188,6 +206,8 @@ class Resolver:
             problem = self._company_v3(out, subject, at, (title, text), site, companies)
         else:
             problem = self._asset_v3(out, subject, quote, at, vetoes)
+        if out.get("affects") == "unclear":                 # the model abstained: kept, counted nowhere, asked of nobody
+            out["evidence"], why, problem = None, None, None
         if claim.get("quote_start", 0) < 0:          # no passage to be local to: the claim is rejected for that already
             return out, None
         return out, why or problem

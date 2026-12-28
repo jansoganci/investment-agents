@@ -29,6 +29,8 @@ def claims(conn, where: str = "1", args: tuple = ()) -> list[dict]:
 
 
 def _note(subject: dict, reasons: list) -> str:
+    if subject.get("affects") == "unclear":
+        return " (unresolved)"
     if not supported(subject, reasons):
         return " (not supported here)"
     if subject.get("counted") is False:
@@ -47,9 +49,11 @@ def _claim_lines(claim: dict) -> list[str]:
             f"{claim['kind']} · {claim['attribution']}/{claim['state'] or '-'} · {claim['effect'] or '-'} · "
             f"{claim['metric'] or '-'} {claim['change'] or ''}".rstrip())
     lines = [head, f"      {_who(claim)}"]
-    if claim.get("measure"):
-        limits = impacts.scope(claim)
-        lines.append(f"      {claim['measure']} · {claim.get('movement') or '-'}" + (f" · {limits}" if limits else ""))
+    limits = impacts.scope(claim)
+    if limits and claim.get("product_relation"):
+        limits = f"{limits} ({claim['product_relation']})"
+    if claim.get("measure") or limits:
+        lines.append(f"      {claim.get('measure') or '-'} · {claim.get('movement') or '-'}" + (f" · {limits}" if limits else ""))
     return lines + [f"      \"{claim['quote'] or ''}\""]
 
 

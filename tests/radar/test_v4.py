@@ -9,7 +9,7 @@ from shared import db as dbmod
 from shared.db import migrations
 from shared.radar import enrich, evaluate, events, extract, impacts, mappings, replay, report, view
 from shared.radar.digest import developments
-from shared.radar.export_v2 import contract, sync
+from shared.radar.export_v2 import contract, project, sync
 from tests.radar.export_v2.helpers import SECRET, claim as row_claim, enrichment, event, post as export_post
 from tests.radar.export_v2.helpers import subject as row_subject
 from tests.radar.helpers import NOW, tag
@@ -178,7 +178,7 @@ def test_one_market_pushed_both_ways_is_still_mixed(db, monkeypatch, on, assets)
     found = extracted(db, monkeypatch, f"{CHINA} {INDIA}", demand(CHINA, "c1", "down", "China"),
                       demand(INDIA, "c2", "up", "China"))
     assert pressure(found) == [("china", "mixed")]
-    assert developments._opposed(found) == {("aluminium", "china")}
+    assert developments._opposed(found) == {("aluminium", "china", None)}
 
 
 def test_markets_that_agree_need_no_split(db, monkeypatch, on, assets):
@@ -339,20 +339,124 @@ def test_an_earlier_paragraph_can_carry_the_commodity(db, monkeypatch, on, asset
     assert confirmed(found)[("commodity:nickel", "price", "rule", None)] == "positive"
 
 
-@pytest.mark.parametrize("body, kind", [
-    (f"{NAMED}\nBakır tarafında ise fiyat yatay.\n{HALT}", "driver"),        # another commodity in between
-    (f"{NAMED}\n{HALT}", "bulletin"),                                       # unrelated items
-    (f"{HALT}\n{NAMED}", "driver"),                                         # named only later
+@pytest.mark.parametrize("body, kind, reason", [
+    (f"{NAMED}\nBakır tarafında ise fiyat yatay.\n{HALT}", "driver", "reference_competing"),   # another one in between
+    (f"Bakır fiyatı yatay.\n{NAMED}\n{HALT}", "driver", "reference_competing"),   # nothing points: the whole post counts
+    (f"{NAMED}\n{HALT}", "bulletin", "mention_not_local"),                        # unrelated items
+    (f"{HALT}\n{NAMED}", "driver", "mention_not_local"),                          # named only later: the next subject
 ])
-def test_an_earlier_paragraph_does_not_carry_across_another_subject(db, monkeypatch, on, assets, body, kind):
+def test_an_implicit_subject_is_refused_when_something_else_could_be_meant(db, monkeypatch, on, assets, body, kind, reason):
     [found] = extracted(db, monkeypatch, body, halted(), kind=kind)
-    assert found["subjects"][0]["evidence"] is None and "mention_not_local" in found["reasons"]
+    assert found["subjects"][0]["evidence"] is None and reason in found["reasons"] and confirmed(found) == {}
 
 
-def test_a_company_is_never_carried_across_paragraphs(db, monkeypatch, on):
-    named = "Kurgu Madencilik yeni yatırımını anlattı."
-    [found] = extracted(db, monkeypatch, f"{named}\n{HALT}", halted(named, "company", "Kurgu Madencilik", "Kurgu Madencilik"))
-    assert found["subjects"][0]["evidence"] is None
+# --- coreference, implicit subject, inference and abstention ------------------------------------------------------------
+
+POINTS = "Metalin üretimi sahada grev nedeniyle durdu."
+FAR = "\n".join(["Sendika görüşmelere dönmedi."] * 12)
+
+
+def pointing(context=NAMED, refers="Metalin", quote=POINTS, canonical="nickel", mention="Nikel", kind="commodity", **more):
+    return claim(quote, movement="stops", subjects=[subject(canonical, mention, kind, context=context, refers=refers, **more)])
+
+
+def test_words_that_point_back_reach_across_any_distance(db, monkeypatch, on, assets):
+    [found] = extracted(db, monkeypatch, f"{NAMED}\n{FAR}\n{POINTS}", pointing())
+    assert (found["subjects"][0]["evidence"], found["subjects"][0]["reference"]) == ("topic", "coreference")
+    assert confirmed(found)[("commodity:nickel", "price", "rule", None)] == "positive"
+
+
+def test_the_nearest_name_wins_only_when_nothing_else_stands_between(db, monkeypatch, on, assets):
+    earlier = "Bakır fiyatı yatay."
+    [found] = extracted(db, monkeypatch, f"{earlier}\n{NAMED}\n{POINTS}", pointing())
+    assert found["subjects"][0]["reference"] == "coreference"      # copper is before the name, not between it and the pointer
+    [other] = extracted(db, monkeypatch, f"{NAMED}\n{earlier}\n{POINTS}", pointing(), n=2)
+    assert other["subjects"][0]["evidence"] is None and "reference_competing" in other["reasons"]
+
+
+@pytest.mark.parametrize("refers", [None, "Bakırın"])          # no words, or words the passage does not have
+def test_without_real_pointing_words_the_subject_is_implicit(db, monkeypatch, on, assets, refers):
+    [found] = extracted(db, monkeypatch, f"{NAMED}\n{HALT}", pointing(quote=HALT, refers=refers))
+    assert found["subjects"][0]["reference"] == "implicit"
+
+
+def test_the_title_can_be_the_support(db, monkeypatch, on, assets):
+    [found] = extracted(db, monkeypatch, HALT, pointing(context=None, refers=None, quote=HALT), title="Nikel piyasasında grev")
+    assert (found["subjects"][0]["evidence"], found["subjects"][0]["reference"]) == ("topic", "implicit")
+
+
+def test_words_that_point_to_a_place_cannot_be_a_metal(db, monkeypatch, on, assets):
+    body = "Ülkede üretim grev nedeniyle durdu, Endonezya hükümeti açıkladı."
+    named = "Nikel piyasasında gözler sahada."
+    [found] = extracted(db, monkeypatch, f"{named}\n{body}", pointing(context=named, refers="Endonezya", quote=body))
+    assert found["subjects"][0]["evidence"] is None and "reference_type" in found["reasons"]
+
+
+def test_an_abstention_is_kept_and_asked_of_nobody(db, monkeypatch, on, assets):
+    [found] = extracted(db, monkeypatch, f"{NAMED}\n{POINTS}", pointing(affects="unclear"))
+    [kept] = found["subjects"]
+    assert (kept["affects"], kept["evidence"], found["verdict"]) == ("unclear", None, "accepted")
+    assert impacts.impacts([found]) == [] or {r["status"] for r in impacts.impacts([found])} == {"unsupported"}
+    assert not mappings.matters(found, kept) and "(unresolved)" in "\n".join(report._claim_lines(found))
+
+
+COMPANY = "Kurgu Madencilik yeni yatırımını anlattı."
+THEIRS = "Şirket sahada üretimi grev nedeniyle durdurdu."
+
+
+def company(body_quote=THEIRS, refers="Şirket"):
+    return claim(body_quote, movement="stops", source_name=None, subjects=[
+        subject("Kurgu Madencilik", "Kurgu Madencilik", "company", "direct", context=COMPANY, refers=refers)])
+
+
+def test_a_company_is_carried_while_no_other_company_could_be_meant(db, monkeypatch, on):
+    [found] = extracted(db, monkeypatch, f"{COMPANY}\n{FAR}\n{THEIRS}", company())
+    assert found["subjects"][0]["reference"] == "coreference"
+
+
+def test_a_second_company_in_between_stops_it(db, monkeypatch, on):
+    tag(db, "Uydurma Metal", "company", maps_to="UYD", us=1)
+    [found] = extracted(db, monkeypatch, f"{COMPANY}\nUydurma Metal de görüş bildirdi.\n{THEIRS}", company())
+    assert found["subjects"][0]["evidence"] is None and "reference_competing" in found["reasons"]
+
+
+# --- a subtype, an input, a derivative ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("relation", extract.PRODUCT_RELATIONS)
+@pytest.mark.parametrize("changes", [{}, {"attribution": "forecast", "state": "forecast"}, {"reading": "inferred"}])
+def test_nothing_about_a_product_reaches_the_asset(db, monkeypatch, on, assets, relation, changes):
+    body = "Alüminyum billet stokları geçen haftaya göre azaldı."
+    [found] = extracted(db, monkeypatch, body, stock(body, "aluminium billet", product_relation=relation, **changes))
+    rows_ = impacts.impacts([found])
+    assert found["product_relation"] == relation
+    assert impacts.price_signals(rows_) == {} and not any(r["entity"].startswith("group:") for r in rows_)
+    assert f"aluminium billet ({relation})" in "\n".join(report._claim_lines(found))
+
+
+def test_an_exposed_asset_of_a_product_claim_gets_no_inference(db, monkeypatch, on, assets):
+    body = "Alüminyum billet stokları geçen haftaya göre azaldı."
+    [found] = extracted(db, monkeypatch, body, stock(body, "aluminium billet", subjects=[
+        subject("aluminium", "Alüminyum", affects="exposed")]))
+    assert impacts.price_signals(impacts.impacts([found])) == {}
+
+
+def test_two_grades_of_one_post_are_not_joined_by_code(db, monkeypatch, on, assets):
+    whole, part = "Çin'de alüminyum stokları azaldı.", "Çin'de alüminyum billet stokları azaldı."
+    found = extracted(db, monkeypatch, f"{whole} {part}",
+                      stock(whole, None, ref="c1"), stock(part, "aluminium billet", ref="c2"))
+    profiles = [events._profile({**c, "reasons": json.dumps(c["reasons"]), "published_at": None,
+                                 "article_saved": "2026-12-26T06:00:00Z", "article_kind": "driver"}) for c in found]
+    assert not events._same_in_post(*profiles)
+
+
+def test_the_digest_keeps_a_product_and_a_period_apart(db, monkeypatch, on, assets):
+    body = "Alüminyum billet stokları geçen haftaya göre azaldı."
+    [found] = extracted(db, monkeypatch, body, stock(body, "aluminium billet", product_relation="subtype"))
+    assert "aluminium billet" in developments._why(found, [found])
+    assert any("ana emtiaya taşınmaz" in d for d in developments._doubts(found, [found], {"x"}))
+    month = {**found, "product": None, "effect": "demand_down", "metric": "demand_volume", "compared_to": "previous_period"}
+    year = {**month, "effect": "demand_up", "compared_to": "year_earlier"}
+    assert developments._opposed([month, year]) == set()
 
 
 # --- versions -----------------------------------------------------------------------------------------------------------
@@ -360,7 +464,7 @@ def test_a_company_is_never_carried_across_paragraphs(db, monkeypatch, on):
 def as_v3(item: dict) -> dict:
     """The same claim as a model answered it under extract.v3."""
     item = {**item, "change": {v: k for k, v in (("down", "falls"), ("up", "rises"))}.get(item["movement"], "down")}
-    item["subjects"] = [{k: v for k, v in s.items() if k != "affects"} for s in item["subjects"]]
+    item["subjects"] = [{k: v for k, v in s.items() if k not in ("affects", "refers_by")} for s in item["subjects"]]
     return {name: item[name] for name in extract.ARTICLE_SCHEMAS[3]["properties"]["claims"]["items"]["properties"]}
 
 
@@ -424,6 +528,8 @@ def test_the_export_stays_radar_v2_and_lets_no_new_text_out(db):
     assert not any(s["family"] == "inventory_pressure" for s in record["signals"])        # a narrower product
     assert {f for f, entity, _ in signals if entity == "commodity:nickel"} == {"hypothesis"}
     assert [tuple(c) for c in record["claims"]] == [contract.CLAIM_FIELDS] * 4
+    flags = sorted(tuple(f for f in c["flags"] if f.startswith("scope_")) for c in record["claims"])
+    assert flags == [(), ("scope_market_china",), ("scope_market_india",), ("scope_subtype",)]
 
 
 def test_a_database_from_before_step_27_still_exports(env):
@@ -449,3 +555,32 @@ def test_a_product_does_not_hide_an_open_company_name(db, monkeypatch, on, asset
     [found] = extracted(db, monkeypatch, body, claim(body, anchor="Koniambo", product="nickel billet", subjects=[
         subject("Glencore Koniambo", "Glencore Koniambo", "company", "direct")]))
     assert mappings.matters(found, found["subjects"][0])
+
+
+@pytest.mark.parametrize("fields, flags", [
+    ({"product": "x", "product_relation": "derivative"}, ["scope_derivative"]),
+    ({"market": " China "}, ["scope_market_china"]),
+    ({"market": f"{SECRET} basin"}, ["scope_market_other"]),                  # free text never leaves
+    ({"market": "global", "compared_to": "other"}, []),
+    ({"compared_to": "year_earlier"}, ["scope_vs_year_earlier"]),
+])
+def test_the_scope_of_a_claim_travels_as_fixed_flags(fields, flags):
+    assert project._scope_flags(fields) == flags
+
+
+def test_a_place_inside_a_longer_pointer_is_not_the_wrong_kind(db, monkeypatch, on, assets):
+    body = "Endonezya'daki sahada üretim grev nedeniyle durdu."
+    named = "Nikel piyasasında gözler sahada."
+    [found] = extracted(db, monkeypatch, f"{named}\n{body}",
+                        pointing(context=named, refers="Endonezya'daki sahada", quote=body))
+    assert found["subjects"][0]["reference"] == "coreference"
+
+
+def test_an_agency_that_only_reports_is_no_rival_company(db, monkeypatch, on):
+    tag(db, "Uydurma Ajansı", "company", maps_to="UYA", us=1)
+    body = f"{COMPANY}\nUydurma Ajansı bunu aktardı.\n{THEIRS}"
+    reported = claim("Uydurma Ajansı bunu aktardı.", ref="c2", kind="statement", effect="none", source_name="Uydurma Ajansı",
+                     source_class="secondary", subjects=[subject("Uydurma Ajansı", "Uydurma Ajansı", "company",
+                                                                 "source_analyst")])
+    found = extracted(db, monkeypatch, body, company(), reported)
+    assert found[0]["subjects"][0]["reference"] == "coreference"

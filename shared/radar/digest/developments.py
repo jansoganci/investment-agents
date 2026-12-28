@@ -97,13 +97,17 @@ def _commodities(claim: dict) -> list[str]:
             and impacts.own(s)]
 
 
+RELATION = {"subtype": "alt ürün", "input": "girdi", "derivative": "türev"}
+
+
 def _limited(name: str, claim: dict) -> str:
-    """The commodity's Turkish name, with the market the claim is about: two markets are two things."""
-    place = impacts.market(claim)
-    if not place:
-        return words.commodity(name)
-    turkish = aliases.REGIONS.get(place, ((), (place.title(),)))[1][0]
-    return f"{words.commodity(name)} ({words.clean(turkish, 30)})"
+    """The commodity's Turkish name, with the grade and the market the claim is about: each is a thing of its own."""
+    limits = []
+    if claim.get("product"):
+        limits.append(words.clean(claim["product"], 30))
+    if place := impacts.market(claim):
+        limits.append(words.clean(aliases.REGIONS.get(place, ((), (place.title(),)))[1][0], 30))
+    return f"{words.commodity(name)} ({', '.join(limits)})" if limits else words.commodity(name)
 
 
 NOT_SAID_AS_DONE = ("forecast", "allegation", "hypothesis")
@@ -127,12 +131,12 @@ def _driver(claim: dict) -> str | None:
 
 
 def _sides(claim: dict) -> list[tuple]:
-    """(commodity, market): what a driver's direction is said of. Different markets do not contradict each other."""
-    return [(name, impacts.market(claim)) for name in _commodities(claim)]
+    """(commodity, market, comparison): what a driver's direction is said of. Other markets or periods contradict nothing."""
+    return [(name, impacts.market(claim), claim.get("compared_to")) for name in _commodities(claim)]
 
 
 def _opposed(claims: list[dict]) -> set[tuple]:
-    """(commodity, market) these claims push both ways."""
+    """(commodity, market, comparison) these claims push both ways."""
     seen: dict = {}
     for claim in claims:
         if direction := _driver(claim):
@@ -148,7 +152,7 @@ def _stated(claims: list[dict]) -> list[dict]:
 
 def _score(claims: list[dict], articles: int, contested: bool) -> int:
     said, score = _stated(claims), 0
-    if any(c["effect"] in impacts.PRESSURE and _commodities(c) for c in said):
+    if any(c["effect"] in impacts.PRESSURE and _commodities(c) and not c.get("product") for c in said):
         score += 3
     elif any(c["effect"] not in (None, "none") for c in said):
         score += 2
@@ -173,7 +177,7 @@ def _lead(claims: list[dict]) -> dict:
 
 
 def _why(lead: dict, claims: list[dict]) -> str:
-    names = list(dict.fromkeys(words.commodity(n) for c in claims for n in _commodities(c)))[:2]
+    names = list(dict.fromkeys(_limited(n, c) for c in claims for n in _commodities(c)))[:2]
     firms = list(dict.fromkeys(words.clean(s["name"], 30) for c in claims for s in c["subjects"]
                                if s["type"] == "company" and supported(s, c["reasons"]) and s.get("counted") is not False))[:2]
     parts = []
@@ -223,7 +227,8 @@ def _doubts(lead: dict, claims: list[dict], sites: set) -> list[str]:
     if status in STATUS_TEXT:
         out.append(STATUS_TEXT[status])
     if lead.get("product"):
-        out.append(f"yalnız {words.clean(lead['product'], 40)} için, toplam piyasa değil")
+        kind = RELATION.get(lead.get("product_relation"), RELATION["subtype"])
+        out.append(f"yalnız {words.clean(lead['product'], 40)} ({kind}) için, ana emtiaya taşınmaz")
     if len(sites) == 1:
         out.append("tek yayıncı")
     if any(c["verdict"] == "flagged" for c in claims):
@@ -274,7 +279,7 @@ def _rank(conn, window, articles, sites: dict, out: Findings, top: int) -> None:
         if score < MIN_SCORE:
             continue
         against = [f"{words.commodity(n)}: yazılar iki yönü de gösteriyor"
-                   for n in sorted({name for name, _ in inside})]
+                   for n in sorted({side[0] for side in inside})]
         mine = {(n, _driver(c)) for c in claims if _driver(c) for n in _sides(c)}
         counter = other_side = None
         for other_event, others, _ in found:

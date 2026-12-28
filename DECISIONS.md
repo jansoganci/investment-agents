@@ -2,17 +2,27 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | E1a: a subtype never moves its parent commodity's signals
+
+Status: active (approved after I reviewed independent research; implemented with mocks in #91, not merged; off).
+A development is stored at the most specific product level. It may be listed under the parent commodity to be found, but no
+subtype, production input or derivative signal is ever carried or weighted into the parent's signals. Regional markets are
+kept apart from each other; they are not subtypes. Scope: [design](docs/RADAR_EXTRACT_V4.md#3-what-code-does-with-it).
+
+## 2026-12-28 | E1a: a name is linked across the whole document, or not at all
+
+Status: active (my revision of the proposed "earlier paragraph" rule; implemented with mocks in #91, not merged; off).
+No fixed paragraph distance. A link needs written support, one compatible candidate of the right type, and no competing one
+or change of topic; when ambiguous, code abstains. Explicit mention, coreference, implicit subject and economic inference are
+kept apart. The model proposes, code checks. An unresolved case is kept and not put to me.
+Scope: [linking](docs/RADAR_EXTRACT_V4.md#4-linking-a-claim-to-a-name-written-elsewhere).
+
 ## 2026-12-28 | E1a: `extract.v4`, the model says what changed and whose measure it is
 
-Status: proposed (pull request open, not merged; off). I asked for better meaning without a growing pile of word rules,
-after two real runs (15 articles). The model now also says how the measure moved, the product, market and comparison, and
-whether each asset's own measure changes or it is only exposed; code derives and counts from those answers. No second AI
-call. Scope: [design](docs/RADAR_EXTRACT_V4.md).
-
-Two counting choices taken in the implementation, **for my approval in review**:
-
-- A change of a narrower product (aluminium billet) is kept and shown but **not counted** for the whole asset.
-- A commodity named in an earlier paragraph can support a claim, when no other commodity is named in between.
+Status: active (asked for by me; implemented with mocks in #91, not merged; off). Better meaning without a growing pile of
+word rules, after two real runs (15 articles): the model says how the measure moved, its product, market and comparison, and
+whether each asset's own measure changes; code derives and counts from those answers. No second AI call.
+Scope: [design](docs/RADAR_EXTRACT_V4.md).
 
 ## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
 

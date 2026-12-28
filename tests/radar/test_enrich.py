@@ -19,9 +19,9 @@ OTHER = "Zambiya'da sel nedeniyle bakır üretimi bu ay belirgin biçimde azald�
 PRICE = "Bakır fiyatı Londra'da yüzde 1,2 düşerek tonu 9.000 dolara geriledi."
 
 
-def subject(canonical="copper", mention="bakır", kind="commodity", role="subject", context=None, affects="own"):
-    return {"type": kind, "canonical": canonical, "mention": mention, "context_quote": context, "role": role,
-            "affects": affects}
+def subject(canonical="copper", mention="bakır", kind="commodity", role="subject", context=None, affects="own", refers=None):
+    return {"type": kind, "canonical": canonical, "mention": mention, "context_quote": context, "refers_by": refers,
+            "role": role, "affects": affects}
 
 
 # what `change=` of these tests is as an extract.v4 movement
@@ -37,7 +37,7 @@ def claim(quote, **changes):
             "source_name": "Kurgu Madencilik", "source_class": "primary", "quote": quote, "anchor": "Örnek", "country": "Chile",
             "value_text": None, "unit": None, "currency": None, "period_text": None, "happened_on": None,
             "development": None, "reading": "stated", "cause_quote": None, "measure": None, "product": None, "market": None,
-            "compared_to": None}
+            "compared_to": None, "product_relation": None}
     out = {**base, **changes}
     change = out.pop("change")
     out.setdefault("movement", MOVEMENT[change])

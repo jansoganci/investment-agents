@@ -1121,6 +1121,7 @@ STEP_27 = """
 ALTER TABLE radar_claims ADD COLUMN measure TEXT;         -- what changes, in English, as the model names it
 ALTER TABLE radar_claims ADD COLUMN movement TEXT;        -- rises, falls, unchanged, continues, resumes, stops, mixed, unknown
 ALTER TABLE radar_claims ADD COLUMN product TEXT;         -- a narrower product than the asset, when the measure is about one
+ALTER TABLE radar_claims ADD COLUMN product_relation TEXT; -- subtype, input or derivative of the asset
 ALTER TABLE radar_claims ADD COLUMN market TEXT;          -- the country or area the measure is about
 ALTER TABLE radar_claims ADD COLUMN compared_to TEXT;     -- what the change is measured against
 """

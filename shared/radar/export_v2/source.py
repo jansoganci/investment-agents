@@ -26,7 +26,7 @@ READS = {
     "radar_claims": {"id", "enrichment_id", "article_id", "kind", "attribution", "state", "effect", "cause", "metric",
                      "change", "happened_on", "verdict", "reasons", "subjects", "source_name", "source_class",
                      "anchor", "development", "reading",        # anchor, source_name and product: only "is there one"
-                     "product", "market", "compared_to"},       # for the impact rules; none of them is exported
+                     "product", "product_relation", "market", "compared_to"},   # impact rules and scope flags only
     "radar_events": {"event_id", "first_article_id"},
     "radar_event_claims": {"id", "event_id", "claim_id", "relation", "decided_by"},
     "radar_ai_pauses": {"resume_at"},
@@ -133,7 +133,7 @@ def _read(conn, tables: set, columns: set, now: datetime) -> Snapshot:
     subjects_of = _mapper(conn, tables)
     seen = _seen_price_wording(conn)
     extra = ", ".join(f"c.{name}" if name in columns else f"NULL AS {name}"
-                      for name in ("development", "reading", "market", "compared_to"))
+                      for name in ("development", "reading", "product_relation", "market", "compared_to"))
     extra += ", " + ("coalesce(c.product, '') != ''" if "product" in columns else "0") + " AS product"
     cursor = conn.execute(
         "SELECT c.id, c.article_id AS article, c.kind, c.attribution, c.state, c.effect, c.cause, c.metric, c.change, "

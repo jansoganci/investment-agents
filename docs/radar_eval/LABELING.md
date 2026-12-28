@@ -34,7 +34,7 @@ After the run, mark **every counted signal** and every entity with evidence. One
 | `wrong_entity` | it is about another asset or company |
 | `wrong_status` | a forecast, allegation, plan or inference counted as fact |
 | `wrong_direction` | the direction is reversed, or something that only continues counted as a change |
-| `wrong_scope` | right asset and direction, but of a narrower product, another market or another period than shown |
+| `wrong_scope` | right asset and direction, but of a subtype, input or derivative, another market or another period than shown |
 | `not_in_quote` | the passage does not carry the claim |
 | `forced_class` | the asset has no listed name and was given one |
 

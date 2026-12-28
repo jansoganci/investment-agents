@@ -13,7 +13,8 @@ A commodity's price signals are kept in separate columns and are NEVER put into 
 extract.v4 adds three things, all from fields of the claim:
     whose measure  a subject that is only `exposed` (reached through a mechanism) gets no reported movement, and a driver gives
                    it a hypothesis, never a count; one that is only named (`context`) gets nothing
-    product        a measure about a narrower product says nothing certain about the whole asset: `narrow`, not counted
+    product        a measure about a subtype, input or derivative is never carried to the asset: `narrow`, not counted, in no
+                   column and with no inference
     scope          claims about different markets, products or comparison periods that point different ways stay in separate
                    rows (`scope`); they are never combined into "mixed"
 
@@ -23,7 +24,7 @@ Each row also says what kind of signal it is (`status`); only `confirmed` ones a
     hypothesis   concluded, not said              allegation   claimed, not established
     forecast     expected, said or worded so      capacity     about capacity, not a volume
     planned      decided or proposed              confirmed    a fact that happened
-    narrow       happened, but to a narrower product than the asset
+    narrow       about a subtype, input or derivative of the asset
     unconfirmed  the claim does not say it happened
 
 A claim whose own words contradict its direction takes no part (wording.CONTRADICTED). No evidence is "unknown" (no row),
@@ -101,10 +102,11 @@ def _subject_status(claim: dict, subject: dict) -> str:
         return "unsupported"
     if subject.get("counted") is False:
         return "unlisted" if subject.get("listed") is False else "unverified"
-    if not own(subject):
-        return "hypothesis"
-    found = status(claim)
-    return "narrow" if found == "confirmed" and subject["type"] == "commodity" and claim.get("product") else found
+    found = status(claim) if own(subject) else "hypothesis"
+    # a subtype, input or derivative says nothing about the asset itself: no count, no forecast, no inference for it
+    if subject["type"] == "commodity" and claim.get("product") and found in ("confirmed", "forecast", "hypothesis"):
+        return "narrow"
+    return found
 
 
 def _reported(subject_type: str, metric: str, change: str) -> str | None:

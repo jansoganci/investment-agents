@@ -1,7 +1,8 @@
 """The extraction contract `extract.v4`: what is asked of a model about a batch of articles, and how its answer is read. One
 JSON schema describes the answer: a subscription executor hands it to its CLI, and Python checks every answer against it.
 
-The model reads and judges (what changed, about which product, market and period, and whose own measure it is); code checks
+The model reads and judges (what changed, about which product, market and period, whose own measure it is, and which words
+point back to a name written elsewhere); code checks
 that the words are there, derives what follows from the model's answers and does all counting (checks.py, mention.py,
 impacts.py). Answers stored under `extract.v2` and `extract.v3` are still read. docs/RADAR_ENRICHMENT.md,
 docs/RADAR_EXTRACT_V4.md."""
@@ -34,12 +35,13 @@ FIELDS_V3 = {**FIELDS_V2, "metric": (*FIELDS_V2["metric"], "capacity"), "reading
 # v4 asks how the measure moved, not only up or down: "exports continue" is no change, "output resumes" is not a new rise
 MOVEMENTS = ("rises", "falls", "unchanged", "continues", "resumes", "stops", "mixed", "unknown")
 COMPARED_TO = ("previous_period", "year_earlier", "year_to_date", "forecast", "plan", "other")
-AFFECTS = ("own", "exposed", "context")     # whose measure the claim's change is, per subject
+AFFECTS = ("own", "exposed", "context", "unclear")     # whose measure the claim's change is, per subject; unclear = abstain
+PRODUCT_RELATIONS = ("subtype", "input", "derivative")  # how a claim's `product` stands to the asset
 # `change` of a stored claim, in the words every reader already knows
 CHANGE_OF = {"rises": "up", "falls": "down", "unchanged": "unchanged", "continues": "unchanged", "resumes": "up",
              "stops": "down", "mixed": "mixed", "unknown": "unknown"}
 FIELDS = {**{name: values for name, values in FIELDS_V3.items() if name != "change"}, "movement": MOVEMENTS,
-          "compared_to": COMPARED_TO}
+          "compared_to": COMPARED_TO, "product_relation": PRODUCT_RELATIONS}
 REQUIRED = ("kind", "attribution", "reading")           # the other vocabulary fields may be null
 TEXT_FIELDS_V2 = ("ref", "source_name", "quote", "value_text", "unit", "currency", "period_text", "anchor", "country",
                   "happened_on")
@@ -92,7 +94,7 @@ ARTICLE_SCHEMAS = {
                               "context_quote": _nullable(), "role": _ROLE})),
     4: _entry_schema(FIELDS, REQUIRED, TEXT_FIELDS,
                      _object({"type": _TYPE, "canonical": {"type": "string"}, "mention": _nullable(),
-                              "context_quote": _nullable(), "role": _ROLE, "affects": _AFFECTS})),
+                              "context_quote": _nullable(), "refers_by": _nullable(), "role": _ROLE, "affects": _AFFECTS})),
 }
 ARTICLE_SCHEMA = ARTICLE_SCHEMAS[SCHEMA_VERSION]
 SCHEMA = _object({"articles": {"type": "array", "items": ARTICLE_SCHEMA}})
@@ -138,9 +140,13 @@ Each claim:
                  "household spending", "crude oil exports", "nickel cost support", "nickel price"
   movement       {", ".join(MOVEMENTS)}, or null. continues = it goes on as before (no change). resumes = starts again
                  after a stop. stops = halted or interrupted. unchanged = a level held flat
-  product        when the measure is about only one grade, form or stage of an asset (billet, concentrate, a scrap grade,
-                 battery-grade), that product in English; else null. The usual market form (refined copper, primary
-                 aluminium, crude steel, Brent) is the asset itself: null
+  product        when the measure is not the asset as a whole but one grade or form of it (billet, a scrap grade,
+                 battery-grade), something that goes into making it (ore, concentrate, a feed) or something made from it,
+                 that product in English; else null. The usual market form (refined copper, primary aluminium, crude steel,
+                 Brent) is the asset itself: null. A product that is itself a listed commodity (alumina, gasoline) is the
+                 subject of its own claim
+  product_relation  subtype (a grade or form of the asset), input (goes into making it), derivative (made from it); null
+                 when product is null
   market         the country or area the measure is about, in English ("China", "Europe", "global"); null if the post
                  does not say
   compared_to    what the change is measured against: {", ".join(COMPARED_TO)}, or null
@@ -154,17 +160,21 @@ Each claim:
   cause          {", ".join(FIELDS["cause"])}   (why), or null. Only a cause the post states
   cause_quote    the passage that states the cause, copied verbatim, when it is not inside quote; else null
   metric         {", ".join(FIELDS["metric"])}, or null: what kind of figure "measure" is
-  subjects       [{{"type": "...", "canonical": "...", "mention": "...", "context_quote": "...", "role": "...", "affects": "..."}}]
+  subjects       [{{"type": "...", "canonical": "...", "mention": "...", "context_quote": "...", "refers_by": "...",
+                 "role": "...", "affects": "..."}}]
                  type: {", ".join(SUBJECT_TYPES)}. role: {", ".join(ROLES)}.
                  affects: own = the post says this subject's own measure is what changes; exposed = it would be touched only
-                 through an economic mechanism; context = only named
+                 through an economic mechanism; context = only named; unclear = the post does not settle whether the change
+                 is this subject's (two or more could be meant, or the post has moved to another topic)
                  canonical: the English name. theme: {", ".join(THEMES)}. macro: {", ".join(MACRO)}. chain: {", ".join(CHAINS)}.
                  mention: the words of this post that name it, copied exactly, and the whole name: never shorten "Kurgu Nikel"
                  to "Kurgu", in mention or in canonical. A proper noun without the ending after its
                  apostrophe ("Şili" from "Şili'de"); any other word whole ("Bakırda"). null when no words of the post name it.
-                 context_quote: when the mention is not inside quote, the sentence that holds it, copied verbatim, from the
-                 same paragraph as quote; for a commodity, region or sector it may be an earlier paragraph when the paragraph
-                 of the quote is still about it. Else null.
+                 context_quote: when the mention is not inside quote, the sentence that holds it (anywhere in the post, or the
+                 title), copied verbatim. Else null.
+                 refers_by: when quote does not name the subject but points back to it ("metalin", "şirket", "bu ürün"),
+                 those words copied from quote; null when quote names it, and also when nothing in quote points to it and
+                 the subject is only understood.
   source_name    who says it, as the post writes it, or null
   source_class   primary (a company, government, regulator or court speaking about itself or its own decision), secondary (a bank,
                  analyst, agency or newspaper), none
@@ -182,6 +192,8 @@ sector: {", ".join(aliases.SECTORS)}. If none of them fits, write your own Engli
 Rules:
 - No quote, no claim. Never give a number that is not inside the quote. Do not convert units or currencies.
 - Never invent a mention: it must be in the post, letter for letter.
+- Link a subject named elsewhere only when exactly one thing in the post can be meant. When in doubt: "unclear". An
+  economic conclusion of your own is never a link: that subject is "exposed".
 - Report what drives prices; do not judge which way a price will go. Add no hypothesis the post does not contain.
 - Name every commodity whose supply, demand, stock, cost or price the post says changes, also when the sentence talks about
   a ship, a port, a report or an institution. Whoever only reports (bank, agency, exchange, statistics office) is
@@ -232,7 +244,8 @@ _SHAPES = {2: (TEXT_FIELDS_V2, FIELDS_V2), 3: (TEXT_FIELDS_V3, FIELDS_V3), 4: (T
 
 def _claims(entry: dict, version: int) -> list[dict]:
     """The claims of one entry in one shape for every version: a subject's `name` is the canonical name, a v3 subject also
-    has `mention` and `context_quote`, a v4 subject `affects`. A v4 claim's `change` is derived from its `movement`."""
+    has `mention` and `context_quote`, a v4 subject `refers_by`
+    and `affects`. A v4 claim's `change` is derived from its `movement`."""
     texts, fields = _SHAPES[version]
     claims = []
     for number, item in enumerate(entry["claims"], 1):
@@ -250,7 +263,7 @@ def _claims(entry: dict, version: int) -> list[dict]:
             if version != 2:
                 subject.update(mention=_text(s["mention"]), context_quote=_text(s["context_quote"]))
             if version >= 4:
-                subject["affects"] = s["affects"]
+                subject.update(affects=s["affects"], refers_by=_text(s["refers_by"]))
             subjects.append(subject)
         claim["subjects"] = subjects[:MAX_SUBJECTS]
         claim["version"] = version

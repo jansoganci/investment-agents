@@ -26,6 +26,9 @@ Sections: [Rules for the frontend](#rules-for-the-frontend) · [Tables](#tables)
 9. **One entity can have two rows in one family**, with different directions, when claims about different markets, products
    or periods disagree ([`extract.v4`](RADAR_EXTRACT_V4.md#3-what-code-does-with-it)). Show each row with its own claims; do
    not keep only one and do not add them up.
+10. **Read the scope codes in `flags`** before comparing two claims: `scope_subtype` / `scope_input` / `scope_derivative`,
+    `scope_market_<region>` (`scope_market_other`: compare with nothing) and `scope_vs_<comparison>`. Claims of different
+    codes neither oppose nor contradict each other, and a claim of a product says nothing about the whole commodity.
 
 | `family` | Means | Counted |
 |---|---|---|
@@ -273,8 +276,8 @@ or repair (up to 20,000 rows a day) enrichment can be refused and goes the next 
 - **Not tried on the real Cloudflare:** CPU time against the free 10 ms (the news Worker is already near it at 10 records; a
   `radar.v2` batch holds 5), real D1 row counts, real data.
 - **`extract.v3`** (PR #84) is merged and the tests run against it. It has not run on the Air with real answers.
-- **[`extract.v4`](RADAR_EXTRACT_V4.md#4-compatibility)** changes nothing in this contract. A signal about a narrower product
-  is not sent.
+- **[`extract.v4`](RADAR_EXTRACT_V4.md#5-compatibility-export-and-decision-desk)** changes nothing in this contract. A signal
+  about a subtype, input or derivative is not sent; a claim's scope travels as codes in `flags`.
 - `stale` compares attempts. An article whose text was recovered but not yet queued again is not marked.
 - Themes, macro items and value chains are not exported.
 - The projection is rebuilt from the whole window each run. Fine at this size; not measured on the Air.

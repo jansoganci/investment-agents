@@ -22,9 +22,10 @@ STRIKE = "Örnek sahasında grev nedeniyle bakır üretimini durdurdu."
 
 def model_claim(raw: dict) -> dict:
     """An example claim with the shortened fields filled in."""
-    full = {**EXAMPLES["defaults"]["claim"], "measure": None, "product": None, "market": None, "compared_to": None, **raw}
+    full = {**EXAMPLES["defaults"]["claim"], "measure": None, "product": None, "market": None, "compared_to": None,
+            "product_relation": None, **raw}
     full.setdefault("movement", MOVEMENT[full.pop("change")])          # the examples are written as v3 answers
-    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, "affects": "own", **s}
+    full["subjects"] = [{**EXAMPLES["defaults"]["subject"], "context_quote": None, "refers_by": None, "affects": "own", **s}
                         for s in raw["subjects"]]
     return {name: full[name] for name in FIELDS}
 
@@ -63,7 +64,7 @@ def test_the_synthetic_examples(db, monkeypatch, on, metals, name):
         rows_ = impacts.impacts([found])
         for raw, stored_subject in zip(next(m for m in post_["model_answer"] if m["ref"] == ref)["subjects"], found["subjects"]):
             code = want["subjects"][raw["canonical"]]
-            if code in ("quote", "context", "title", "unlisted"):
+            if code in ("quote", "context", "topic", "title", "unlisted"):
                 assert where_supported(stored_subject) == code, (ref, raw["canonical"])
             else:
                 assert stored_subject["evidence"] is None and code in found["reasons"], (ref, raw["canonical"], found["reasons"])
@@ -71,7 +72,7 @@ def test_the_synthetic_examples(db, monkeypatch, on, metals, name):
             assert impacts.status(found) == "confirmed"
         elif want["class"] == "unsupported":
             assert not evaluate.counted(found) and {r["status"] for r in rows_} <= {"unsupported"}
-        else:                                                    # planned, capacity
+        else:                                                    # planned, capacity, forecast
             assert impacts.status(found) == want["class"] and not evaluate.counted(found)
 
 
@@ -326,17 +327,15 @@ def test_a_dev_article_is_never_scored(db, monkeypatch, on, metals):
 
 def test_the_frozen_rules_are_scored_on_and_off_without_a_call(db, monkeypatch, on, metals, tmp_path, capsys):
     mixed = "Nikel madeninde grev nedeniyle üretim durdu."
-    text = f"Bakır piyasası sakin. {mixed}"
-    post(db, 1, text)
-    model = fake(monkeypatch, Model({mixed: answer(
-        claim(mixed, subjects=[subject("copper", "Bakır", context="Bakır piyasası sakin.")]))}))
+    post(db, 1, mixed)
+    model = fake(monkeypatch, Model({mixed: answer(claim(mixed, subjects=[subject("copper", "Nikel")]))}))
     run(db)
     calls = len(model.calls)
     before = "\n".join(db.iterdump())
     lines_ = "\n".join(evaluate.compare_rules(db, labels(), view.cfg()["enrich"]))
-    assert "1 more signal(s)" in lines_ and "quote_names_other" in lines_ and "not decided" in lines_
+    assert "1 more signal(s)" in lines_ and "mention_contradicts" in lines_ and "not decided" in lines_
     judged = labels(judgments=[{"article_id": 1, "claim_ref": "c1", "entity": "copper", "verdict": "wrong_entity"}])
-    assert "quote_names_other: wrong 1, right 0, unsure 0, not judged 0 → keep" in "\n".join(
+    assert "mention_contradicts: wrong 1, right 0, unsure 0, not judged 0 → keep" in "\n".join(
         evaluate.compare_rules(db, judged, view.cfg()["enrich"]))
     path = tmp_path / "labels.json"
     path.write_text(json.dumps(judged, ensure_ascii=False), encoding="utf-8")

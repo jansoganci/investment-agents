@@ -200,6 +200,9 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
     frozen rules off for a v3 answer: the evaluation measures them that way (evaluate.py); a run never does."""
     rejected = 0
     companies = item["companies"] + [s["name"] for claim in claims for s in claim["subjects"] if s["type"] == "company"]
+    # who only reports competes with nobody when a company has to be told from the others
+    reporters = [tokens(c.get("source_name") or "") for c in claims if c.get("source_class") == "secondary"]
+    reporters += [tokens(s["name"]) for c in claims for s in c["subjects"] if s["role"] == "source_analyst"]
     for number, claim in enumerate(claims, 1):
         old = claim.get("version") == 2
         claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"], worded or old)
@@ -212,7 +215,7 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
                 found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
             else:
                 found, code = resolver.resolve_v3(subject, claim, item["title"], item["source"], article_kind, vetoes,
-                                                  companies)
+                                                  companies, reporters)
             if found:
                 subjects.append(found)
             if code and code not in claim["reasons"]:
@@ -228,7 +231,7 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
                    reasons=json.dumps(claim["reasons"]), created_at=stamp)
         if not old:                                          # `reading` is what marks a v3 claim (events.py)
             row.update({name: claim.get(name) for name in (
-                "development", "reading", "cause_quote", "measure", "movement", "product", "market", "compared_to")})
+                "development", "reading", "cause_quote", "measure", "movement", "product", "product_relation", "market", "compared_to")})
         conn.execute(f"INSERT INTO radar_claims ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     return rejected
 

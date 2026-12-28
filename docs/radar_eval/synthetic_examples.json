@@ -1,6 +1,6 @@
 {
   "format": "radar-extract-v3-examples.1",
-  "note": "Every post, company and number is made up. model_answer includes deliberately wrong entities; expected says what code must do with each subject. Claim fields that code does not read here are shortened by the defaults.",
+  "note": "Every post, company and number is made up. model_answer includes deliberately wrong entities; expected says what code must do with each subject under extract.v4. Claim fields that code does not read here are shortened by the defaults.",
   "defaults": {
     "claim": {"kind": "driver", "attribution": "fact", "state": "happened", "effect": "none", "cause": null, "metric": null, "change": null, "source_name": null, "source_class": "none", "value_text": null, "unit": null, "currency": null, "period_text": null, "anchor": null, "country": null, "happened_on": null, "development": "d1", "reading": "stated", "cause_quote": null},
     "subject": {"role": "direct", "context_quote": null}
@@ -44,7 +44,7 @@
       ],
       "expected": {
         "c1": {"class": "planned", "subjects": {"copper": "context"}},
-        "c2": {"class": "unsupported", "subjects": {"copper": "title"}},
+        "c2": {"class": "forecast", "subjects": {"copper": "topic"}},
         "c3": {"class": "unsupported", "subjects": {"copper": "mention_missing"}}
       }
     },
@@ -78,7 +78,7 @@
         ]}
       ],
       "expected": {
-        "c1": {"class": "unsupported", "subjects": {"copper": "quote_names_other"}}
+        "c1": {"class": "unsupported", "subjects": {"copper": "reference_competing"}}
       }
     }
   ],
