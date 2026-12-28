@@ -280,8 +280,8 @@ def test_the_schemas_are_strict(schema):
     strict(schema)
 
 
-def test_the_step_that_adds_the_columns_is_the_newest():
-    assert migrations.latest() == 25
+def test_the_step_that_adds_the_columns_is_there():
+    assert 25 in [number for number, _ in migrations.STEPS]
 
 
 # --- evaluation ------------------------------------------------------------------------------------------------------------

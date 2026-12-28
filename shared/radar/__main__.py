@@ -17,9 +17,17 @@ uv run python -m shared.radar sync --target dev|prod [--quiet]
           … --init      bind an empty cloud copy to this database, once
           … --verify    compare the cloud copy with the delivery record (reads only)
           … --repair    make the cloud copy match this database, by hand
+uv run python -m shared.radar enrich-sync --target dev|prod
+                                                  radar.sync, then radar.v2 (what the enrichment found) if that sync completed,
+                                                  when radar.sync.enabled and radar.enrich_sync.enabled are true
+          … --verify    compare the cloud's radar.v2 copy with its delivery record (reads only)
+          … --repair    radar.sync, then make the cloud's radar.v2 copy match this database, by hand
 
-Nothing is scheduled. Only `sync` can send anything off this machine, and it is off (docs/RADAR_SYNC.md). The enrichment sends
-article text to the model of its executor and publishes nothing (docs/RADAR_ENRICHMENT.md)."""
+An ordinary `sync` goes on with radar.v2 by itself only when radar.enrich_sync.after_sync is true too (it is not).
+
+Nothing is scheduled. Only `sync` and `enrich-sync` can send anything off this machine, and both are off (docs/RADAR_SYNC.md,
+docs/RADAR_EXPORT_V2.md). The enrichment sends article text to the model of its executor and publishes nothing
+(docs/RADAR_ENRICHMENT.md)."""
 
 from __future__ import annotations
 
@@ -32,12 +40,14 @@ from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
 from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, mappings, replay, report, sync, translate, view
 from shared.radar import executor as executors
+from shared.radar.export_v2 import sync as enrich_sync
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
          "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | "
          "enrich-report [--days N | --article ID | --event ID | --review [--all]] | "
          "enrich-map --kind KIND --name NAME (--same KEY | --new | --ignore | --reset) [--note TEXT] | "
-         "enrich-replay | enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
+         "enrich-replay | enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair] | "
+         "enrich-sync --target dev|prod [--verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
 ENRICH_STEP = 24         # … and the enrichment tables, with the queue: what reading them needs
 WRITE_STEP = 25          # what writing extract.v3 claims and name decisions needs
@@ -273,27 +283,87 @@ def _sent_lines(report: sync.Report) -> list[str]:
     return [head, *report.notes]
 
 
-def _sync(target: str, mode: str) -> tuple[str, bool]:
-    """(message, is it a problem). `--quiet` is for a schedule: a sync with nothing to report prints nothing."""
+def _verify_lines(diff: sync.Difference, repair: str) -> list[str]:
+    if diff.none:
+        return ["The two copies match."]
+    return [f"Differences: {diff.missing} missing, {diff.different} different, {diff.extra} extra. "
+            f"Run {repair} after checking that this is the right database."]
+
+
+def _sync(target: str, mode: str) -> tuple[str, bool, bool]:
+    """(message, is it a problem, did an ordinary sync complete). `--quiet` is for a schedule: a sync with nothing to report
+    prints nothing."""
     conn = dbmod.connect()
     try:
         transport = sync.transport_for(target)
         if mode == "--init":
-            return notify.message("RADAR · sync init", [sync.init(conn, transport)]), False
+            return notify.message("RADAR · sync init", [sync.init(conn, transport)]), False, False
         if mode == "--verify":
             diff = sync.verify(conn, transport, target)
-            line = "The two copies match." if diff.none else (
-                f"Differences: {diff.missing} missing, {diff.different} different, {diff.extra} extra. "
-                "Run sync --repair after checking that this is the right database.")
-            return notify.message("RADAR · sync verify", [line]), not diff.none
+            return notify.message("RADAR · sync verify", _verify_lines(diff, "sync --repair")), not diff.none, False
         if mode == "--repair":
-            return notify.message("RADAR · sync repair", _sent_lines(sync.repair(conn, transport, target))), False
+            return notify.message("RADAR · sync repair", _sent_lines(sync.repair(conn, transport, target))), False, False
         report = sync.sync(conn, transport, target)
         if mode == "--quiet" and not report.notes:
-            return "", False
-        return notify.message("RADAR · sync", _sent_lines(report)), False
+            return "", False, report.complete
+        return notify.message("RADAR · sync", _sent_lines(report)), False, report.complete
     finally:
         conn.close()
+
+
+def _enrich_sync(target: str, mode: str) -> tuple[str, bool]:
+    """(message, is it a problem) for radar.v2. The caller has seen the radar.v1 sync complete, except for --verify."""
+    conn = dbmod.connect()
+    try:
+        transport = sync.transport_for(target)
+        if mode == "--verify":
+            diff = enrich_sync.verify(conn, transport, target)
+            return notify.message("RADAR · enrich sync verify", _verify_lines(diff, "enrich-sync --repair")), not diff.none
+        repair = mode == "--repair"
+        report = (enrich_sync.repair if repair else enrich_sync.sync)(conn, transport, target)
+        if mode == "--quiet" and not report.notes:
+            return "", False
+        return notify.message("RADAR · enrich sync repair" if repair else "RADAR · enrich sync", _sent_lines(report)), False
+    finally:
+        conn.close()
+
+
+def _job(job: str, mode: str, work, before=None) -> tuple[int, object]:
+    """Run `work` as one `runs` row of `job`, after `before`. (exit code, its result or None). Every error reaches Telegram;
+    on a schedule a passing outage only the third time in a row."""
+    try:
+        if before:
+            before()
+        with runlog.run(job):
+            return 0, work()
+    except Exception as exc:  # noqa: BLE001
+        if mode == "--quiet" and isinstance(exc, sync.Unreachable) and sync.failures_in_a_row(job) < 3:
+            return 0, None
+        print(notify.error(job, f"{type(exc).__name__}: {redact.clean(str(exc))}"))
+        return 1, None
+
+
+def _run_news(target: str, mode: str) -> tuple[int, bool]:
+    """The radar.v1 command. (exit code, did an ordinary sync complete)."""
+    wait = sync.wait_for_eye if mode == "--quiet" else None          # a scheduled run only; by hand it sends at once
+    code, result = _job(sync.JOB, mode, lambda: _sync(target, mode), wait)
+    if result is None:
+        return code, False
+    text, problem, complete = result
+    if text:
+        print(text)
+    return (1 if problem else 0), complete
+
+
+def _run_enrichment(target: str, mode: str) -> int:
+    """The radar.v2 command, its own job: whatever happens here leaves the radar.v1 run as it was."""
+    code, result = _job(enrich_sync.JOB, mode, lambda: _enrich_sync(target, mode))
+    if result is None:
+        return code
+    text, problem = result
+    if text:
+        print(text)
+    return 1 if problem else 0
 
 
 def run_sync(target: str, mode: str) -> int:
@@ -305,19 +375,34 @@ def run_sync(target: str, mode: str) -> int:
     with lock.single_run(sync.LOCK_FILE) as ours:
         if not ours:
             return 0                                  # another sync is running: it will send the same records
-        try:
-            if mode == "--quiet":
-                sync.wait_for_eye()                   # a scheduled run only; by hand it sends at once
-            with runlog.run(sync.JOB):
-                text, problem = _sync(target, mode)
-        except Exception as exc:  # noqa: BLE001 — every error reaches Telegram; a passing outage only the third time
-            if mode == "--quiet" and isinstance(exc, sync.Unreachable) and sync.failures_in_a_row() < 3:
-                return 0
-            print(notify.error(sync.JOB, f"{type(exc).__name__}: {redact.clean(str(exc))}"))
-            return 1
-    if text:
-        print(text)
-    return 1 if problem else 0
+        code, complete = _run_news(target, mode)
+        v2 = enrich_sync.settings()
+        if code or mode not in ("", "--quiet") or not (v2["enabled"] and v2["after_sync"]):
+            return code
+        if complete:
+            return _run_enrichment(target, mode)
+        if not mode:
+            print(notify.message("RADAR · enrich sync", ["Not started: radar.v1 is not complete."]))
+    return code
+
+
+def run_enrich_sync(target: str, mode: str) -> int:
+    """By hand. Sending and repairing run an ordinary radar.v1 sync first and go on only if it completed."""
+    if not sync.settings()["enabled"] or not enrich_sync.settings()["enabled"]:
+        print(notify.message("RADAR · enrich sync", [
+            "Off (radar.sync.enabled and radar.enrich_sync.enabled must both be true). Nothing was sent."]))
+        return 0
+    _ready()
+    with lock.single_run(sync.LOCK_FILE) as ours:
+        if not ours:
+            print(notify.message("RADAR · enrich sync", ["Another sync is running; nothing was done."]))
+            return 0
+        if mode != "--verify":                        # --verify only reads
+            code, complete = _run_news(target, "")
+            if not complete:
+                print(notify.message("RADAR · enrich sync", ["Not started: radar.v1 is not complete."]))
+                return code
+        return _run_enrichment(target, mode)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -327,6 +412,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv == ["translate"]:
         return runlog.job_main(translate.JOB, _translate)
+    if (argv[:2] == ["enrich-sync", "--target"] and len(argv) in (3, 4) and argv[2] in ("dev", "prod")
+            and (len(argv) == 3 or argv[3] in ("--verify", "--repair"))):
+        return run_enrich_sync(argv[2], argv[3] if len(argv) == 4 else "")
     if argv and (argv[0].startswith("enrich") or argv[0] == "codex-check"):
         code = _enrich_command(argv)
         if code is not None:

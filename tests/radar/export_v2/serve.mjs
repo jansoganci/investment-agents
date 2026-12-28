@@ -1,23 +1,20 @@
 // Both versions of the Worker behind a stand-in for Access, for the Python client's end-to-end test. 127.0.0.1 only; D1 is
-// Node's SQLite with 0001 and the proposed 0002 applied. Test-only routes under /__test are not part of the Worker.
+// Node's SQLite with every migration applied. Test-only routes under /__test are not part of the Worker.
 //   node serve.mjs            (RADAR_TEST_NOW, RADAR_TEST_SECRET)
 
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createEntry } from "../../../cloud/radar-ingest/src/enrichment/entry.js";
 import { CLIENT, HOST, makeAccess, makeD1, makeEnv } from "../../../cloud/radar-ingest/test/helpers.js";
 
-const MIGRATION = new URL("../../../cloud/radar-ingest/src/enrichment/migrations/0002_enrichment.sql", import.meta.url);
 let time = new Date(process.env.RADAR_TEST_NOW);
 const now = () => time;
 const access = await makeAccess(now);
 const handler = createEntry({ now, loadCerts: access.loadCerts });
 let failNext = 0, queries = 0;
 
-const fresh = () => {
-  const d1 = makeD1();
-  d1.raw.exec(readFileSync(MIGRATION, "utf8"));
-  const prepare = d1.prepare, batch = d1.batch.bind(d1);
+const fresh = (upTo) => {
+  const d1 = makeD1({ upTo });
+  const prepare = d1.prepare;
   // what a free Worker may run in one request: every statement counts
   d1.prepare = (sql) => {
     const count = (statement) => ({
@@ -30,13 +27,19 @@ const fresh = () => {
     });
     return count(prepare(sql));
   };
-  d1.batch = batch;
   return d1;
 };
 let DB = fresh();
 let env = makeEnv(DB);
 const seen = { max_queries: 0 };
-const all = (sql) => DB.raw.prepare(sql).all();
+const all = (sql) => {
+  try {
+    return DB.raw.prepare(sql).all();
+  } catch (error) {
+    if (/no such table/.test(error.message)) return [];          // a database without 0002 has no radar.v2 tables
+    throw error;
+  }
+};
 
 const server = createServer(async (request, response) => {
   const chunks = [];
@@ -60,7 +63,7 @@ const server = createServer(async (request, response) => {
   if (request.url === "/__test/set") {
     const change = JSON.parse(raw);
     if (change.now) time = new Date(change.now);
-    if (change.rebuild) { DB = fresh(); env = { ...env, DB }; }
+    if (change.rebuild) { DB = fresh(change.upTo); env = { ...env, DB }; }
     if (change.env) Object.assign(env, change.env);
     if (change.sql) DB.raw.exec(change.sql);
     if ("size" in change) DB.sizeOverride = change.size;

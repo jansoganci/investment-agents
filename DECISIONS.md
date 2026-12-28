@@ -2,6 +2,18 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | `radar.v2` integration: news first, automatic sync off, $0
+
+Status: active (approved; pull request open, not merged; nothing applied or deployed). Reason: what the enrichment found should
+reach the frontend without ever putting the news copy, privacy or the free limits at risk. Scope:
+[integration and rollout](docs/RADAR_EXPORT_V2.md#integration).
+
+- `radar.v2` goes only after a successful, complete `radar.v1` synchronization.
+- Automatic synchronization is off by default (`radar.enrich_sync.enabled` and `after_sync` both `false`).
+- Permanent: Cloudflare Free plan and $0 additional spending; no paid AI call; no portfolio data, raw article body or
+  quotation is exported.
+- Production changes, deployment, remote migrations, Hermes and scheduling each need their own approval.
+
 ## 2026-12-28 | Price signals stay in separate columns (permanent)
 
 Status: active. Observed price movements, supply-driven pressure, demand-driven pressure, forecast-based signals and

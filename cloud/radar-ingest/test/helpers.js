@@ -6,9 +6,12 @@ import { DatabaseSync } from "node:sqlite";
 const MIGRATIONS = new URL("../migrations/", import.meta.url);
 export const TEAM = "team.example.test", AUD = "aud-1", CLIENT = "client-1.access", HOST = "127.0.0.1";
 
-export function makeD1() {
+// `upTo` leaves the later migrations out: a database that has not had them yet.
+export function makeD1({ upTo } = {}) {
   const db = new DatabaseSync(":memory:");
-  for (const name of readdirSync(MIGRATIONS).sort()) db.exec(readFileSync(new URL(name, MIGRATIONS), "utf8"));
+  for (const name of readdirSync(MIGRATIONS).sort().filter((n) => !upTo || n <= upTo)) {
+    db.exec(readFileSync(new URL(name, MIGRATIONS), "utf8"));
+  }
   const size = () => db.prepare("PRAGMA page_count").get().page_count * db.prepare("PRAGMA page_size").get().page_size;
   const run = (sql, values) => {
     if (d1.failOn && sql.includes(d1.failOn)) throw new Error(d1.failWith);

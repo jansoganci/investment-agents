@@ -47,6 +47,9 @@ variable; which code runs is shown by the module hashes.
 | Service token `radar-dev` | disabled, never used; its secret is on the Mac and no longer accepted |
 | D1 `radar-dev`, Worker `radar-ingest-dev`, Access application | kept, idle; no record in the database |
 
+Read on 2026-12-28: the D1 `radar-dev` and the Worker `radar-ingest-dev` no longer exist; the Access application and the
+token do. Using dev again means making both anew.
+
 Idle resources cost no request and no row; they count only against the free limits on how many may exist. To use dev again:
 enable the token, then attach the host name (the Access application is still in place). Removing dev for good is a separate
 decision.
@@ -100,6 +103,9 @@ Air: SQLite -> radar.v1 view -> changed records -> batches (`radar.batch_size` 5
 ```
 
 `python -m shared.radar sync --target dev|prod [--quiet | --init | --verify | --repair]`
+
+What the enrichment found (`radar.v2`) travels to the same receiver after this sync, when its own switches are on
+([RADAR_EXPORT_V2.md](RADAR_EXPORT_V2.md#switches-and-commands); off).
 
 1. One sync at a time (`radar-sync.lock`); a second one leaves.
 2. `GET /v1/state`: same versions, same database (`source_id`), not paused. Otherwise nothing is sent.

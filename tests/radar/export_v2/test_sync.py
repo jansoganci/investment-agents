@@ -9,11 +9,13 @@ from datetime import timedelta
 
 import pytest
 
+from shared import db as dbmod
+from shared.db import migrations
 from shared.radar import sync as v1
 from shared.radar import view
 from shared.radar.export_v2 import delta, sync
 from shared.radar.export_v2.ledger import Ledger, LedgerMissing
-from tests.radar.export_v2.helpers import (SECRET, claim, enrichment, event, install_ledger, link, post, subject)
+from tests.radar.export_v2.helpers import (SECRET, claim, enrich_settings, enrichment, event, link, post, subject)
 from tests.radar.helpers import NOW, radar_settings
 from tests.radar.test_sync import CLIENT, NODE, needs_node
 
@@ -57,7 +59,6 @@ def receiver():
 @pytest.fixture
 def news(db):
     """Three posts: a strike (an event), its later development, and a price that only moved."""
-    install_ledger(db)
     ids = {"a": post(db, 1, day=24), "b": post(db, 2, day=25), "c": post(db, 3, day=26)}
     first = enrichment(db, ids["a"], claim(subjects=[subject("commodity:copper"),
                                                      subject("company:name:kurgu", "direct", "context")]))
@@ -69,7 +70,8 @@ def news(db):
 
 
 def ready(db, receiver):
-    v1.init(db, receiver.http, NOW)          # the database is bound once, by radar.v1
+    v1.init(db, receiver.http, NOW)          # the database is bound once, by radar.v1 …
+    assert v1.sync(db, receiver.http, "dev", NOW).complete          # … and radar.v2 goes only after a complete sync of it
 
 
 def run(db, receiver, now=NOW, target="dev"):
@@ -118,7 +120,6 @@ def test_the_receiver_takes_a_record_that_was_cut(db, news, receiver):
 
 def test_radar_v1_is_untouched_by_it(db, news, receiver):
     ready(db, receiver)
-    v1.sync(db, receiver.http, "dev", NOW)
     before = receiver.dump()["items"]
     run(db, receiver)
     assert receiver.dump()["items"] == before and len(before) == 3
@@ -134,9 +135,52 @@ def test_the_sync_needs_the_binding_of_radar_v1(db, news, receiver):
     assert receiver.dump()["events"] == []
 
 
-def test_without_the_ledger_table_nothing_is_sent(db, receiver):
+def test_nothing_is_sent_until_the_news_sync_is_complete(db, news, receiver, monkeypatch):
+    v1.init(db, receiver.http, NOW)
+    never = run(db, receiver)
+    assert (never.sent, never.complete, never.notes) == (0, False, [sync.NEWS_FIRST])          # radar.v1 has not run yet
+
+    real = view.config.settings
+    monkeypatch.setattr(view.config, "settings", lambda: {**real(), "radar": {**real()["radar"], "batch_size": 1,
+                                                                              "sync": {"daily_write_limit": 30}}})
+    assert not v1.sync(db, receiver.http, "dev", NOW).complete          # a first fill that is still under way
+    assert run(db, receiver).sent == 0
+    assert sync.repair(db, receiver.http, "dev", NOW).notes == [sync.NEWS_FIRST]
+    dump = receiver.dump()
+    assert dump["events"] == dump["analyses"] == dump["syncs"] == []
+
+    monkeypatch.setattr(view.config, "settings", real)
+    assert v1.sync(db, receiver.http, "dev", NOW + timedelta(minutes=1)).complete
+    assert run(db, receiver, NOW + timedelta(minutes=2)).complete
+
+
+def test_an_interrupted_news_sync_closes_the_door_again(db, news, receiver):
+    ready(db, receiver)
+    post(db, 4, day=27)
+
+    def breaks(method, path, *args):
+        answer = receiver.http(method, path, *args)
+        if path == "/v1/batches":
+            raise v1.Unreachable("the answer was lost")
+        return answer
+
+    with pytest.raises(v1.Unreachable):
+        v1.sync(db, breaks, "dev", NOW + timedelta(minutes=1))          # a newer sync arrived and was never committed
+    assert run(db, receiver).notes == [sync.NEWS_FIRST]
+
+
+def test_without_the_ledger_table_nothing_is_sent(env, receiver):
+    dbmod.config.db_path().parent.mkdir(parents=True, exist_ok=True)
+    conn = dbmod._open(dbmod.config.db_path())
+    dbmod.upgrade(conn, steps=migrations.STEPS[:25])          # a database from before step 26
     with pytest.raises(LedgerMissing):
-        run(db, receiver)
+        run(conn, receiver)
+    conn.execute("INSERT INTO settings (key, value, created_at) VALUES ('radar_source_id', 'x', '2026-12-27T00:00:00Z')")
+    conn.commit()
+    assert dbmod.upgrade(conn) == [26]          # only the new table: what was there stays
+    assert conn.execute("SELECT value FROM settings WHERE key = 'radar_source_id'").fetchone() == ("x",)
+    assert Ledger(conn).held("dev:anything") == {}
+    conn.close()
 
 
 def test_a_new_article_joins_the_event(db, news, receiver):
@@ -197,7 +241,7 @@ def test_expired_records_leave_and_the_database_keeps_them(db, news, receiver, m
 
 
 def test_an_interrupted_sync_continues_and_counts_nothing_twice(db, news, receiver, monkeypatch):
-    monkeypatch.setattr(sync, "DEFAULTS", {**sync.DEFAULTS, "batch_size": 1})
+    enrich_settings(monkeypatch, batch_size=1)
     ready(db, receiver)
     receiver.set(fail=2)          # the second batch is written, but the answer is lost; the retry gets "taken"
     report = run(db, receiver)
@@ -214,7 +258,7 @@ def test_an_interrupted_sync_continues_and_counts_nothing_twice(db, news, receiv
         return receiver.http(method, path, *args)
 
     receiver.set(rebuild=True)          # a rebuilt cloud database has a new epoch: everything goes again
-    v1.init(db, receiver.http, NOW)
+    ready(db, receiver)
     with pytest.raises(v1.Unreachable):
         sync.sync(db, breaks, "dev", NOW)
     dump = receiver.dump()
@@ -225,12 +269,12 @@ def test_an_interrupted_sync_continues_and_counts_nothing_twice(db, news, receiv
 
 
 def test_the_daily_share_stops_the_sync_and_the_rest_goes_later(db, news, receiver, monkeypatch):
-    monkeypatch.setattr(sync, "DEFAULTS", {**sync.DEFAULTS, "batch_size": 1, "daily_write_limit": 20})
+    enrich_settings(monkeypatch, batch_size=1, daily_write_limit=20)
     ready(db, receiver)
     first = run(db, receiver)
     assert first.waiting > 0 and not first.complete and "limit" in first.notes[0]
     assert receiver.dump()["syncs"][-1]["completed_at"] is None
-    monkeypatch.setattr(sync, "DEFAULTS", {**sync.DEFAULTS, "batch_size": 5, "daily_write_limit": 12_000})
+    enrich_settings(monkeypatch, batch_size=5, daily_write_limit=12_000)
     assert run(db, receiver, NOW + timedelta(minutes=1)).complete
 
 
@@ -247,12 +291,14 @@ def test_corrections_go_first_expired_records_last_and_analyses_are_not_crowded_
 
 def test_the_charge_is_what_the_ledger_expected(db, news, receiver):
     ready(db, receiver)
+    news_alone = {c["name"]: c["used"] for c in receiver.dump()["counters"]}["write:2026-12-27"]
     run(db, receiver)
     link(db, news["event"], news["claims"][1], "removed", "user")
     run(db, receiver, NOW + timedelta(minutes=5))
     expected = Ledger(db).used_today("dev", NOW)[0]
     charged = {c["name"]: c["used"] for c in receiver.dump()["counters"]}
-    assert charged["write:enrich:2026-12-27"] == charged["write:2026-12-27"] == expected
+    assert charged["write:enrich:2026-12-27"] == expected
+    assert charged["write:2026-12-27"] == news_alone + expected          # the shared day holds both versions
 
 
 def test_a_database_that_never_had_a_record_removes_nothing(db, news, receiver):
