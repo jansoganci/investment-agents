@@ -34,6 +34,10 @@ _EFFECT_METRIC = {"supply": "supply_volume", "demand": "demand_volume", "invento
 _FORECAST = re.compile(r"\b(?:bekleniyor|beklenmekte\w*|olasılı\w*|beklentisi(?:yle)?\b|öngör(?:ülüyor|üyor|üldü|dü)\w*|"
                        r"tahmin (?:ediliyor|ediyor|edildi|etti)\w*|olabil\w*|\w+[ae]bil(?:ir|ecek|eceğ)\w*|olası\b|muhtemel\w*|"
                        r"tehdit\w*|riski?\b|risk altında|endişe\w*|kaygı\w*)")
+# "koklaşabilir kömür", "yenilenebilir enerji": an adjective that ends like "may", written before what it describes, says nothing
+# about the future. The same word closing its clause ("anlaşma yenilenebilir") is still "may".
+_ADJECTIVE = re.compile(r"\b(?:koklaş|yenilen|sürdürül|kullanıl|yenil|ekil)[ae]bilir(?:li[kğ]\w*|"
+                        r"(?!di|se|ken|miş)\w*(?=\s+(?!m[ıi]\b|de(?:di|nil|niyor)|diy|ancak\b|ama\b|fakat\b)\w))")
 _FUTURE = re.compile(r"\b(?!gelecek (?:yıl|ay|hafta|dönem|çeyrek))(?!yiyecek|içecek|alacak)\w{2,}[ae](?:cak|cek|cağ|ceğ)\w*")
 _ALLEGATION = re.compile(r"\b(?:iddia(?!l[ıi])\w*|öne sür\w*|söylenti\w*|doğrulanma(?:dı|mış)\w*)")
 _CAPACITY = re.compile(r"\b(?:kapasite\w*|(?:mega|giga)vat(?!\s?saat)\w*)|\b\d[\d.,]*\s?(?:mw|gw)\b")
@@ -169,6 +173,8 @@ def reasons(claim: dict) -> list[str]:
     named, measured = _about(claim, parts)
     text = " ".join(measured or named or parts)
     if claim.get("attribution") == "fact" and claim.get("state") == "happened":
+        for word in set(_ADJECTIVE.findall(aliases.lower_tr(claim.get("quote") or ""))):    # there the commas still stand
+            text = re.sub(rf"\b{word}\b", " ", text)
         if _FORECAST.search(text) or _FUTURE.search(text):
             out.append("forecast_wording")
     if claim.get("attribution") == "fact" and _ALLEGATION.search(aliases.lower_tr(claim.get("quote") or "")):
