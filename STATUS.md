@@ -12,7 +12,7 @@ are stopped by Access. The owner confirmed the screens show data (2026-12-28); n
 "incomplete" and "binding pending" lines below.
 
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
-code, other bindings and Access unchanged, read back through the API; no authenticated request yet). The Air's own caps in
+code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
 
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
