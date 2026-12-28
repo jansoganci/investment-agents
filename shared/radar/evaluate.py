@@ -23,7 +23,7 @@ from itertools import combinations
 from agents.eye.extract import slugify
 from agents.eye.tags import tokens
 from shared import clock
-from shared.radar import aliases, checks, events, impacts, replay, report
+from shared.radar import aliases, checks, events, extract, impacts, replay, report
 
 MARKS = {          # name: (pass mark, "max" or "min"); DECISIONS.md, 2026-12-28
     "counted_precision": (0.90, "min"), "false_confirmed": (0.03, "max"), "opposite_direction": (0.03, "max"),
@@ -31,9 +31,10 @@ MARKS = {          # name: (pass mark, "max" or "min"); DECISIONS.md, 2026-12-28
     "counted_signal_recall": (0.70, "min"), "effect_correct": (0.85, "min"), "price_only_precision": (0.90, "min"),
     "price_only_recall": (0.90, "min"), "false_merge": (0.02, "max"), "missed_link": (0.20, "max"), "monthly_usd": (9.0, "max"),
 }
-SHOWN = ("rejected_share",)          # acceptance is shown and is not a criterion
+SHOWN = ("wrong_scope", "rejected_share")          # shown and not a criterion of their own (a wrong one is not right)
 ENOUGH_ARTICLES = 30                 # fewer can only fail a version
-VERDICTS = ("right", "wrong_entity", "wrong_status", "wrong_direction", "not_in_quote", "forced_class", "unsure")
+VERDICTS = ("right", "wrong_entity", "wrong_status", "wrong_direction", "wrong_scope", "not_in_quote", "forced_class",
+            "unsure")
 ENTITY_TYPES = ("commodity", "company", "region", "sector")
 TOKEN_RATIO_MARK, WASTED_MARK, SHARE_MARK = 1.25, 0.10, 25
 
@@ -219,7 +220,7 @@ def measure(conn, labels: dict, now: datetime | None = None) -> dict:
         "right_signals": words["right"],
         "counted_precision": _share(words["right"], decided), "false_confirmed": _share(words["wrong_status"], decided),
         "opposite_direction": _share(words["wrong_direction"], decided), "wrong_entity": _share(wrong_entities, entities),
-        "forced_class": words["forced_class"] if decided else None,
+        "forced_class": words["forced_class"] if decided else None, "wrong_scope": _share(words["wrong_scope"], decided),
         "claim_recall": _share(claims_found, claims_labelled), "counted_signal_recall": _share(found_signals, wanted_signals),
         "effect_correct": _share(right, effects), "price_only_precision": _share(both, said),
         "price_only_recall": _share(both, truly), "false_merge": _share(wrong, merged), "missed_link": _share(missed, linked),
@@ -305,9 +306,10 @@ def consumption(conn, labels: dict, values: dict, now: datetime | None = None) -
     out = ["Subscription use (tokens as the executor reports them):"]
     dev = [int(k) for k, v in (labels.get("articles") or {}).items() if v.get("set") == "dev"]
     per_version = {}
+    new, before = extract.SCHEMA_VERSION, extract.SCHEMA_VERSION - 1
     if dev:
         marks = ", ".join("?" * len(dev))
-        for version in (2, 3):
+        for version in (before, new):
             made, articles = conn.execute(
                 "SELECT sum(coalesce(output_tokens, 0) + coalesce(reasoning_tokens, 0)), sum(articles) FROM radar_executor_calls "
                 "WHERE purpose = 'extract' AND outcome = 'ok' AND output_tokens IS NOT NULL AND run_id IN (SELECT run_id FROM "
@@ -315,12 +317,12 @@ def consumption(conn, labels: dict, values: dict, now: datetime | None = None) -
                 (version, *dev)).fetchone()
             if articles:
                 per_version[version] = made / articles
-    if len(per_version) == 2 and per_version[2]:
-        ratio = per_version[3] / per_version[2]
-        out.append(f"  output + reasoning tokens per dev article, v3 / v2: {ratio:.2f} "
+    if len(per_version) == 2 and per_version[before]:
+        ratio = per_version[new] / per_version[before]
+        out.append(f"  output + reasoning tokens per dev article, v{new} / v{before}: {ratio:.2f} "
                    f"({'pass' if ratio <= TOKEN_RATIO_MARK else 'FAIL'}, max {TOKEN_RATIO_MARK})")
     else:
-        out.append("  output + reasoning tokens per dev article, v3 / v2: not measured")
+        out.append(f"  output + reasoning tokens per dev article, v{new} / v{before}: not measured")
 
     total, wasted, used = conn.execute(
         "SELECT count(*), sum(outcome != 'ok'), sum(coalesce(input_tokens, 0) + coalesce(output_tokens, 0)) "
@@ -339,7 +341,7 @@ def consumption(conn, labels: dict, values: dict, now: datetime | None = None) -
     spent = sum(abs(r["after_percent"] - r["before_percent"]) for r in labels.get("usage_readings") or []      # used or left
                 if r.get("before_percent") is not None and r.get("after_percent") is not None)
     answered = conn.execute("SELECT count(DISTINCT article_id) FROM radar_enrichments WHERE status = 'ok' "
-                            "AND schema_version = 3").fetchone()[0]
+                            "AND schema_version = ?", (new,)).fetchone()[0]
     if spent and answered:
         days = labels.get("allowance_period_days") or 7
         month = conn.execute("SELECT count(*) FROM articles WHERE created_at >= ?",

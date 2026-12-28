@@ -15,8 +15,9 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from agents.eye.tags import tokens
 from shared import clock
-from shared.radar import calls, checks, events, executor as executors, extract, lock
+from shared.radar import calls, checks, events, executor as executors, extract, lock, mention
 from shared.radar.entities import Resolver
 from shared.radar.executor import Failed
 from shared.radar.view import cfg, window_day
@@ -182,22 +183,40 @@ def _close_dead_runs(conn, run_id, now: datetime) -> None:
     conn.commit()
 
 
+def _reporters(claim: dict) -> list[dict]:
+    """A bank, agency or newspaper that only says something is not what the claim is about."""
+    who = tokens(claim.get("source_name") or "")
+    if claim.get("source_class") != "secondary" or not who:
+        return claim["subjects"]
+    def is_it(s):           # by the English name, or by the words of the post ("Ajansı" for "Agency")
+        return who in (tokens(s["name"]), tokens(mention.without_endings(s.get("mention") or "")))
+    return [{**s, "role": "source_analyst"} if s["type"] == "company" and s["role"] in ("subject", "direct") and is_it(s) else s
+            for s in claim["subjects"]]
+
+
 def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str,
                   *, vetoes: bool = True, worded: bool = True) -> int:
     """Check every claim, give its subjects keys, store it. Returns how many were rejected. `vetoes` and `worded` turn the
     frozen rules off for a v3 answer: the evaluation measures them that way (evaluate.py); a run never does."""
     rejected = 0
     companies = item["companies"] + [s["name"] for claim in claims for s in claim["subjects"] if s["type"] == "company"]
+    # who only reports competes with nobody when a company has to be told from the others
+    reporters = [tokens(c.get("source_name") or "") for c in claims if c.get("source_class") == "secondary"]
+    reporters += [tokens(s["name"]) for c in claims for s in c["subjects"] if s["role"] == "source_analyst"]
     for number, claim in enumerate(claims, 1):
         old = claim.get("version") == 2
         claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"], worded or old)
+        claim = checks.compared(claim, item["title"], item["source"])
         claim["article_kind"] = article_kind
+        if (claim.get("version") or 0) >= 4:
+            claim["subjects"] = _reporters(claim)
         subjects = []
         for subject in claim["subjects"]:
             if old:
                 found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
             else:
-                found, code = resolver.resolve_v3(subject, claim, item["title"], item["source"], article_kind, vetoes)
+                found, code = resolver.resolve_v3(subject, claim, item["title"], item["source"], article_kind, vetoes,
+                                                  companies, reporters)
             if found:
                 subjects.append(found)
             if code and code not in claim["reasons"]:
@@ -212,7 +231,8 @@ def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claim
         row.update(enrichment_id=enrichment_id, article_id=item["id"], subjects=json.dumps(subjects, ensure_ascii=False),
                    reasons=json.dumps(claim["reasons"]), created_at=stamp)
         if not old:                                          # `reading` is what marks a v3 claim (events.py)
-            row.update(development=claim.get("development"), reading=claim.get("reading"), cause_quote=claim.get("cause_quote"))
+            row.update({name: claim.get(name) for name in (
+                "development", "reading", "cause_quote", "measure", "movement", "product", "product_relation", "market", "compared_to")})
         conn.execute(f"INSERT INTO radar_claims ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     return rejected
 

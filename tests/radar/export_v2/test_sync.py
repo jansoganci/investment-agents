@@ -177,7 +177,7 @@ def test_without_the_ledger_table_nothing_is_sent(env, receiver):
         run(conn, receiver)
     conn.execute("INSERT INTO settings (key, value, created_at) VALUES ('radar_source_id', 'x', '2026-12-27T00:00:00Z')")
     conn.commit()
-    assert dbmod.upgrade(conn) == [26]          # only the new table: what was there stays
+    assert dbmod.upgrade(conn) == [26, 27]      # a new table and new empty columns: what was there stays
     assert conn.execute("SELECT value FROM settings WHERE key = 'radar_source_id'").fetchone() == ("x",)
     assert Ledger(conn).held("dev:anything") == {}
     conn.close()

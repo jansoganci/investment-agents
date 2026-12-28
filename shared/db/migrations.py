@@ -1115,6 +1115,17 @@ CREATE TRIGGER radar_enrich_deliveries_no_update BEFORE UPDATE ON radar_enrich_d
 BEGIN SELECT RAISE(ABORT, 'radar_enrich_deliveries is append-only: rows are never changed'); END;
 """
 
+STEP_27 = """
+-- Daily Radar extract.v4 (docs/RADAR_EXTRACT_V4.md). Only new columns, NULL on the claims of earlier answers. Whose measure a
+-- change is (`affects`) is kept inside `subjects`.
+ALTER TABLE radar_claims ADD COLUMN measure TEXT;         -- what changes, in English, as the model names it
+ALTER TABLE radar_claims ADD COLUMN movement TEXT;        -- rises, falls, unchanged, continues, resumes, stops, mixed, unknown
+ALTER TABLE radar_claims ADD COLUMN product TEXT;         -- a narrower product than the asset, when the measure is about one
+ALTER TABLE radar_claims ADD COLUMN product_relation TEXT; -- subtype, input or derivative of the asset
+ALTER TABLE radar_claims ADD COLUMN market TEXT;          -- the country or area the measure is about
+ALTER TABLE radar_claims ADD COLUMN compared_to TEXT;     -- what the change is measured against
+"""
+
 # (number, SQL). Append new steps at the end; never edit a merged step.
 STEPS: list[tuple[int, str]] = [
     (1, STEP_1),
@@ -1143,6 +1154,7 @@ STEPS: list[tuple[int, str]] = [
     (24, STEP_24),
     (25, STEP_25),
     (26, STEP_26),
+    (27, STEP_27),
 ]
 
 

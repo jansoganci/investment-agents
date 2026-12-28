@@ -50,7 +50,8 @@ USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME]
          "enrich-sync --target dev|prod [--verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
 ENRICH_STEP = 24         # … and the enrichment tables, with the queue: what reading them needs
-WRITE_STEP = 25          # what writing extract.v3 claims and name decisions needs
+WRITE_STEP = 27          # what writing extract.v4 claims needs
+MAP_STEP = 25            # … and keeping a decision about a name
 
 
 def _ready(step: int = FIRST_STEP) -> None:
@@ -209,7 +210,7 @@ def _map(flags: dict) -> int:
     chosen = [name for name in ("--same", "--new", "--ignore", "--reset") if name in flags]
     if "--kind" not in flags or "--name" not in flags or len(chosen) != 1:
         raise ValueError("enrich-map needs --kind, --name and one of --same KEY, --new, --ignore, --reset")
-    _ready(WRITE_STEP)
+    _ready(MAP_STEP)
     conn = dbmod.connect()
     try:
         mappings.record(conn, flags["--kind"], flags["--name"], chosen[0][2:], flags.get("--same"), flags.get("--note"))

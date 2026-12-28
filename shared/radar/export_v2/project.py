@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from shared import clock
+from shared.radar import aliases, extract, impacts
 from shared.radar.evidence import supported
 from shared.radar.export_v2 import contract
 from shared.radar.export_v2.model import Snapshot
@@ -55,7 +56,24 @@ def _ref(claim: dict, article_id: str) -> dict:
             "effect": _clean(claim.get("effect"), contract.EFFECTS), "cause": _clean(claim.get("cause"), contract.CAUSES),
             "metric": _clean(claim.get("metric"), contract.METRICS), "change": _clean(claim.get("change"), contract.CHANGES),
             "happened_on": _day_or_none(claim.get("happened_on")), "verdict": claim["verdict"],
-            "flags": sorted({r for r in claim.get("reasons") or () if contract.FLAG.fullmatch(str(r))})[: contract.MAX_FLAGS]}
+            "flags": sorted({*_scope_flags(claim), *(r for r in claim.get("reasons") or ()
+                                                     if contract.FLAG.fullmatch(str(r)))})[: contract.MAX_FLAGS]}
+
+
+def _scope_flags(claim: dict) -> list[str]:
+    """What the measure is limited to, as codes in `flags`: a reader needs it to keep two markets or a grade apart. Only fixed
+    words leave; a market that is not in the region table is just "other"."""
+    out = []
+    if claim.get("product"):
+        relation = claim.get("product_relation")
+        out.append(f"scope_{relation if relation in extract.PRODUCT_RELATIONS else 'subtype'}")
+    if place := impacts.market(claim):
+        known = place.replace(" ", "_")
+        flag = f"scope_market_{known}"
+        out.append(flag if place in aliases.REGIONS and contract.FLAG.fullmatch(flag) else "scope_market_other")
+    if (compared := claim.get("compared_to")) in extract.COMPARED_TO and compared != "other":
+        out.append(f"scope_vs_{compared}")
+    return out
 
 
 def _day_or_none(value) -> str | None:
