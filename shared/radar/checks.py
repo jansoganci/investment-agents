@@ -4,11 +4,11 @@ not checked here: docs/RADAR_ENRICHMENT.md."""
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from datetime import date, timedelta
 
 from shared.bulletin import check
+from shared.radar import wording
 from shared.radar.extract import MAX_CLAIMS, MAX_CLAIMS_BULLETIN
 
 QUOTE_MIN, QUOTE_MAX = 20, 300
@@ -16,10 +16,6 @@ REJECT = {"quote_missing", "quote_length", "value_not_in_quote", "advice", "too_
 
 _PLAIN = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"',
                         "–": "-", "—": "-", "−": "-"})
-_RISE = re.compile(r"\b(yüksel\w*|arttı\w*|artış\w*|artar\w*|artan|artarak|sıçra\w*|tırman\w*|değer kazan\w*)")
-_FALL = re.compile(r"\b(düştü\w*|düşüş\w*|düşer\w*|düşen|geril\w*|azal\w*|değer kaybet\w*)")
-
-
 def plain(text: str) -> str:
     """The same words with spaces, apostrophes and dashes written one way, so that a copied passage is found."""
     return " ".join(unicodedata.normalize("NFKC", text or "").translate(_PLAIN).split())
@@ -29,19 +25,6 @@ def locate(quote: str | None, source: str) -> int:
     """Where the passage starts in the source (both made plain), or -1."""
     wanted = plain(quote or "")
     return plain(source).find(wanted) if wanted else -1
-
-
-def _lower_tr(text: str) -> str:
-    return text.replace("İ", "i").replace("I", "ı").lower()
-
-
-def change_disagrees(claim: dict) -> bool:
-    """A seen move whose Turkish verbs say the opposite of `change`. Only a hint: it flags, it does not reject."""
-    if claim.get("kind") != "observation" or claim.get("change") not in ("up", "down"):
-        return False
-    quote = _lower_tr(claim.get("quote") or "")
-    rise, fall = bool(_RISE.search(quote)), bool(_FALL.search(quote))
-    return (claim["change"] == "up" and fall and not rise) or (claim["change"] == "down" and rise and not fall)
 
 
 def event_day(value: str | None, published_day: str | None) -> tuple[str | None, bool]:
@@ -78,8 +61,7 @@ def check_claim(claim: dict, number: int, article_kind: str, source: str, publis
     day, wrong = event_day(claim.get("happened_on"), published_day)
     if wrong:
         reasons.append("date_implausible")
-    if change_disagrees(claim):
-        reasons.append("change_word_mismatch")
+    reasons += wording.reasons({**claim, "quote": quote})
     return {**claim, "quote": quote or None, "quote_start": start, "happened_on": day, "reasons": reasons}
 
 

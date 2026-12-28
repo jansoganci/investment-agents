@@ -2,6 +2,14 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-28 | E1a: deterministic quality rules after the first live run
+
+Owner approved, after the root cause analysis of Run #2434: offline replay; Turkish names matched as whole words; movement and
+negation checks; only **confirmed** signals are counted (forecasts, allegations, plans and capacity are kept apart, which
+supersedes counting planned claims); bare statements open no event; infrastructure failures use no try. After the independent
+review of #83: an entity is counted only when the claim's passage or its clear surroundings support it. Evidence is never
+rewritten and acceptance rates are not a target. No schema, prompt or setting change. Scope: [E1a](docs/RADAR_ENRICHMENT.md).
+
 ## 2026-12-27 | E1a: Codex CLI is the subscription executor
 
 Status: active (approved; pull request open, not merged; off). Reason: the Air's Codex CLI is logged in with my ChatGPT

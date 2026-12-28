@@ -227,7 +227,8 @@ class CodexExecutor:
         events = events_of(stdout)
         items = [e["item"] for e in events if e.get("type", "").startswith("item.") and isinstance(e.get("item"), dict)]
         if acted := sorted({i.get("type") for i in items if i.get("type") in ACTED}):
-            raise Failed(f"the model acted ({', '.join(acted)}): the answer is thrown away. Check the isolation with codex-check.")
+            raise Failed(f"the model acted ({', '.join(acted)}): the answer is thrown away. Check the isolation with codex-check.",
+                         content=True)
         if code or any(e.get("type") == "turn.failed" for e in events):
             messages = [e.get("message") for e in events if e.get("type") == "error"]
             messages += [(e.get("error") or {}).get("message") for e in events if e.get("type") == "turn.failed"]

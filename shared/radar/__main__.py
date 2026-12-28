@@ -6,6 +6,8 @@ uv run python -m shared.radar enrich [--dry] [--ids FILE] [--limit N] [--max-cal
                                                   extract claims and events from new articles, when radar.enrich is on.
                                                   --dry says what would be sent and its worst case (reads only)
 uv run python -m shared.radar enrich-report [--days N | --article ID | --event ID]
+uv run python -m shared.radar enrich-replay       today's checks and event rules over the stored answers, in memory:
+                                                  no model is asked and nothing is written
 uv run python -m shared.radar enrich-eval --labels FILE
                                                   stored claims against my labels; no model is asked
 uv run python -m shared.radar codex-check         is the installed Codex CLI still isolated? Uses a local stand-in, no model
@@ -28,12 +30,12 @@ from pathlib import Path
 
 from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
-from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, report, sync, translate, view
+from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, replay, report, sync, translate, view
 from shared.radar import executor as executors
 
 USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
          "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | enrich-report [--days N | --article ID | --event ID] | "
-         "enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
+         "enrich-replay | enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
 ENRICH_STEP = 24         # … and the enrichment tables, with the queue
 
@@ -102,10 +104,12 @@ def _translate(run) -> str:
 def _enrich_lines(stats: enrich.Stats) -> list[str]:
     lines = [f"Articles answered {stats.ok}, failed {stats.failed}, without text {stats.cut}, waiting {stats.waiting}. "
              f"Claims {stats.claims}, rejected {stats.rejected}."]
+    if stats.deferred:
+        lines.append(f"Given back without a try used: {stats.deferred} (infrastructure or a batch with nothing usable).")
     links = stats.links
     if links:
-        lines.append(f"Events: {links.new} new, {links.joined} joined, {links.asked} linking question(s), {links.waiting} "
-                     "claim(s) waiting.")
+        lines.append(f"Events: {links.new} new, {links.joined} joined, {links.supported} supporting statement(s), {links.asked} "
+                     f"linking question(s), {links.waiting} claim(s) waiting.")
     return lines + [note for note in (stats.note, links.note if links else "") if note]
 
 
@@ -221,6 +225,8 @@ def _enrich_command(argv: list[str]) -> int | None:
                 return _read(lambda conn: report.event(conn, flags["--event"]))
             days = int(flags.get("--days", 7))
             return _read(lambda conn: report.period(conn, days))
+        if command == "enrich-replay" and not rest:
+            return _read(lambda conn: replay.run(conn, view.cfg()["enrich"]))
         if command == "enrich-eval" and len(rest) == 2 and rest[0] == "--labels":
             labels = json.loads(Path(rest[1]).read_text(encoding="utf-8"))
             return _read(lambda conn: evaluate.lines(evaluate.measure(conn, labels)))

@@ -27,11 +27,13 @@ class NotSent(Exception):
 
 
 class Failed(Exception):
-    """Something was asked and there is no usable answer. `cut` = the fault is this one input (the answer hit the token limit)."""
+    """Something was asked and there is no usable answer. The input is at fault when `cut` (the answer hit the token limit) or
+    `content` (the answer had to be thrown away because of what the input made the model do); else the provider or the machine."""
 
-    def __init__(self, message: str = "", *, cut: bool = False):
+    def __init__(self, message: str = "", *, cut: bool = False, content: bool = False):
         super().__init__(message)
         self.cut = cut
+        self.content = content
 
 
 class QuotaExhausted(Exception):

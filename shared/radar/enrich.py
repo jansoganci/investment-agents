@@ -24,6 +24,11 @@ from shared.radar.view import cfg, window_day
 JOB = "radar-enrich"
 LOCK_FILE = "radar-enrich.lock"
 TRY_WEIGHT = {"started": 1, "not_sent": -1, "interrupted": -1}
+# The try is given back ('interrupted') when a failure says nothing about the article: the provider or the machine failed
+# (INFRA), or a whole batch gave nothing usable and nobody can tell whose text did it (BATCH: its articles are asked alone).
+INFRA = "infrastructure"
+BATCH = "batch_"
+INFRA_ALONE = 2              # so many infrastructure failures in a row: ask alone, and after the others
 
 
 @dataclass
@@ -33,6 +38,7 @@ class Stats:
     claims: int = 0
     rejected: int = 0
     cut: int = 0                 # articles without text, not attempted
+    deferred: int = 0            # given back without a try: infrastructure, or a batch with nothing usable
     waiting: int = 0
     note: str = ""
     links: events.Stats | None = None
@@ -49,29 +55,57 @@ def _log(conn, run_id, item: dict, status: str, now: datetime, **extra) -> int:
                           "created_at": clock.utc_iso(now), **extra})
 
 
+def _names(value: str | None) -> list[str]:
+    try:
+        return [n for n in json.loads(value or "[]") if isinstance(n, str)]
+    except (ValueError, TypeError):
+        return []
+
+
 def prepare(row: tuple, max_chars: int) -> dict:
     """What would be sent about one article."""
-    article_id, title, text, published, created, tags, missing = row
+    article_id, title, text, published, created, tags, missing, companies = row
     published_day = window_day(published, None) if published else None
     full = (text or "").strip()
     source = full[:max_chars]
     post = extract.post(title, published_day, source)
-    try:
-        names = [n for n in json.loads(tags or "[]") if isinstance(n, str)]
-    except ValueError:
-        names = []
-    return {"id": article_id, "title": title, "day": published_day, "tags": names, "source": source, "post": post,
+    names, listed = _names(tags), _names(companies)          # the post's tags; the companies the Eye found in it
+    return {"id": article_id, "title": title, "day": published_day, "tags": names, "companies": listed, "source": source,
+            "post": post,
             "cut": len(full) > max_chars, "missing": bool(missing) or not full,
             "hash": hashlib.sha256(json.dumps(post, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()}
 
 
 def _history(conn) -> dict:
-    """article id → its rows, oldest first: (input hash, prompt version, schema version, status, time)."""
+    """article id → its rows, oldest first: (input hash, prompt version, schema version, status, time, reason)."""
     out: dict = {}
-    for article_id, digest, prompt, schema, status, created in conn.execute(
-            "SELECT article_id, input_hash, prompt_version, schema_version, status, created_at FROM radar_enrichments ORDER BY id"):
-        out.setdefault(article_id, []).append((digest, prompt, schema, status, clock.parse_utc(created)))
+    for article_id, digest, prompt, schema, status, created, reason in conn.execute(
+            "SELECT article_id, input_hash, prompt_version, schema_version, status, created_at, reason "
+            "FROM radar_enrichments ORDER BY id"):
+        out.setdefault(article_id, []).append((digest, prompt, schema, status, clock.parse_utc(created), reason))
     return out
+
+
+def _of_input(item: dict, rows: list) -> list:
+    """The rows about this input under the current prompt and schema version."""
+    return [r for r in rows if r[:3] == (item["hash"], extract.PROMPT_VERSION, extract.SCHEMA_VERSION)]
+
+
+def _infra_streak(rows: list) -> int:
+    """How many of the latest tries of this input in a row ended in an infrastructure failure."""
+    streak = 0
+    for row in reversed(rows):
+        if row[3] == "interrupted" and row[5] == INFRA:
+            streak += 1
+        elif row[3] != "started":
+            break
+    return streak
+
+
+def _ask_alone(rows: list) -> bool:
+    """Has this input's last verdict been a failure, or does it keep breaking the run it is in?"""
+    verdicts = [r for r in rows if r[3] in ("ok", "failed") or (r[5] or "").startswith(BATCH)]
+    return bool(verdicts) and verdicts[-1][3] != "ok" or _infra_streak(rows) >= INFRA_ALONE
 
 
 def _due(item: dict, rows: list, settings: dict, now: datetime, named: bool) -> bool:
@@ -79,14 +113,15 @@ def _due(item: dict, rows: list, settings: dict, now: datetime, named: bool) -> 
     same_input = [r for r in rows if r[0] == item["hash"]]
     if any(r[3] == "ok" and (not named or (r[1], r[2]) == versions) for r in same_input):
         return False
-    mine = [r for r in same_input if (r[1], r[2]) == versions]
+    mine = _of_input(item, rows)
     if item["missing"]:
         return not any(r[3] == "not_attempted" for r in mine)
     if not mine:
         return settings["max_attempts"] > 0
     if sum(TRY_WEIGHT.get(r[3], 0) for r in mine) >= settings["max_attempts"]:
         return False
-    return mine[-1][3] != "failed" or now - mine[-1][4] >= timedelta(hours=settings["hours_between"])
+    waits = mine[-1][3] == "failed" or _infra_streak(mine) >= settings["max_attempts"]
+    return not waits or now - mine[-1][4] >= timedelta(hours=settings["hours_between"])
 
 
 def queued(conn) -> set[int]:
@@ -114,7 +149,7 @@ def pending(conn, settings: dict, now: datetime, ids: list[int] | None = None) -
         return []
     history = _history(conn)
     out = []
-    for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing FROM articles "
+    for row in conn.execute("SELECT id, title, full_text, published_at, created_at, tags, text_missing, companies FROM articles "
                             "ORDER BY created_at, id"):
         new = ids is None and since is not None and window_day(None, row[4]) >= since
         if not new and row[0] not in named:
@@ -122,9 +157,10 @@ def pending(conn, settings: dict, now: datetime, ids: list[int] | None = None) -
         item = prepare(row, settings["max_input_chars"])
         rows = history.get(item["id"], [])
         if _due(item, rows, settings, now, row[0] in named):
-            item["again"] = bool(rows) and rows[-1][3] == "failed"
+            item["again"] = _ask_alone(_of_input(item, rows))
+            item["last"] = _infra_streak(_of_input(item, rows)) >= INFRA_ALONE
             out.append(item)
-    return out
+    return sorted(out, key=lambda item: item["last"])     # oldest first; one that keeps breaking runs holds nobody up
 
 
 def _asked_today(conn, now: datetime) -> int:
@@ -139,7 +175,7 @@ def _asked_today(conn, now: datetime) -> int:
 def _close_dead_runs(conn, run_id, now: datetime) -> None:
     """Only under the lock: a 'started' row with nothing after it was left by a run that died. The try is given back."""
     for article_id, rows in _history(conn).items():
-        digest, prompt, schema, status, _ = rows[-1]
+        digest, prompt, schema, status, _, _ = rows[-1]
         if status == "started":
             _insert(conn, {"article_id": article_id, "input_hash": digest, "prompt_version": prompt, "schema_version": schema,
                            "status": "interrupted", "reason": "run_died", "run_id": run_id, "created_at": clock.utc_iso(now)})
@@ -149,17 +185,17 @@ def _close_dead_runs(conn, run_id, now: datetime) -> None:
 def _store_claims(conn, enrichment_id: int, item: dict, article_kind: str, claims: list, resolver: Resolver, stamp: str) -> int:
     """Check every claim, give its subjects keys, store it. Returns how many were rejected."""
     rejected = 0
+    companies = item["companies"] + [s["name"] for claim in claims for s in claim["subjects"] if s["type"] == "company"]
     for number, claim in enumerate(claims, 1):
         claim = checks.check_claim(claim, number, article_kind, item["source"], item["day"])
+        claim["article_kind"] = article_kind
         subjects = []
         for subject in claim["subjects"]:
-            found, doubtful = resolver.resolve(subject, item["title"], item["source"], item["tags"])
+            found, code = resolver.resolve(subject, item["title"], item["source"], item["tags"], claim, companies)
             if found:
                 subjects.append(found)
-            if doubtful:
-                code = "company_not_named" if found is None else "entity_not_named"
-                if code not in claim["reasons"]:
-                    claim["reasons"].append(code)
+            if code and code not in claim["reasons"]:
+                claim["reasons"].append(code)
         if item["cut"]:
             claim["reasons"].append("input_cut")
         claim = checks.finish(claim)
@@ -178,6 +214,9 @@ def batches(todo: list[dict], size: int, max_chars: int) -> list[list[dict]]:
     out, open_batch, chars = [], [], 0
     for item in todo:
         if item["again"]:
+            if item.get("last") and open_batch:          # one that keeps breaking runs goes after everything before it
+                out.append(open_batch)
+                open_batch, chars = [], 0
             out.append([item])
             continue
         length = len(item["source"])
@@ -198,8 +237,12 @@ def _take(conn, run, batch: list, answer, resolver: Resolver, now: datetime, sta
     try:
         entries = extract.parse(answer.text, len(batch))
     except extract.BadAnswer as bad:
+        if len(batch) == 1:
+            fail(batch[0], bad.reason)
+            return
         for item in batch:
-            fail(item, bad.reason)
+            _log(conn, run.id, item, "interrupted", now, reason=BATCH + bad.reason, model=answer.recorded, answer=answer.text)
+        stats.deferred += len(batch)
         return
     for number, item in enumerate(batch, 1):
         if number not in entries or entries[number] is None:
@@ -241,13 +284,19 @@ def _extract(conn, run, asker: calls.Asker, resolver: Resolver, todo: list, sett
             stats.note = str(stop)
             break
         except Failed as error:
-            for item in batch:
-                _log(conn, run.id, item, "failed", now, reason="all_models_cut" if error.cut else "model_unavailable")
+            of_input = error.cut or error.content
+            reason = "all_models_cut" if error.cut else "model_acted" if error.content else INFRA
+            if of_input and len(batch) == 1:
+                _log(conn, run.id, batch[0], "failed", now, reason=reason)
+                stats.failed += 1
+            else:
+                for item in batch:
+                    _log(conn, run.id, item, "interrupted", now, reason=BATCH + reason if of_input else reason)
+                stats.deferred += len(batch)
             conn.commit()
-            stats.failed += len(batch)
-            if error.cut:
-                continue                        # this batch only; its articles are asked alone next time
-            stats.note = f"stopped: {error}"
+            if of_input:
+                continue                        # this batch only
+            stats.note = f"stopped (infrastructure, no try used): {error}"
             break
         _take(conn, run, batch, answer, resolver, now, stats)
         conn.commit()
