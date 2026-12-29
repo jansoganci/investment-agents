@@ -4,6 +4,7 @@ its migrations do not know these tables.
     the same address with the same text    stored once
     the same address with another text     a new version; the older ones stay, with their records
     another address about the same event   both stay, and a link says why they belong together
+    a record the gate holds back           stored with its reasons (`held`); `records` does not give it to another agent
 
 Who reads a page a second time is not decided here: Eye does not, and keeps its present tasks."""
 
@@ -24,7 +25,7 @@ CREATE TABLE IF NOT EXISTS v5_versions (
     title TEXT NOT NULL, text TEXT NOT NULL, published_at TEXT NOT NULL, seen_at TEXT NOT NULL, UNIQUE (post_id, number));
 CREATE TABLE IF NOT EXISTS v5_records (
     id INTEGER PRIMARY KEY, version_id INTEGER NOT NULL REFERENCES v5_versions (id), schema INTEGER NOT NULL, position INTEGER NOT NULL,
-    record TEXT NOT NULL, UNIQUE (version_id, schema, position));
+    record TEXT NOT NULL, held TEXT, UNIQUE (version_id, schema, position));
 CREATE TABLE IF NOT EXISTS v5_answers (version_id INTEGER NOT NULL, schema INTEGER NOT NULL, PRIMARY KEY (version_id, schema));
 CREATE TABLE IF NOT EXISTS v5_links (
     first INTEGER NOT NULL REFERENCES v5_records (id), second INTEGER NOT NULL REFERENCES v5_records (id), why TEXT NOT NULL,
@@ -51,15 +52,29 @@ def save_post(conn, url: str, title: str, text: str, published_at: str, seen_at:
 
 
 def save_records(conn, version: int, records: list[dict]) -> int:
-    """How many were stored: 0 when this version already has its answer, even one without a record."""
+    """How many were stored, held ones included: 0 when this version already has its answer, even one without a record."""
     if why := next((p for r in records if (p := schema.problem(r, schema.RECORD, "record"))), None):
         raise ValueError(why)
+    post = dict(zip(("title", "text"), conn.execute("SELECT title, text FROM v5_versions WHERE id = ?", (version,)).fetchone()))
     with conn:
         if not conn.execute("INSERT OR IGNORE INTO v5_answers VALUES (?, ?)", (version, schema.VERSION)).rowcount:
             return 0
-        conn.executemany("INSERT INTO v5_records (version_id, schema, position, record) VALUES (?, ?, ?, ?)",
-                         [(version, schema.VERSION, i, json.dumps(r, ensure_ascii=False)) for i, r in enumerate(records)])
+        conn.executemany("INSERT INTO v5_records (version_id, schema, position, record, held) VALUES (?, ?, ?, ?, ?)",
+                         [(version, schema.VERSION, i, json.dumps(r, ensure_ascii=False),
+                           json.dumps(why, ensure_ascii=False) if (why := check.gate(r, post)) else None) for i, r in enumerate(records)])
     return len(records)
+
+
+def records(conn, version: int) -> list[dict]:
+    """What another agent may read."""
+    return [json.loads(r) for r, in conn.execute(
+        "SELECT record FROM v5_records WHERE version_id = ? AND schema = ? AND held IS NULL ORDER BY position", (version, schema.VERSION))]
+
+
+def held(conn) -> list[tuple[int, dict, list[str]]]:
+    """(version id, record, reasons) of everything the gate holds back, for a person."""
+    return [(v, json.loads(r), json.loads(why)) for v, r, why in conn.execute(
+        "SELECT version_id, record, held FROM v5_records WHERE held IS NOT NULL ORDER BY version_id, position")]
 
 
 def same_event(a: dict, b: dict) -> str | None:
@@ -79,9 +94,9 @@ def same_event(a: dict, b: dict) -> str | None:
 
 
 def link(conn) -> int:
-    """Relate the records of the latest version of every post; how many links are new. Nothing is merged or removed."""
+    """Relate the records of the latest version of every post, held ones left out; how many links are new. Nothing is merged or removed."""
     rows = [(i, post, date.fromisoformat(day[:10]), json.loads(r)) for i, post, day, r in conn.execute(
-        "SELECT r.id, v.post_id, v.published_at, r.record FROM v5_records r JOIN v5_versions v ON v.id = r.version_id WHERE r.schema = ? "
+        "SELECT r.id, v.post_id, v.published_at, r.record FROM v5_records r JOIN v5_versions v ON v.id = r.version_id WHERE r.schema = ? AND r.held IS NULL "
         "AND v.number = (SELECT max(number) FROM v5_versions WHERE post_id = v.post_id) ORDER BY r.id", (schema.VERSION,))]
     found = [(a[0], b[0], why) for n, a in enumerate(rows) for b in rows[n + 1:]
              if a[1] != b[1] and abs((a[2] - b[2]).days) <= DAYS and (why := same_event(a[3], b[3]))]

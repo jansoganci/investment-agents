@@ -53,6 +53,15 @@ def test_a_changed_post_keeps_its_older_version_and_records(conn, posts, perfect
     assert count(conn, "v5_records") == 4 and store.link(conn) == 0                             # a post is not linked to itself
 
 
+def test_a_held_record_is_stored_with_its_reasons_and_goes_nowhere(conn, posts, perfect):
+    perfect[2][0]["stated_cause"] = "grev"                 # the post speaks of a leak
+    version, _, stored = save(conn, posts, perfect, 2)
+    save(conn, posts, perfect, 2, url="https://b.example/x")
+    assert stored == 2 and count(conn, "v5_records") == 4 and store.records(conn, version) == [perfect[2][1]]
+    assert [(r, why) for v, r, why in store.held(conn) if v == version] == [(perfect[2][0], ["stated_cause: not in the post: 'grev'"])]
+    assert store.link(conn) == 1                           # only the accepted ones of the two posts
+
+
 def test_two_sources_of_one_event_are_linked_and_both_stay(conn, posts, perfect):
     save(conn, posts, perfect, 2)
     save(conn, posts, perfect, 2, url="https://b.example/x", day="2030-01-07")

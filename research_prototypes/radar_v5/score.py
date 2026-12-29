@@ -114,6 +114,15 @@ NUMBER_PARTS = {"unit": lambda n: _unit(n)[0] or None, "currency": lambda n: _un
                 "means": lambda n: None if n["means"] == "other" else n["means"]}
 
 
+def _qualifier(n: dict) -> str | None:
+    """"more than", "about"…; an exact number has none, so two exact ones are no success. Reported beside the other parts and in no
+    rate of the whole, which stays comparable with the first trial."""
+    return None if n.get("qualifier") in (None, "exact") else n["qualifier"]
+
+
+REPORTED_PARTS = {**NUMBER_PARTS, "qualifier": _qualifier}
+
+
 def _number(gold: dict, got: dict) -> bool:
     return _same_amount(gold, got) and all(part(gold) == part(got) for part in NUMBER_PARTS.values())
 
@@ -183,6 +192,8 @@ def check_labels(labels: dict, posts: dict) -> None:
             for n in r.get("numbers") or ():
                 if not isinstance(n.get("value"), str) or n.get("means") not in schema.MEANS:
                     raise LabelError(f"{where}: a number needs `value` as text and a known `means`")
+                if n.get("qualifier", "exact") not in schema.QUALIFIER:
+                    raise LabelError(f"{where}: qualifier cannot be {n['qualifier']!r}")
             if any(not isinstance(x, dict) or not x.get("name") for f in ("companies", "commodities") for x in r.get(f) or ()):
                 raise LabelError(f"{where}: a company or commodity needs `name`")
             if not r["evidence"] or not all(check.is_in(q, text, whole=True) for q in r["evidence"]):
@@ -306,7 +317,7 @@ def score(posts: dict, labels: dict, answers: dict, broken: dict | None = None, 
     if (unknown := set(answers) | set(broken)) != set(labels) or set(answers) & set(broken):
         raise LabelError(f"every labelled post needs one answer or one reason: {sorted(unknown ^ set(labels) or set(answers) & set(broken))}")
     total, unread, by_field, details = Counter(), Counter(), {}, []
-    records, status, confused, parts = Counter(), Counter(), Counter(), {k: Counter() for k in ("value", *NUMBER_PARTS)}
+    records, status, confused, parts = Counter(), Counter(), Counter(), {k: Counter() for k in ("value", *REPORTED_PARTS)}
     unclear, needless = {}, 0
     evidence, found_by_code, forced, empty = Counter(), [], 0, 0
     for article in sorted(labels):
@@ -337,7 +348,7 @@ def score(posts: dict, labels: dict, answers: dict, broken: dict | None = None, 
                 elif field == "numbers" and (i is not None or a is None):  # a labelled number is counted once, not again in a repeated record
                     parts["value"][outcome_of(a, b, _same_amount)] += 1
                     if a and b and _same_amount(a, b):     # the other parts only where the amount is right
-                        for name, part in NUMBER_PARTS.items():
+                        for name, part in REPORTED_PARTS.items():
                             parts[name][outcome_of(part(a), part(b))] += 1
                 if outcome not in ("correct", "kept"):
                     details.append({"article": article, "label": None if i is None else i + 1, "field": field, "outcome": outcome, "in_post": a, "recorded": b})

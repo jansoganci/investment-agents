@@ -15,7 +15,7 @@ def answer_of(label: dict) -> dict:
     r = schema.blank(**{k: first(v) for k, v in label.items()})
     r["commodities"] = [{"name": first(c["name"]), "product": c.get("product"), "mention": c.get("mention", first(c["name"]))} for c in r["commodities"]]
     r["companies"] = [{"name": first(c["name"]), "mention": first(c["name"])} for c in r["companies"]]
-    r["numbers"] = [{"unit": None, "currency": None, "means": "level", "period": None, **n} for n in r["numbers"]]
+    r["numbers"] = [{"unit": None, "currency": None, "qualifier": "exact", "means": "level", "period": None, **n} for n in r["numbers"]]
     r["source"] = r["source"] and {"person": None, "via": None, **{k: first(v) for k, v in r["source"].items()}}
     assert schema.problem(r, schema.RECORD) is None
     return r
@@ -35,6 +35,11 @@ def posts():
 @pytest.fixture
 def labels():
     return {int(k): v for k, v in json.loads((SAMPLES / "labels.json").read_text(encoding="utf-8")).items()}
+
+
+@pytest.fixture
+def developments():
+    return {int(k): v for k, v in json.loads((SAMPLES / "developments.json").read_text(encoding="utf-8")).items()}
 
 
 @pytest.fixture

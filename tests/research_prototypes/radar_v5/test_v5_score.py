@@ -155,6 +155,17 @@ def test_each_part_of_a_number_is_measured_on_its_own(changes, part):
     assert all(v["right"] == v["of"] for k, v in got["numbers"].items() if k != part)
 
 
+@pytest.mark.parametrize("said, given, right, of, invented", [
+    ("greater_than", "greater_than", 1, 1, 0), ("greater_than", "exact", 0, 1, 0), ("greater_than", None, 0, 1, 0), ("greater_than", "at_least", 0, 1, 0),
+    (None, "exact", 0, 0, 0), ("exact", None, 0, 0, 0), (None, "about", 0, 0, 1)])
+def test_the_qualifier_is_measured_apart_and_an_exact_number_is_no_success(said, given, right, of, invented):
+    number = {"value": "5 bin", "unit": "ton", "means": "change"}
+    label = {**TEN, "numbers": [{**number, **({"qualifier": said} if said else {})}]}
+    got = result(record(numbers=[{**number, "currency": None, "period": None, "qualifier": given}]), label=label)
+    assert (got["numbers"]["qualifier"]["right"], got["numbers"]["qualifier"]["of"], got["numbers"]["qualifier"]["invented"]) == (right, of, invented)
+    assert got["content"]["precision"] == got["content"]["recall"] == 1.0                       # comparable with the first trial
+
+
 # --- two empty places are not an agreement (the owner's finding of 2026-12-29) -------------------------------------------------------
 
 HALF = {"category": "inventory", "metric": "stock_level", "status": "happened", "movement": "falls", "commodities": [{"name": "copper"}],
@@ -365,7 +376,7 @@ def test_two_trials_are_compared_on_the_posts_both_answered(posts, labels, perfe
 
 @pytest.mark.parametrize("change, why", [({"colour": "red"}, "no such field"), ({"evidence": ["başka"]}, "word for word"), ({"metric": "ciro"}, "metric"),
                                          ({"uncertain": ["what"]}, "uncertain"), ({"numbers": [{"value": 5}]}, "number"), ({"numbers": [{"value": "7 bin", "means": "level"}]}, "not in its evidence"),
-                                         ({"numbers": [{"value": "5 bin"}]}, "means"), ({"compared": {"to": "other"}}, "words")])
+                                         ({"numbers": [{"value": "5 bin"}]}, "means"), ({"numbers": [{"value": "5 bin", "means": "level", "qualifier": "over"}]}, "qualifier"), ({"compared": {"to": "other"}}, "words")])
 def test_a_bad_label_is_refused(change, why):
     with pytest.raises(score.LabelError, match=why):
         content(record(), label={**TEN, **change})
