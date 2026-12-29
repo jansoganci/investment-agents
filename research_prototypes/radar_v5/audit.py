@@ -3,11 +3,12 @@ test: docs/RADAR_V5.md, "The audit". Nothing here asks a model.
 
 A reader gives two answers, without being told what the gate held back:
 
-    a record        `errors`: the critical errors in it, [] = none
+    a record        `errors`: the critical errors in it, [] = none. A wrong number or unit is named by its place in the record: "number 2"
     a development   `recorded_by`: the numbers of the records that state it, [] = none. The important developments of each post are
                     written down before any answer exists
 
-Every rate is right / of, and `of` counts only what is there: a record without a company is in no company rate. Leaving something out
+Every rate is right / of, and `of` counts only what is there: a record without a company is in no company rate. Numbers and units are
+counted one by one; every other rate counts records, and one wrong number makes its whole record wrong in the precision. Leaving something out
 is never an error of a record; it shows in the coverage. The rates stand twice, for all records and for those the gate let
 through, and the coverage has the same `of` both times. A target is reached only when both sides reach it: holding records back
 can never turn a missed target into a reached one."""
@@ -19,7 +20,9 @@ from research_prototypes.radar_v5 import check
 # critical error → the fields one of which must be filled for it to be possible; () = always possible
 CRITICAL = {"company": ("companies",), "commodity": ("commodities",), "measure": ("metric", "movement"), "number": ("numbers",),
             "unit": ("numbers",), "cause": ("stated_cause",), "date": ("start_date", "end_date"), "status": (), "unsupported": ()}
-AT_LEAST = {"technical": 0.99, "precision": 0.90, "coverage": 0.85, "number": 0.98, "unit": 0.98, "commodity": 0.95, "status": 0.95}
+ONE_BY_ONE = ("number", "unit")
+AT_LEAST = {"technical": 0.99, "precision": 0.90, "coverage": 0.85, "number": 0.98, "unit": 0.98, "company": 0.95, "commodity": 0.95,
+            "status": 0.95}
 AT_MOST = {"unsupported": 0.02}
 
 
@@ -27,9 +30,12 @@ class AuditError(ValueError):
     """Developments or verdicts that cannot be used; the message says where."""
 
 
+def _places(kind: str, record: dict) -> list[str]:
+    """What can be wrong one by one: "number 1", "number 2"…; a unit only where a unit or a currency is recorded."""
+    return [f"{kind} {n}" for n, x in enumerate(record["numbers"], 1) if kind == "number" or x.get("unit") or x.get("currency")]
+
+
 def _possible(error: str, record: dict) -> bool:
-    if error == "unit":
-        return any(n.get("unit") or n.get("currency") for n in record["numbers"])
     return not CRITICAL[error] or any(record[f] for f in CRITICAL[error])
 
 
@@ -68,6 +74,10 @@ def check_verdicts(verdicts: dict, answers: dict, developments: dict) -> None:
             if not isinstance(v["errors"], list):
                 raise AuditError(f"{where}: not judged yet")
             for e in v["errors"]:
+                if (kind := str(e).partition(" ")[0]) in ONE_BY_ONE:
+                    if e not in (places := _places(kind, r)):
+                        raise AuditError(f"{where}: {e!r} does not say which one; possible here: {', '.join(places) or 'none, nothing is recorded'}")
+                    continue
                 if e not in CRITICAL:
                     raise AuditError(f"{where}: {e!r} is not a critical error; choose from {', '.join(CRITICAL)}")
                 if not _possible(e, r):
@@ -89,7 +99,10 @@ def _rates(rows: list[tuple], wanted: list[tuple]) -> dict:
     """name → (right, of). `rows`: (article, number, record, errors). `wanted`: (article, the numbers of the records that state it)."""
     out = {"precision": (sum(not e for *_, e in rows), len(rows))}
     for error in CRITICAL:
-        if error != "unsupported":
+        if error in ONE_BY_ONE:
+            told = [place in e for _, _, r, e in rows for place in _places(error, r)]
+            out[error] = (told.count(False), len(told))
+        elif error != "unsupported":
             told = [e for _, _, r, e in rows if _possible(error, r)]
             out[error] = (sum(error not in e for e in told), len(told))
     # a cause the post does not give is something the post does not say

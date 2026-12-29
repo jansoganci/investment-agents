@@ -316,11 +316,13 @@ def audit(args) -> int:
     got, path = answers(folder.calls(args.way))["answers"], folder.path / f"audit_{args.way}.json"
     developments = folder.developments()
     _save(path, audits.form(got, developments, _load(path, empty={})))
-    out = ["Critical errors: " + ", ".join(audits.CRITICAL) + ". What each one means: docs/RADAR_V5.md, \"The audit\".", ""]
+    out = ["Critical errors: " + ", ".join(audits.CRITICAL) + ". A wrong number or unit with its place: \"number 2\", \"unit 1\". What each one means: docs/RADAR_V5.md, \"The audit\".", ""]
     for p in (p for p in folder.posts() if p["id"] in got):
         out += [f"# {p['id']} · {p['published_at'] or '-'} · {p['title']}", "", p["text"], ""]
         for n, r in enumerate(got[p["id"]], 1):
-            out += [f"**Record {n}**"] + [f"- {field}: {_shown(value)}" for field, value in r.items() if value not in (None, "", [])] + [""]
+            out += [f"**Record {n}**"] + [f"- {field}: {_shown(value)}" for field, value in r.items()
+                                               if field != "numbers" and value not in (None, "", [])]
+            out += [f"- number {k}: {_shown(x)}" for k, x in enumerate(r["numbers"], 1)] + [""]
         out += ["**Important developments**", ""] + [f"{n}. {_shown(d)}" for n, d in enumerate(developments.get(p["id"]) or (), 1)] + ["", "---", ""]
     (folder.path / f"audit_{args.way}.md").write_text("\n".join(out), encoding="utf-8")
     print(f"Read {path.with_suffix('.md')} and fill {path}: `errors` of every record ([] = none), `recorded_by` of every development ([] = none).")

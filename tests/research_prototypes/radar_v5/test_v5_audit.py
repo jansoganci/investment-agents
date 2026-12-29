@@ -45,8 +45,37 @@ def test_everything_right_reaches_every_target(measured):
 def test_every_rate_counts_only_what_is_recorded(measured, perfect):
     got = measured()["before"]
     records = [r for some in perfect.values() for r in some]
-    for error, field in {"company": "companies", "commodity": "commodities", "number": "numbers", "cause": "stated_cause"}.items():
+    for error, field in {"company": "companies", "commodity": "commodities", "cause": "stated_cause"}.items():
         assert got[error] == (n := sum(bool(r[field]) for r in records), n) and n < len(records), error
+    assert got["number"] == (n := sum(len(r["numbers"]) for r in records), n)
+
+
+def five_numbers(perfect):
+    """The one number of post 2 five times, the last without a unit: 5 numbers and 4 units beside the 5 of the other posts."""
+    number = perfect[2][0]["numbers"][0]
+    perfect[2][0]["numbers"] = [number] * 4 + [{**number, "unit": None}]
+
+
+@pytest.mark.parametrize("wrong, numbers, units", [
+    ([], (10, 10), (9, 9)), (["number 1"], (9, 10), (9, 9)), (["number 1", "number 1"], (9, 10), (9, 9)), (["unit 4"], (10, 10), (8, 9)),
+    ([f"number {n}" for n in range(1, 6)], (5, 10), (9, 9))])
+def test_right_numbers_beside_a_wrong_one_count_but_the_record_is_wrong(measured, perfect, wrong, numbers, units):
+    five_numbers(perfect)
+    got = measured({(2, 1): wrong})["before"]
+    assert got["number"] == numbers and got["unit"] == units
+    assert got["precision"] == (6 if wrong else 7, 7)      # one wrong number is enough
+
+
+@pytest.mark.parametrize("error", ["number", "number 6", "number 0", "unit 5", "unit"])
+def test_a_wrong_number_must_be_named_and_exist(measured, perfect, error):
+    five_numbers(perfect)
+    with pytest.raises(audit.AuditError, match="possible here"):
+        measured({(2, 1): [error]})
+
+
+def test_wrong_companies_alone_miss_the_target_of_the_company(measured):
+    got = measured({(4, 1): ["company"]})
+    assert audit.reached("company", got) is False and audit.reached("commodity", got) is True
 
 
 @pytest.mark.parametrize("field", ["companies", "commodities", "stated_cause", "numbers", "end_date"])
@@ -114,7 +143,8 @@ def test_developments_that_were_changed_or_do_not_exist_are_refused(measured, ve
 
 
 def test_the_targets_are_the_owners():
-    assert audit.AT_LEAST == {"technical": 0.99, "precision": 0.90, "coverage": 0.85, "number": 0.98, "unit": 0.98, "commodity": 0.95, "status": 0.95}
+    assert audit.AT_LEAST == {"technical": 0.99, "precision": 0.90, "coverage": 0.85, "number": 0.98, "unit": 0.98,
+                              "company": 0.95, "commodity": 0.95, "status": 0.95}
     assert audit.AT_MOST == {"unsupported": 0.02}
 
 

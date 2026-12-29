@@ -56,8 +56,9 @@ labels for the same posts also differed, so the score mixed errors with choices.
 - **Unsupported records are held, not deleted**, and reported. Quality is shown before and after the gate; a target counts as reached
   only when both reach it, and the coverage of the accepted records is measured too.
 - **Wrong information is worse than missing information**, but important developments must be covered.
-- **Targets:** usable answers 99%, precision 90%, coverage 85%, number and unit 98%, commodity and status 95%, unsupported at most 2%; at most $10 a
-  month and 20 minutes for 100 posts. For this prototype they replace the 99% targets of the entry "Eye collects, Radar structures" below.
+- **Targets:** usable answers 99%, precision 90%, coverage 85%, number and unit 98% (counted one by one, not by record), company, commodity
+  and status 95%, unsupported at most 2%; at most $10 a month and 20 minutes for 100 posts. For this prototype they replace the 99%
+  targets of the entry "Eye collects, Radar structures" below.
 - **One post a call**, DeepSeek Flash, thinking off. 30 new posts decide. If they miss the targets, the question is not corrected again: a
   stronger model once on the same posts, then stop. Each paid round needs my word.
 - The older automatic score is kept for comparison.

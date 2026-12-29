@@ -249,6 +249,7 @@ def test_from_the_form_to_the_audited_report(go, labelled, perfect):
     assert "not yet (command `audit`)" in said and "Held back by the gate: 1 of 7 records" in said
     assert go("audit")[0] == 0
     sheet = (labelled / "audit_one.md").read_text()
+    assert any(line.startswith("- number 2:") and "1,2 milyar" in line for line in sheet.splitlines())
     assert "Yok Çelik" in sheet and "gate" not in sheet and "held" not in sheet                 # the reader is not led
     assert "no rate. post 1, record 1: not judged yet" in go("report")[1]
     judge(labelled, {(4, 1): ["company", "unsupported"]})

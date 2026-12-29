@@ -74,7 +74,8 @@ Paid:
 uv run python -m research_prototypes.radar_v5.trial run ~/radar-trials/v5-2 --pay
 ```
 
-The form for the reader: read `audit_one.md`, fill `audit_one.json` (`errors` of every record, `recorded_by` of every development, `[]` = none):
+The form for the reader: read `audit_one.md`, fill `audit_one.json` (`errors` of every record, a wrong number
+with its place such as `"number 2"`; `recorded_by` of every development; `[]` = none):
 
 ```bash
 uv run python -m research_prototypes.radar_v5.trial audit ~/radar-trials/v5-2

@@ -65,8 +65,8 @@ against its **post**. The reader is not told what the gate held back.
 | `company` | names a company the post does not name for this development | a company is recorded |
 | `commodity` | names another commodity or another form of it | a commodity is recorded |
 | `measure` | says another thing was measured, or the wrong direction (an offer as an import) | `metric` or `movement` is filled |
-| `number` | has a wrong amount, qualifier ("38" for "more than 38") or meaning (a probability as a level) | a number is recorded |
-| `unit` | has a wrong unit or currency | a unit or currency is recorded |
+| `number 2` | has a wrong amount, qualifier ("38" for "more than 38") or meaning (a probability as a level) in its second number | that number is recorded |
+| `unit 2` | has a wrong unit or currency in its second number | a unit or currency is recorded there |
 | `cause` | gives a cause the post does not give for this development | a cause is recorded |
 | `date` | has a wrong date, or the day of the announcement as the day it happened | a date is recorded |
 | `status` | calls a plan, proposal, forecast, claim or view something that happened, or confuses these in another way | always |
@@ -83,12 +83,16 @@ is covered when at least one record **without a critical error** states it, with
 | technical | posts with a usable answer | posts asked | ≥ 99% |
 | precision | records without a critical error | records | ≥ 90% |
 | coverage | important developments covered | all important developments, those of unusable answers too | ≥ 85% |
-| number, unit | records without that error | records with a number; with a unit or currency | ≥ 98% each |
+| number | numbers right in amount, qualifier and meaning | numbers recorded | ≥ 98% |
+| unit | numbers right in unit and currency | numbers recorded with a unit or currency | ≥ 98% |
+| company | records without that error | records with a company | ≥ 95% |
 | commodity | records without that error | records with a commodity | ≥ 95% |
 | status | records without that error | records | ≥ 95% |
 | unsupported | records with `unsupported` or `cause` | records | ≤ 2% |
-| company, measure, cause, date | records without that error | records that have the field | shown, no target |
+| measure, cause, date | records without that error | records that have the field | shown, no target |
 
+- **Numbers are counted one by one.** Of five numbers with one wrong, four are right in the number rate; the whole record is still wrong in
+  the precision.
 - **Empty fields are in no rate.** A record without a company is not in the company rate. A rate without anything to count is "not measured".
 - **Before and after the gate** stand side by side. After it, precision counts only the accepted records, and coverage counts only what they
   state, over the **same** denominator.
