@@ -18,8 +18,9 @@ are stopped by Access. The owner confirmed the screens show data (2026-12-28); n
 "incomplete" and "binding pending" lines below.
 
 Radar v5, the simplified record (2026-12-29): schema of 20 fields **approved**; prototype and measuring **proposed** ([design](docs/RADAR_V5.md)),
-tested on made-up posts only. No model call, nothing live, v4 unchanged. The [real trial](docs/RADAR_V5_TRIAL.md) is **prepared, not run**. Next,
-with the owner: pick 10 posts, label them, then the first paid call.
+nothing live, v4 unchanged. First [real trial](docs/RADAR_V5_TRIAL.md), 10 posts: **done**; targets not reached, partly because of how it was
+measured. Improvement round **proposed**, tested in code only: number qualifiers, four general rules in the question, a gate that
+holds unsupported records, an audit against the post. No model has been asked with it. Next, on the owner's word: the same 10 posts again, then 30 new ones.
 
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in

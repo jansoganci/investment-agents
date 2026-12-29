@@ -11,6 +11,7 @@ from research_prototypes.radar_v5 import metrics
 from shared.bulletin import check as figures
 from shared.radar import aliases
 
+BLOCKING = ("evidence", "numbers", "companies", "stated_cause")     # what `gate` holds a record back for; none needs a list of names
 DATE = re.compile(r"\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?")
 
 
@@ -50,3 +51,10 @@ def findings(record: dict, post: dict) -> list[str]:
     if named := metrics.contradicted(record["metric"], evidence):
         out.append(f"metric: {record['metric']}, but the evidence speaks of {named}")
     return out
+
+
+def gate(record: dict, post: dict) -> list[str]:
+    """Why a record must not go on to another agent; [] = it may. It is held, never deleted, and a held record still counts in the
+    model's own quality. The gate sees only what is not in the post: a cause or a company of the same post in the wrong record, or a
+    plan recorded as done, passes it."""
+    return [f for f in findings(record, post) if f.partition(":")[0] in BLOCKING]

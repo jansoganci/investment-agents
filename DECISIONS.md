@@ -28,7 +28,7 @@ conclusions mixed into it are neither. The existing architecture and names stay:
   edited later is not read again" (roadmap, Agent 1 rule 11) once it is built; how changes are found is still a proposal.
 - **One AI call for Eye and Radar** may be evaluated as a technical saving. Their responsibilities stay separate: each
   checks and stores its own part, and Eye works without Radar.
-- **Targets, measured separately:** collection, usable answers, company and commodity, number and unit, status, important
+- **Targets, measured separately** (for the v5 prototype replaced by the entry "Radar v5: one improvement round")**:** collection, usable answers, company and commodity, number and unit, status, important
   information found: 99% each. Original text kept: 100%. Whether 99% can be reached where meaning is judged is not known.
 - **First trial candidate for Radar:** DeepSeek Flash, thinking disabled, strict mode, one post per call; compared with five
   posts per call. Another model only if a measurement asks for it. This switches nothing on; each paid trial needs my word.
@@ -45,6 +45,22 @@ Status: active; applied on Cloudflare by my approval. Reason: the day's 25,000 w
 unfinished. Scope: the `radar-ingest` production Worker variable only; the code default stays 25,000,
 `ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
 whole account).
+
+## 2026-12-29 | Radar v5: one improvement round, judged against the post
+
+Status: active (approved by me; prototype only, no paid call, nothing live). Reason: the first trial missed its targets, but two sets of
+labels for the same posts also differed, so the score mixed errors with choices. Definitions: [Radar v5](docs/RADAR_V5.md#the-audit-judged-against-the-post).
+
+- **The 20 fields stay.** Inside `numbers`: a qualifier (exact, about, greater_than, less_than, at_least, at_most) and the meaning
+  `probability`. One measure is added, `shipment_volume`. No rules for single posts and no growing word lists.
+- **Unsupported records are held, not deleted**, and reported. Quality is shown before and after the gate; a target counts as reached
+  only when both reach it, and the coverage of the accepted records is measured too.
+- **Wrong information is worse than missing information**, but important developments must be covered.
+- **Targets:** usable answers 99%, precision 90%, coverage 85%, number and unit 98%, commodity and status 95%, unsupported at most 2%; at most $10 a
+  month and 20 minutes for 100 posts. For this prototype they replace the 99% targets of the entry "Eye collects, Radar structures" below.
+- **One post a call**, DeepSeek Flash, thinking off. 30 new posts decide. If they miss the targets, the question is not corrected again: a
+  stronger model once on the same posts, then stop. Each paid round needs my word.
+- The older automatic score is kept for comparison.
 
 ## 2026-12-29 | Radar's simplified record: 20 fields, and how it is measured
 

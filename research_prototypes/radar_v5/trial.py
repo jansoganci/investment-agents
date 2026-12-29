@@ -1,14 +1,16 @@
-"""The measured trial of the v5 record on real posts: one post a call against five. Only `run --pay` costs money.
+"""The measured trial of the v5 record on real posts. Only `run --pay` costs money.
 
     uv run python -m research_prototypes.radar_v5.trial pick   DIR [--count 10] [--ids 1,2] [--skip OLDER_DIR]
     uv run python -m research_prototypes.radar_v5.trial sheet  DIR            posts and labels side by side, for a person (sheet.md)
     uv run python -m research_prototypes.radar_v5.trial run    DIR            free: what would be asked, and its worst case
-    uv run python -m research_prototypes.radar_v5.trial run    DIR --pay [--calls 1]
-    uv run python -m research_prototypes.radar_v5.trial report DIR            both ways compared (report.txt, details.txt)
+    uv run python -m research_prototypes.radar_v5.trial run    DIR --pay [--calls 1] [--way five]        one post a call unless told otherwise
+    uv run python -m research_prototypes.radar_v5.trial audit  DIR            the form for judging every record against its post
+    uv run python -m research_prototypes.radar_v5.trial report DIR            the automatic score, the gate and the audit (report.txt, details.txt, held.json)
 
 DIR holds whole posts, so it must be outside the repository. The system's database is opened read-only and never written.
 
-Nothing is asked before every post is labelled: a label written after reading an answer measures nothing. A stopped trial goes on
+Nothing is asked before every post has its labels (labels.json) and its important developments (developments.json): what is written
+after reading an answer measures nothing. A stopped trial goes on
 where it stopped, and no post is paid twice. One call may cost at most $0.30 and one folder at most $0.60, both in the worst case;
 nothing raises these. Spend is kept in the same record as the earlier trials (~/radar-trials/spend.jsonl), and the monthly AI limit
 counts both. No fallback model and no automatic second try. docs/RADAR_V5_TRIAL.md."""
@@ -30,7 +32,8 @@ import openai
 
 from research_prototypes.radar import deepseek_trial as guards
 from research_prototypes.radar.deepseek_trial import Refused
-from research_prototypes.radar_v5 import request, score
+from research_prototypes.radar_v5 import audit as audits
+from research_prototypes.radar_v5 import request, schema, score
 from research_prototypes.radar_v5.__main__ import answers
 from shared import ai, clock, config, redact
 from shared.radar import budget
@@ -89,8 +92,20 @@ class Folder:
             raise Refused(f"labels.json: {error}") from None
         return labels
 
-    def digest(self) -> str:
-        return hashlib.sha256((self.path / "labels.json").read_bytes()).hexdigest()
+    def developments(self) -> dict:
+        """article id → its important developments. Refused while one post has none written; {} = the folder is older than the audit."""
+        if not (self.path / "developments.json").exists():
+            return {}
+        try:
+            written = {int(k): v for k, v in _load(self.path / "developments.json").items()}
+            audits.check_developments(written, {p["id"]: p for p in self.posts()})
+        except (AttributeError, TypeError, ValueError) as error:
+            raise Refused(f"developments.json: {error}") from None
+        return written
+
+    def digest(self, name: str = "labels") -> str | None:
+        path = self.path / f"{name}.json"
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
     def about(self) -> dict:
         return _load(self.path / "trial.json")
@@ -146,12 +161,13 @@ def pick(args) -> int:
     if not items:
         raise Refused("no post was found")
     folder.path.mkdir(parents=True, exist_ok=True)
-    _save(folder.path / "trial.json", {"trial": uuid.uuid4().hex[:12], "picked_at": clock.utc_iso(), "labels": None})
-    _save(folder.path / "labels.json", {str(i["id"]): None for i in items})
+    _save(folder.path / "trial.json", {"trial": uuid.uuid4().hex[:12], "picked_at": clock.utc_iso(), "labels": None, "developments": None})
+    for name in ("labels", "developments"):
+        _save(folder.path / f"{name}.json", {str(i["id"]): None for i in items})
     _save(folder.path / "posts.json", [{"id": i["id"], "published_at": i["day"], "title": i["title"] or "", "text": i["source"]} for i in items])
     for i in items:
         print(f"  {i['id']} · {i['day'] or '-'} · {_kind(i['title'] or '', i['source'])} · {len(i['source']):,} characters · {(i['title'] or '')[:70]}")
-    print(f"{len(items)} posts are in {folder.path}. Next: labels.json. The folder holds whole posts: never put it into git.")
+    print(f"{len(items)} posts are in {folder.path}. Next: labels.json and developments.json. The folder holds whole posts: never put it into git.")
     return 0
 
 
@@ -165,13 +181,14 @@ def _shown(value) -> str:
 
 def sheet(args) -> int:
     folder = Folder(args.folder)
-    labels, out = _load(folder.path / "labels.json"), []
+    labels, important, out = _load(folder.path / "labels.json"), _load(folder.path / "developments.json", empty={}), []
     for p in folder.posts():
         out += [f"# {p['id']} · {p['published_at'] or '-'} · {p['title']}", "", p["text"], ""]
         records = labels.get(str(p["id"]))
         out += ["**Not labelled yet**" if records is None else "**Nothing to record**" if not records else f"**{len(records)} record(s)**", ""]
         for n, r in enumerate(records or (), 1):
             out += [f"{n}."] + [f"   - {field}: {_shown(value)}" for field, value in r.items() if value not in (None, "", [])] + [""]
+        out += ["**Important developments**", ""] + [f"- {_shown(d)}" for d in important.get(str(p["id"])) or ["not written, or none"]] + [""]
         out += ["---", ""]
     (folder.path / "sheet.md").write_text("\n".join(out), encoding="utf-8")
     print(f"{folder.path / 'sheet.md'}: read each post, then check that its records say everything it says, and nothing more.")
@@ -212,13 +229,15 @@ def _ask(client, body: dict) -> tuple[dict, float]:
 def run(args, make_client=openai.OpenAI, read=guards.balance) -> int:
     folder, ledger = Folder(args.folder), guards.Ledger(args.ledger)
     folder.labels()
+    if not folder.developments():
+        raise Refused("there is no developments.json: write the important developments of every post before a model is asked")
     about = folder.about()
-    if about["labels"] and about["labels"] != folder.digest():
-        raise Refused("the labels were changed after the first answer; a report can still be made, but no more calls")
+    if about["labels"] and (about["labels"], about.get("developments")) != (folder.digest(), folder.digest("developments")):
+        raise Refused("the labels or developments were changed after the first answer; a report can still be made, but no more calls")
     entry = ai.chain(executors.JOB)[0]
     if entry["provider"] != "deepseek":
         raise Refused(f"the first model of the '{executors.JOB}' job is {entry['provider']}'s, not DeepSeek's")
-    plan = [(way, some, request.body(some, entry["model"])) for way in ([args.way] if args.way else WAYS) for some in folder.left(way)]
+    plan = [(way, some, request.body(some, entry["model"])) for way in [args.way] for some in folder.left(way)]
     plan = plan[:args.calls]
     if not plan:
         print("Every call was already answered. Next: report.")
@@ -244,7 +263,7 @@ def run(args, make_client=openai.OpenAI, read=guards.balance) -> int:
             print(f"Balance after:  {guards.money(read(key))} (it can lag behind)")
         except Refused as error:
             print(f"Balance after:  {error}")
-    print(f"Spent here: ${spent_here(ledger, about['trial']):.4f} (peak list price). Calls left: {sum(len(folder.left(w)) for w in WAYS)}")
+    print(f"Spent here: ${spent_here(ledger, about['trial']):.4f} (peak list price). Calls left: {len(folder.left(args.way))}")
     if problem:
         print(f"STOPPED: {problem}")
     return 1 if problem else 0
@@ -261,7 +280,7 @@ def _calls(folder: Folder, ledger, about: dict, plan: list, costs: list[float], 
         asked, call = [p["id"] for p in some], f"{about['trial']}-{uuid.uuid4().hex[:8]}"
         first = not any(folder.calls(w) for w in WAYS)
         if first:                                          # from here on the labels are fixed
-            about["labels"] = folder.digest()
+            about["labels"], about["developments"] = folder.digest(), folder.digest("developments")
             _save(folder.path / "trial.json", about)
         ledger.add(call, "reserved", most, model=model, articles=asked)
         try:
@@ -271,7 +290,7 @@ def _calls(folder: Folder, ledger, about: dict, plan: list, costs: list[float], 
         used = guards.tokens(raw.get("usage") or {})
         cost = guards.list_price(used, model)
         _save(folder.path / f"{way}.json", [*folder.calls(way), {"asked": asked, "seconds": seconds, "tokens": used, "usd": cost,
-                                                                  "worst_case_usd": most, "response": raw}])
+                                                                  "worst_case_usd": most, "form": schema.FORM, "response": raw}])
         if cost is not None:
             ledger.add(call, "settled", cost, tokens=used)
         got = request.read(raw, asked)
@@ -285,6 +304,37 @@ def _calls(folder: Folder, ledger, about: dict, plan: list, costs: list[float], 
         if bad and (first or bad == BAD_IN_A_ROW):
             return "the first answer was not usable; look at it before paying for more" if first else f"{bad} calls in a row gave nothing usable"
     return ""
+
+
+# --- audit ------------------------------------------------------------------------------------------------------------------
+
+def audit(args) -> int:
+    """The form a reader fills, and the posts and records to read. The gate is not mentioned: it must not lead the reader."""
+    folder = Folder(args.folder)
+    if not folder.calls(args.way):
+        raise Refused("there is no answer yet")
+    got, path = answers(folder.calls(args.way))["answers"], folder.path / f"audit_{args.way}.json"
+    developments = folder.developments()
+    _save(path, audits.form(got, developments, _load(path, empty={})))
+    out = ["Critical errors: " + ", ".join(audits.CRITICAL) + ". What each one means: docs/RADAR_V5.md, \"The audit\".", ""]
+    for p in (p for p in folder.posts() if p["id"] in got):
+        out += [f"# {p['id']} · {p['published_at'] or '-'} · {p['title']}", "", p["text"], ""]
+        for n, r in enumerate(got[p["id"]], 1):
+            out += [f"**Record {n}**"] + [f"- {field}: {_shown(value)}" for field, value in r.items() if value not in (None, "", [])] + [""]
+        out += ["**Important developments**", ""] + [f"{n}. {_shown(d)}" for n, d in enumerate(developments.get(p["id"]) or (), 1)] + ["", "---", ""]
+    (folder.path / f"audit_{args.way}.md").write_text("\n".join(out), encoding="utf-8")
+    print(f"Read {path.with_suffix('.md')} and fill {path}: `errors` of every record ([] = none), `recorded_by` of every development ([] = none).")
+    return 0
+
+
+def _audited(folder: Folder, way: str, kept: dict, posts: dict) -> str:
+    verdicts = _load(folder.path / f"audit_{way}.json", empty={})
+    if not verdicts:
+        return "Judged against the post: not yet (command `audit`)"
+    try:
+        return audits.text(audits.measure(kept["answers"], kept["broken"], posts, folder.developments(), verdicts))
+    except (audits.AuditError, KeyError, TypeError) as error:
+        return f"Judged against the post: no rate. {error}"
 
 
 # --- report -----------------------------------------------------------------------------------------------------------------
@@ -307,28 +357,36 @@ def report(args) -> int:
         raise Refused("there is no answer yet")
     kept = {way: answers(c) for way, c in calls.items()}
     asked = {way: set(k["answers"]) | set(k["broken"]) for way, k in kept.items()}
-    lines, details = [], []
-    if folder.about()["labels"] != folder.digest():
-        lines += ["NOTE: the labels were changed after the first answer. This is no longer a blind measurement.", ""]
+    lines, details, held = [], [], []
+    about = folder.about()
+    for name in ("labels", "developments"):
+        if about.get(name) != folder.digest(name):
+            lines += [f"NOTE: the {name} were changed after the first answer. This is no longer a blind measurement.", ""]
     both = len(kept) == 2 and set.intersection(*(set(k["answers"]) for k in kept.values()))
     if both:
         lines += [f"Content of both ways is measured on the same {len(both)} posts: those both could answer.", ""]
     for way, k in kept.items():
         result = score.score({i: posts[i] for i in asked[way]}, {i: labels[i] for i in asked[way]}, **k, only=both or None)
         lines += [f"=== {way} post(s) a call ===" + ("" if len(asked[way]) == len(posts) else f"  (only {len(asked[way])} of {len(posts)} posts asked)"),
-                  usage(calls[way]), score.text(result), ""]
+                  usage(calls[way]), "", _audited(folder, way, k, posts), "", "Automatic score against the labels, only for comparison with older trials",
+                  score.text(result), ""]
+        back = audits.held(k["answers"], posts)
+        held += [{"way": way, **h} for h in back]
+        lines += [f"Held back by the gate: {len(back)} of {sum(map(len, k['answers'].values()))} records, kept in held.json",
+                  *(f"  post {h['article']}, record {h['record']}: {'; '.join(h['reasons'])}" for h in back), ""]
         details += [f"=== {way} ===", *(f"post {d['article']} · {d['field']}: {d['outcome']} · in the post {d['in_post']!r} · recorded {d['recorded']!r}"
                                          for d in result["details"]), *(f"post {f['article']} · code: {f['finding']}" for f in result["code_findings"]), ""]
+    _save(folder.path / "held.json", held)
     (folder.path / "report.txt").write_text("\n".join(lines), encoding="utf-8")
     (folder.path / "details.txt").write_text("\n".join(details), encoding="utf-8")
-    print("\n".join([*lines, f"Files: {folder.path} (report.txt; details.txt lists every difference)"]))
+    print("\n".join([*lines, f"Files: {folder.path} (report.txt; details.txt lists every difference; held.json)"]))
     return 0
 
 
 def main(argv: list[str] | None = None, **stand_ins) -> int:
     parser = argparse.ArgumentParser(prog="radar_v5.trial", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    commands = {name: sub.add_parser(name) for name in ("pick", "sheet", "run", "report")}
+    commands = {name: sub.add_parser(name) for name in ("pick", "sheet", "run", "audit", "report")}
     for p in commands.values():
         p.add_argument("folder", type=Path)
     commands["pick"].add_argument("--count", type=int, default=COUNT, choices=range(1, 41), metavar="1-40")
@@ -337,11 +395,12 @@ def main(argv: list[str] | None = None, **stand_ins) -> int:
     commands["pick"].add_argument("--skip", type=Path, action="append", default=[], help="an older trial folder whose posts are not taken again")
     commands["run"].add_argument("--pay", action="store_true")
     commands["run"].add_argument("--calls", type=int, choices=range(1, 100), metavar="N", help="at most this many calls now")
-    commands["run"].add_argument("--way", choices=list(WAYS))
+    for name in ("run", "audit"):
+        commands[name].add_argument("--way", choices=list(WAYS), default="one")
     commands["run"].add_argument("--ledger", type=Path, default=guards.LEDGER)
     args = parser.parse_args(argv)
     try:
-        return {"pick": pick, "sheet": sheet, "run": run, "report": report}[args.command](args, **stand_ins)
+        return {"pick": pick, "sheet": sheet, "run": run, "audit": audit, "report": report}[args.command](args, **stand_ins)
     except (Refused, ai.AIError, budget.CostUnknown, config.UnsafePath) as error:
         print(f"Stopped: {redact.clean(str(error))}")
         return 2

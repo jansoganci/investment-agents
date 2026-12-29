@@ -4,7 +4,8 @@
     uv run python -m research_prototypes.radar_v5 labels POSTS.json LABELS.json            are the labels usable?
     uv run python -m research_prototypes.radar_v5 score POSTS.json LABELS.json ANSWERS.json [--against OTHER.json] [--details]
 
-ANSWERS.json: a list of {"asked": [post ids], "response": DeepSeek's raw answer}, one item per call. Real posts, labels and answers
+ANSWERS.json: a list of {"asked": [post ids], "response": DeepSeek's raw answer, "form": schema.FORM}, one item per call (no "form":
+an answer of the first trial). Real posts, labels and answers
 stay in the data folder, never in git. Made-up examples: research_prototypes/radar_v5/samples/."""
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ def answers(kept: list[dict]) -> dict:
     for call in kept:
         if set(call["asked"]) & (set(out["answers"]) | set(out["broken"])):
             raise SystemExit("a post was asked twice in this file; keep every trial in its own file")
-        got = request.read(call["response"], call["asked"])
+        got = request.read(call["response"], call["asked"], call.get("form", 1))
         out["answers"].update(got.records)
         out["broken"].update(got.broken)
     return out

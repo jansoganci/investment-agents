@@ -96,3 +96,21 @@ def test_the_code_checks_find_what_the_post_does_not_have(posts, labels):
                          ({"end_date": "15 Ocak"}, "end_date"), ({"metric": "revenue"}, "metric"),
                          ({"commodities": [{"name": "nickel", "product": None, "mention": "Bakır"}]}, "commodities")]:
         assert any(f.startswith(word) for f in check.findings({**good, **change}, posts[2])), change
+
+
+def test_a_number_says_how_exact_it_is():
+    number = {"value": "38", "unit": "yüzde", "currency": None, "qualifier": "greater_than", "means": "change", "period": None}
+    assert schema.QUALIFIER == ("exact", "about", "greater_than", "less_than", "at_least", "at_most") and "probability" in schema.MEANS
+    assert schema.problem(schema.blank(numbers=[number]), schema.RECORD) is None
+    for bad in ({**number, "qualifier": None}, {**number, "qualifier": "over"}, {k: v for k, v in number.items() if k != "qualifier"}):
+        assert "qualifier" in schema.problem(schema.blank(numbers=[bad]), schema.RECORD)
+    assert all(name in request.SYSTEM for name in (*schema.QUALIFIER, *schema.MEANS))
+
+
+def test_an_answer_of_the_first_trial_can_still_be_read(perfect):
+    old = [{**perfect[4][0], "numbers": [{k: v for k, v in n.items() if k != "qualifier"} for n in perfect[4][0]["numbers"]]}]
+    got = request.read(response_of({4: old}), [4], form=1)
+    assert got.records[4][0]["numbers"][0]["qualifier"] is None                                 # unknown, not "exact"
+    assert "qualifier" in request.read(response_of({4: old}), [4]).broken[4]                    # today it is asked for
+    assert request.read(response_of({4: [{**old[0], "status": "done"}]}), [4], form=1).broken   # nothing else is forgiven
+    assert request.read(response_of({4: perfect[4]}), [4], form=1).records[4] == perfect[4]

@@ -1,0 +1,9 @@
+{
+ "1": [{"what": "output stopped at a copper mine in Chile", "evidence": ["Şili'deki bir bakır madeninde üretim durduruldu."]}],
+ "2": [{"what": "Kurgu Bakır stopped the Örnek mine after a leak", "evidence": ["Kurgu Bakır, Şili'deki Örnek madeninde sızıntının ardından üretimi durdurdu."]},
+       {"what": "the stop is planned to last until 15 January 2030", "evidence": ["Duruşun 15 Ocak 2030'a kadar sürmesi planlanıyor."]}],
+ "3": [{"what": "target price raised from 35 to 40 dollars", "evidence": ["Kurgu Bank, Kurgu Bakır için 12 aylık hedef fiyatını 35 dolardan 40 dolara yükseltti."]}],
+ "4": [{"what": "scrap purchase prices cut by 200 lira a tonne", "evidence": ["Deneme Çelik, hurda alım fiyatlarını ton başına 200 lira düşürdü."]},
+       {"what": "quarterly net profit up 8%, to 1.2 billion lira", "evidence": ["Şirketin çeyreklik net kârı yüzde 8 artarak 1,2 milyar liraya çıktı."]}],
+ "5": []
+}

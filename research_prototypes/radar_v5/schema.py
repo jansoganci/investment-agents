@@ -9,13 +9,15 @@ from research_prototypes.radar_v5 import metrics
 from shared.radar import aliases
 
 VERSION = 5
+FORM = 2                         # what stands inside the 20 fields: 1 = the first trial, whose numbers had no `qualifier`
 CATEGORY = ("price", "inventory", "production", "capacity", "trade", "demand", "cost", "policy", "labour", "incident", "results",
             "deal", "macro", "analyst_view", "other")
 MOVEMENT = ("rises", "falls", "unchanged", "starts", "stops", "stays_stopped", "resumes", "continues")
 STATUS = ("happened", "planned", "proposed", "forecast", "claimed", "opinion", "unclear")
 COMPARED = ("previous_day", "previous_week", "previous_month", "previous_quarter", "year_earlier", "previous_period", "year_to_date",
             "past_peak_or_low", "forecast", "plan", "other")
-MEANS = ("level", "change", "total", "limit", "previous", "other")
+MEANS = ("level", "change", "total", "limit", "previous", "probability", "other")
+QUALIFIER = ("exact", "about", "greater_than", "less_than", "at_least", "at_most")
 ALWAYS = ("event", "category", "what", "status")           # the only fields that are never empty
 CAN_BE_UNCERTAIN = ("metric", "movement", "status", "commodities", "companies", "places", "sector", "facility", "market", "start_date",
                     "end_date", "compared", "numbers", "stated_cause", "source")
@@ -55,7 +57,8 @@ RECORD = _object(
     start_date=_or_null(TEXT),
     end_date=_or_null(TEXT),
     compared=_or_null(_object(to=_one_of(COMPARED), words=TEXT)),
-    numbers=_list(_object(value=TEXT, unit=_or_null(TEXT), currency=_or_null(TEXT), means=_one_of(MEANS), period=_or_null(TEXT))),
+    numbers=_list(_object(value=TEXT, unit=_or_null(TEXT), currency=_or_null(TEXT), qualifier=_one_of(QUALIFIER),
+                          means=_one_of(MEANS), period=_or_null(TEXT))),
     stated_cause=_or_null(TEXT),
     source=_or_null(_object(name=TEXT, person=_or_null(TEXT), via=_or_null(TEXT))),  # whose information, forecast or view it is
     evidence=_list(TEXT),

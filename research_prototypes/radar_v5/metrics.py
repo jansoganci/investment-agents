@@ -47,6 +47,7 @@ METRICS = {
     "imports": Metric(("trade",), "imports; the post does not say volume or value"),
     "import_volume": Metric(("trade",), "the quantity imported", r"ithalat (?:miktar|hacm)|import volume", "imports"),
     "import_value": Metric(("trade",), "the money paid for imports", r"ithalat (?:gider|değer|tutar|fatura)|import (?:value|bill|cost)", "imports"),
+    "shipment_volume": Metric(("trade",), "the quantity shipped, loaded or arrived; the post does not call it an export or an import"),
     "trade_balance": Metric(("trade", "macro"), "exports minus imports"),
     # demand
     "consumption": Metric(("demand",), "how much is used"),
