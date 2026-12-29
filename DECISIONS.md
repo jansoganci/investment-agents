@@ -46,6 +46,21 @@ unfinished. Scope: the `radar-ingest` production Worker variable only; the code 
 `ENRICH_DAILY_WRITE_LIMIT` and the Air's own limits are unchanged, the plan stays Free (100,000 written a day for the
 whole account).
 
+## 2026-12-29 | Radar's simplified record: 20 fields, and how it is measured
+
+Status: active (approved by me; schema and measuring only, as a prototype: no model call, nothing live). Reason: 28 v4 fields mixed
+facts with conclusions, and counting filled fields would push a model to invent. Design: [Radar v5](docs/RADAR_V5.md).
+
+- **20 fields.** `category` is the general subject, `metric` exactly what is measured, from a controlled list. A measure the list
+  does not know is `other`, never the nearest name.
+- **Statuses:** happened, planned, proposed, forecast, claimed, opinion, unclear. Forecasts, views and target prices are stored
+  with their source; judging them is Agent 5's work.
+- **An empty field is correct when the post does not say it.** Missed, invented, wrong and unclear are different outcomes. Success is
+  measured against facts labelled beforehand, not against 20 fields; rightly empty fields are in no rate. Technical validity is separate.
+- **Eye keeps its present tasks and gets no new one**, so the combined Eye and Radar call is not pursued.
+- **Repeats:** the same post is stored once, changed versions are kept, other sources of one event are linked and never deleted.
+- Real trials (DeepSeek Flash, thinking off, strict mode, one post against five) come later, together with me.
+
 2026-12-28 · Radar E (active). Enable radar.v1 sync on invocation after the verified first fill to keep Decision Desk current. Scheduling is separate. Keep enrichment, translation and radar.v2 delivery disabled.
 
 ## 2026-12-29 | Tests: the parts you touch while coding, everything once before a pull request

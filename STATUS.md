@@ -17,6 +17,10 @@ Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live*
 are stopped by Access. The owner confirmed the screens show data (2026-12-28); no v2 data yet. This replaces the older
 "incomplete" and "binding pending" lines below.
 
+Radar v5, the simplified record (2026-12-29): schema of 20 fields **approved**; prototype and measuring **proposed** ([design](docs/RADAR_V5.md)),
+tested on made-up posts only. No model call, nothing live, v4 unchanged. Next, with the owner: labels for real posts, then the
+measured trial of one post against five per call.
+
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
