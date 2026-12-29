@@ -80,6 +80,6 @@ uv run python -m research_prototypes.radar_v5 score POSTS.json LABELS.json ANSWE
 
 ## Not done, not known
 
-- **No code here can send a request.** The paid step, with its spending limits, is added for the trial together with the owner.
+- The only file that can send a request is `trial.py`, and only with `--pay`, after all labels are in. It has not been used: [the trial](RADAR_V5_TRIAL.md).
 - Accuracy on real posts, token use and cost are not measured. DeepSeek's strict mode has not been tried; the form follows its documentation.
 - One post and five posts a call use the same instructions and the same schema; only the number of posts differs.

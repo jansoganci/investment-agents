@@ -18,8 +18,8 @@ are stopped by Access. The owner confirmed the screens show data (2026-12-28); n
 "incomplete" and "binding pending" lines below.
 
 Radar v5, the simplified record (2026-12-29): schema of 20 fields **approved**; prototype and measuring **proposed** ([design](docs/RADAR_V5.md)),
-tested on made-up posts only. No model call, nothing live, v4 unchanged. Next, with the owner: labels for real posts, then the
-measured trial of one post against five per call.
+tested on made-up posts only. No model call, nothing live, v4 unchanged. The [real trial](docs/RADAR_V5_TRIAL.md) is **prepared, not run**. Next,
+with the owner: pick 10 posts, label them, then the first paid call.
 
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
@@ -64,7 +64,7 @@ Preliminary and not independently checked; the failures found are what `v4` answ
 [Pipeline](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27);
 the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
 
-Faster tests (2026-12-29): **proposed**. `settings.yaml` is parsed once per content, tests run in parallel (`-n auto`), test rules are
+Faster tests (2026-12-29): **merged** ([#98](https://github.com/jansoganci/investment-agents/pull/98)). `settings.yaml` is parsed once per content, tests run in parallel (`-n auto`), test rules are
 in [AGENTS.md](AGENTS.md#when-to-run-which-tests). Settings values and stock results are unchanged; not on the Air.
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
