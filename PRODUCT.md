@@ -4,6 +4,9 @@ A personal investment-research system. Agents read, research, analyse and monito
 
 ## Scope
 
+- Agent 1 (Eye) collects posts and keeps their original text. Radar, a layer without an agent number between Eye and Research,
+  structures what the posts state, with evidence. Neither draws a conclusion.
+- Agent 5 (Interpretation) is planned, not built: economic meaning of the recorded news. [Notebook](docs/INTERPRETATION_AGENT_NOTES.md).
 - Agent 3 computes company measures in `agents/analysis/`. A calculated value does not automatically belong on the website.
 - `shared/export/` controls the company data sent to [Decision Desk](https://github.com/jansoganci/decision-desk). Holdings, personal notes and raw source text never go into company exports.
 - Decision Desk validates company cards and shows them next to independent institutional research. The website is built there, not here.
