@@ -15,6 +15,10 @@ Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` =
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
 
+Radar v5, the simplified record (2026-12-29): schema of 20 fields **approved**; prototype and measuring **proposed** ([design](docs/RADAR_V5.md)),
+tested on made-up posts only. No model call, nothing live, v4 unchanged. Next, with the owner: labels for real posts, then the
+measured trial of one post against five per call.
+
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not

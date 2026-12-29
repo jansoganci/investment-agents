@@ -1,0 +1,22 @@
+{
+ "1": [{"category": "production", "status": "happened", "movement": "stops", "commodities": [{"name": "copper"}], "places": ["Chile"],
+        "evidence": ["Şili'deki bir bakır madeninde üretim durduruldu."]}],
+ "2": [{"category": "production", "status": "happened", "movement": "stops", "commodities": [{"name": "copper"}], "companies": [{"name": "Kurgu Bakır"}],
+        "places": ["Chile"], "facility": "Örnek", "stated_cause": "sızıntı|sızıntının ardından", "source": {"name": "Kurgu Bakır|Şirket"},
+        "numbers": [{"value": "120 bin", "unit": "ton", "means": "level", "period": "yılda"}],
+        "evidence": ["Kurgu Bakır, Şili'deki Örnek madeninde sızıntının ardından üretimi durdurdu.", "Şirket, yılda 120 bin ton üreten tesiste onarımın başladığını açıkladı."]},
+       {"category": "production", "status": "planned", "movement": "stays_stopped", "commodities": [{"name": "copper"}], "companies": [{"name": "Kurgu Bakır"}],
+        "facility": "Örnek", "end_date": "2030-01-15", "evidence": ["Duruşun 15 Ocak 2030'a kadar sürmesi planlanıyor."]}],
+ "3": [{"category": "analyst_view", "metric": "target_price", "status": "opinion", "movement": "rises", "companies": [{"name": "Kurgu Bakır"}],
+        "numbers": [{"value": "40", "unit": "dolar", "means": "level", "period": "12 aylık"}, {"value": "35", "unit": "dolar", "means": "previous"}],
+        "source": {"name": "Kurgu Bank", "via": "Örnek Haber Ajansı"}, "evidence": ["Kurgu Bank, Kurgu Bakır için 12 aylık hedef fiyatını 35 dolardan 40 dolara yükseltti."]},
+       {"category": "analyst_view", "metric": "other", "status": "forecast", "commodities": [{"name": "copper"}], "source": {"name": "Kurgu Bank|Kurum"},
+        "uncertain": ["start_date"], "evidence": ["Kurum, bakırda arz açığı oluşacağını tahmin ediyor."]}],
+ "4": [{"category": "price", "metric": "purchase_price", "status": "happened", "movement": "falls", "commodities": [{"name": "scrap"}],
+        "companies": [{"name": "Deneme Çelik"}], "numbers": [{"value": "200", "unit": "lira/ton", "means": "change"}],
+        "evidence": ["Deneme Çelik, hurda alım fiyatlarını ton başına 200 lira düşürdü."]},
+       {"category": "results", "metric": "net_income", "status": "happened", "movement": "rises", "companies": [{"name": "Deneme Çelik|Şirket"}],
+        "numbers": [{"value": "8", "unit": "yüzde", "means": "change", "period": "çeyreklik"}, {"value": "1,2 milyar", "unit": "lira", "means": "level", "period": "çeyreklik"}],
+        "evidence": ["Şirketin çeyreklik net kârı yüzde 8 artarak 1,2 milyar liraya çıktı."]}],
+ "5": []
+}
