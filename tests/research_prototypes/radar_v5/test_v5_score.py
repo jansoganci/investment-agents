@@ -119,7 +119,8 @@ UNCLEAR = {**TEN, "uncertain": ["start_date"]}
 ])
 def test_what_is_unclear_must_be_kept_as_unclear(changes, outcome):
     got = result(record(**changes), label=UNCLEAR)
-    assert got["uncertain"] == {"kept": 0, "guessed": 0, "lost": 0, outcome: 1}
+    assert {k: got["uncertain"][k] for k in ("kept", "guessed", "lost")} == {"kept": 0, "guessed": 0, "lost": 0, outcome: 1}
+    assert got["uncertain"]["share"] == (1.0 if outcome == "kept" else 0.0) and got["uncertain"]["fields"] == {"start_date": {outcome: 1}}
     assert got["content"]["recall"] == 1.0
     assert got["content"]["precision"] == pytest.approx(10 / 11 if outcome == "guessed" else 1.0)
     assert got["content"]["invented"] == 0
@@ -152,6 +153,131 @@ def test_each_part_of_a_number_is_measured_on_its_own(changes, part):
     got = with_number(**changes)
     assert got["numbers"][part]["right"] == 0 and got["content"]["wrong"] == 1
     assert all(v["right"] == v["of"] for k, v in got["numbers"].items() if k != part)
+
+
+# --- two empty places are not an agreement (the owner's finding of 2026-12-29) -------------------------------------------------------
+
+HALF = {"category": "inventory", "metric": "stock_level", "status": "happened", "movement": "falls", "commodities": [{"name": "copper"}],
+        "companies": [{"name": "Kurgu Bakır"}], "places": ["Chile"], "market": "Londra", "stated_cause": "grev",
+        "numbers": [{"value": "5 bin", "means": "level"}], "evidence": [SENTENCE]}
+
+
+def half(label=None, **changes):
+    label = label or HALF
+    number = [{"unit": None, "currency": None, "period": None, **n} for n in label.get("numbers", [])]
+    return result(record(**{**{f: schema.blank()[f] for f in TEN}, **label, "numbers": number, **changes}), label=label)
+
+
+def part(got, name):
+    return {k: got["numbers"][name][k] for k in ("right", "of", "share", "invented")}
+
+
+NOTHING = {"right": 0, "of": 0, "share": None, "invented": 0}
+
+
+def test_ten_of_the_twenty_fields_in_the_post_and_all_right_is_100_percent():
+    assert len([f for f in HALF if f != "evidence"]) == 10
+    got = half()
+    assert got["content"]["precision"] == got["content"]["recall"] == 1.0 and got["content"]["in_posts"] == got["content"]["recorded"] == 10
+    assert set(got["fields"]) == set(HALF) - {"evidence"}                                       # the other fields appear nowhere
+    assert all(f["precision"] == f["recall"] == 1.0 for f in got["fields"].values())
+
+
+@pytest.mark.parametrize("name", ["unit", "currency"])
+def test_a_part_that_neither_the_post_nor_the_answer_has_is_not_counted_as_right(name):
+    assert part(half(), name) == NOTHING
+    assert f"{name} -" in score.text(half())
+
+
+@pytest.mark.parametrize("name, value, wrong", [("unit", "ton", "varil"), ("currency", "USD", "EUR")])
+def test_the_four_outcomes_of_a_part_of_a_number(name, value, wrong):
+    said = {**HALF, "numbers": [{**HALF["numbers"][0], name: value}]}
+    number = {"value": "5 bin", "unit": None, "currency": None, "means": "level", "period": None}
+    seen = {what: part(half(label, numbers=[{**number, name: given}]), name) for what, label, given in
+            [("right", said, value), ("missed", said, None), ("wrong", said, wrong), ("invented", HALF, value)]}
+    assert seen["right"] == {"right": 1, "of": 1, "share": 1.0, "invented": 0}
+    assert seen["missed"] == seen["wrong"] == {"right": 0, "of": 1, "share": 0.0, "invented": 0}
+    assert seen["invented"] == {**NOTHING, "invented": 1}
+
+
+def test_empty_currencies_do_not_dilute_a_wrong_one():
+    """Three numbers, one with a currency, and that one is wrong: 0 of 1, not 2 of 3."""
+    label = {**HALF, "evidence": [SENTENCE], "numbers": [{"value": "5 bin", "currency": "USD", "means": "level"}]}
+    post = {1: {"id": 1, "title": "", "text": SENTENCE + " 7 ve 9."}}
+    label.update(evidence=[SENTENCE, "7 ve 9."], numbers=[*label["numbers"], {"value": "7", "means": "level"}, {"value": "9", "means": "level"}])
+    answer = record(**{**{f: schema.blank()[f] for f in TEN}, **label, "numbers": [
+        {"value": v, "unit": None, "currency": c, "means": "level", "period": None} for v, c in (("5 bin", "EUR"), ("7", None), ("9", None))]})
+    got = score.score(post, {1: [label]}, {1: [answer]})
+    assert part(got, "currency") == {"right": 0, "of": 1, "share": 0.0, "invented": 0} and part(got, "unit") == NOTHING
+
+
+def test_a_number_of_a_record_that_was_missed_counts_as_missed():
+    got = result(label=HALF)
+    assert got["numbers"]["value"] == {"right": 0, "of": 1, "share": 0.0, "invented": 0}
+
+
+def test_a_number_repeated_in_a_second_record_is_counted_once():
+    label = {**HALF, "numbers": [{"value": "5 bin", "unit": "ton", "means": "level"}]}
+    number = {"value": "5 bin", "unit": "ton", "currency": None, "means": "level", "period": None}
+    right, wrong = (record(**{**{f: schema.blank()[f] for f in TEN}, **label, "numbers": [{**number, "unit": u}]}) for u in ("ton", "varil"))
+    got = result(right, wrong, label=label)
+    assert got["records"]["repeated"] == 1
+    assert part(got, "value") == part(got, "unit") == {"right": 1, "of": 1, "share": 1.0, "invented": 0}
+
+
+def test_an_unclear_status_is_measured_with_the_unclear_things_and_not_as_a_right_status():
+    label = {**TEN, "status": "unclear"}
+    kept, guessed = result(record(status="unclear"), label=label), result(record(), label=label)
+    for got in (kept, guessed):
+        assert (got["status"]["right"], got["status"]["of"], got["status"]["share"]) == (0, 0, None) and got["status"]["confused"] == {}
+    assert kept["uncertain"]["share"] == 1.0 and guessed["uncertain"]["share"] == 0.0
+    assert guessed["uncertain"]["fields"] == {"status": {"guessed": 1}}
+    lost = result(record(status="unclear"))                # the post is clear, the answer is not
+    assert lost["status"]["right"] == 0 and lost["status"]["of"] == 1 and lost["status"]["confused"] == {"happened → unclear": 1}
+
+
+def test_keeping_things_unclear_has_no_influence_on_the_other_rates():
+    without = result(record())["content"]
+    kept = result(record(uncertain=["start_date"]), label=UNCLEAR)["content"]
+    assert all(kept[k] == without[k] for k in ("precision", "recall", "correct", "in_posts", "recorded", "invented_share"))
+    assert result(record())["uncertain"]["share"] is None  # nothing unclear in the post: no rate
+
+
+def test_calling_everything_unclear_does_not_go_unseen():
+    got = result(record(uncertain=["start_date", "facility", "sector"]), label=UNCLEAR)["uncertain"]
+    assert got["share"] == 1.0 and got["needless"] == 2
+
+
+@pytest.mark.parametrize("field, value", [("metric", "other"), ("category", "other")])
+def test_other_on_both_sides_is_no_success(field, value):
+    label = {**TEN, field: value}
+    got = result(record(**{field: value}), label=label)
+    assert field not in got["fields"] and got["content"]["in_posts"] == 9 and got["records"]["found"] == 1
+
+
+def test_other_as_the_meaning_of_a_number_is_no_success():
+    label = {**HALF, "numbers": [{"value": "5 bin", "means": "other"}]}
+    assert part(half(label), "means") == NOTHING
+
+
+def test_two_other_comparisons_agree_only_with_the_same_words():
+    label = {**TEN, "compared": {"to": "other", "words": "bakır üretimini"}}
+    assert "compared" in result(record(compared={"to": "other", "words": "bakır üretimini"}), label=label)["fields"]
+    assert result(record(compared={"to": "other", "words": "bambaşka"}), label=label)["fields"]["compared"]["wrong"] == 1
+
+
+def test_every_measure_is_the_same_with_a_post_that_says_nothing_more():
+    """One bare record beside a full one: whatever it leaves empty changes no rate of any field or part."""
+    bare = {"category": "labour", "status": "happened", "companies": [{"name": "Uydurma Liman"}], "evidence": ["Uydurma Liman grevde."]}
+    two = {**POST, 2: {"id": 2, "title": "", "text": "Uydurma Liman grevde."}}
+    full = {**TEN, "numbers": [{"value": "5 bin", "unit": "ton", "means": "change"}]}
+    wrong = record(market="Şanghay", numbers=[{"value": "5 bin", "unit": "varil", "currency": None, "means": "change", "period": None}])
+    alone = score.score(POST, {1: [full]}, {1: [wrong]})
+    empty = record(**{**{f: schema.blank()[f] for f in TEN}, **bare})
+    both = score.score(two, {1: [full], 2: [bare]}, {1: [wrong], 2: [empty]})
+    assert alone["numbers"] == both["numbers"] and alone["uncertain"] == both["uncertain"]
+    said = {"category", "status", "companies"}
+    assert {f: v for f, v in alone["fields"].items() if f not in said} == {f: v for f, v in both["fields"].items() if f not in said}
 
 
 def test_the_currency_may_stand_in_the_unit():
@@ -238,7 +364,8 @@ def test_two_trials_are_compared_on_the_posts_both_answered(posts, labels, perfe
 
 
 @pytest.mark.parametrize("change, why", [({"colour": "red"}, "no such field"), ({"evidence": ["başka"]}, "word for word"), ({"metric": "ciro"}, "metric"),
-                                         ({"uncertain": ["what"]}, "uncertain"), ({"numbers": [{"value": 5}]}, "number"), ({"numbers": [{"value": "7 bin"}]}, "not in its evidence")])
+                                         ({"uncertain": ["what"]}, "uncertain"), ({"numbers": [{"value": 5}]}, "number"), ({"numbers": [{"value": "7 bin", "means": "level"}]}, "not in its evidence"),
+                                         ({"numbers": [{"value": "5 bin"}]}, "means"), ({"compared": {"to": "other"}}, "words")])
 def test_a_bad_label_is_refused(change, why):
     with pytest.raises(score.LabelError, match=why):
         content(record(), label={**TEN, **change})
