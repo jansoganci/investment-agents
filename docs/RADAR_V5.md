@@ -54,9 +54,17 @@ A label is written beforehand from the post. It holds only what the post says; w
 
 Precision = correct ÷ everything recorded (correct, wrong, invented, repeated, guessed). Recall = correct ÷ everything the post says
 (correct, wrong, missed). Ten labelled facts, all recorded right, are 100% however many fields stay empty; a post without a fact gives no
-rate, not 100%. Reported separately: usable answers, each field, company, commodity and place names, each part of a number (value,
-unit, currency, meaning), status with its confusions, evidence (word for word; covers the labelled passage), invented share,
-unclear items, forced measures, repeated records.
+rate, not 100%.
+
+**Two empty places are never an agreement**, in a field or in a part of one: a number without a currency in the post and in the answer
+is not in the currency rate, and what only the answer has is shown beside the rate as invented. `other` (measure, category, the meaning
+of a number) means that a list has no name, so it is no success either.
+
+Reported separately: usable answers; each field; company, commodity and place names; numbers (the amount over all labelled numbers; unit,
+currency and meaning where the amount is right and the post has them); status with its confusions, only where the post is clear;
+evidence (word for word; covers the labelled passage); invented share; forced measures; repeated records. **Keeping unclear things unclear
+is a measure of its own**: the share that was marked, by field, and beside it the marks set without a reason, so that calling everything
+unclear does not look good.
 
 Limits: `what` is not scored, a person reads it. Names and causes are compared by words, so a label can list accepted forms
 (`"Kurgu Bakır|Kurgu Copper"`). An "invented" fact can also be a gap in the label; `--details` lists each one for a second look.

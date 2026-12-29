@@ -14,8 +14,10 @@ Every filled field of a label is a fact (a list gives one per item). What an ans
     precision = correct / (correct + wrong + invented + repeated + guessed)      of what was recorded, how much is right
     recall    = correct / (correct + wrong + missed)                             of what the post says, how much was recorded
 
-A field that is empty in the label and in the answer is in no rate: it neither lowers nor raises one. A rate without any fact is
-None, not 100%. Usable answers (the technical side) are counted apart from the content."""
+What is empty in the label and in the answer is in no rate, neither a field nor a part of one (the currency of a number): two empty
+places are not an agreement. The same goes for `other`, which says that the lists have no name for it. A rate without any fact is
+None, not 100%. Whether unclear things were kept unclear has a measure of its own and is in none of the others. Usable answers
+(the technical side) are counted apart from the content."""
 
 from __future__ import annotations
 
@@ -107,15 +109,28 @@ def _unit(n: dict) -> tuple[frozenset, str | None]:
     return frozenset(kinds), money or next((_MONEY[c] for c in n["value"] if c in _MONEY), None)
 
 
-NUMBER_PARTS = {"value": _same_amount, "unit": lambda a, b: _unit(a)[0] == _unit(b)[0], "currency": lambda a, b: _unit(a)[1] == _unit(b)[1],
-                "means": lambda a, b: a.get("means", "level") == b.get("means", "level")}
+# what stands with an amount; None = nothing does
+NUMBER_PARTS = {"unit": lambda n: _unit(n)[0] or None, "currency": lambda n: _unit(n)[1],
+                "means": lambda n: None if n["means"] == "other" else n["means"]}
 
 
 def _number(gold: dict, got: dict) -> bool:
-    return all(same(gold, got) for same in NUMBER_PARTS.values())
+    return _same_amount(gold, got) and all(part(gold) == part(got) for part in NUMBER_PARTS.values())
 
 
-SAME = {"facility": _words_agree, "market": _words_agree, "stated_cause": _cause_agrees, "compared": lambda a, b: a["to"] == b["to"]}
+def _compared(gold: dict, got: dict) -> bool:
+    """Two times "other" agree only when the words do."""
+    return gold["to"] == got["to"] and (gold["to"] != "other" or _words_agree(gold.get("words") or "", got["words"]))
+
+
+def outcome_of(gold, got, same=None) -> str | None:
+    """One fact of the label against the answer's. None when neither has it: nothing to measure."""
+    if gold is None or got is None:
+        return None if gold is got else "invented" if gold is None else "missed"
+    return "correct" if (same(gold, got) if same else gold == got) else "wrong"
+
+
+SAME = {"facility": _words_agree, "market": _words_agree, "stated_cause": _cause_agrees, "compared": _compared}
 # list field → (are two items the same?, which other items are the likely mix-up?, the facts inside an item)
 LISTS = {
     "commodities": (lambda a, b: _named("commodity")(a["name"], b["name"]), None, ("product",)),
@@ -128,8 +143,11 @@ LISTS = {
 # --- labels ----------------------------------------------------------------------------------------------------------------
 
 def _tidy(record: dict) -> dict:
-    """A record in one form: `other` as a measure and `unclear` as a status are honest non-answers, not values."""
+    """A record in one form: `other` as a measure or a category and `unclear` as a status are honest non-answers, not values."""
     r = {**schema.blank(), "what": None, **record}
+    r["subject"] = r["category"]                           # only to find the record's label again
+    if r["category"] == "other":
+        r["category"] = None
     marks = set(r["uncertain"])
     if r["metric"] == metrics.OTHER:
         r["metric"] = None
@@ -160,8 +178,10 @@ def check_labels(labels: dict, posts: dict) -> None:
                 raise LabelError(f"{where}: {sorted(bad)} cannot be uncertain")
             if r.get("compared") and r["compared"].get("to") not in schema.COMPARED:
                 raise LabelError(f"{where}: compared.to is not in the list")
+            if r.get("compared") and r["compared"]["to"] == "other" and not r["compared"].get("words"):
+                raise LabelError(f"{where}: compared.to other needs `words`")
             for n in r.get("numbers") or ():
-                if not isinstance(n.get("value"), str) or n.get("means", "level") not in schema.MEANS:
+                if not isinstance(n.get("value"), str) or n.get("means") not in schema.MEANS:
                     raise LabelError(f"{where}: a number needs `value` as text and a known `means`")
             if any(not isinstance(x, dict) or not x.get("name") for f in ("companies", "commodities") for x in r.get(f) or ()):
                 raise LabelError(f"{where}: a company or commodity needs `name`")
@@ -189,7 +209,7 @@ def alike(gold: dict, got: dict) -> float:
     if not ties:
         return 0
     same = lambda f: gold[f] is not None and gold[f] == got[f]                                  # noqa: E731
-    total = ties + 2 * same("metric") + same("category") + same("movement") + 0.5 * same("status") + shared("places", _named("region"))
+    total = ties + 2 * same("metric") + same("subject") + same("movement") + 0.5 * same("status") + shared("places", _named("region"))
     return total if total >= ENOUGH else 0
 
 
@@ -227,10 +247,8 @@ def judge(gold: dict, got: dict) -> list[tuple]:
     out = []
 
     def one(field, a, b, same=None):
-        if a is None and b is None:
-            return
-        agreed = a is not None and b is not None and (same(a, b) if same else a == b)
-        out.append((field, "correct" if agreed else "invented" if a is None else "missed" if b is None else "wrong", a, b))
+        if outcome := outcome_of(a, b, same):
+            out.append((field, outcome, a, b))
 
     for field in SCALARS:
         one(field, gold[field], got[field], SAME.get(field))
@@ -288,7 +306,8 @@ def score(posts: dict, labels: dict, answers: dict, broken: dict | None = None, 
     if (unknown := set(answers) | set(broken)) != set(labels) or set(answers) & set(broken):
         raise LabelError(f"every labelled post needs one answer or one reason: {sorted(unknown ^ set(labels) or set(answers) & set(broken))}")
     total, unread, by_field, details = Counter(), Counter(), {}, []
-    records, status, confused, parts = Counter(), Counter(), Counter(), {k: Counter() for k in NUMBER_PARTS}
+    records, status, confused, parts = Counter(), Counter(), Counter(), {k: Counter() for k in ("value", *NUMBER_PARTS)}
+    unclear, needless = {}, 0
     evidence, found_by_code, forced, empty = Counter(), [], 0, 0
     for article in sorted(labels):
         gold = [_tidy(r) for r in labels[article]]
@@ -313,32 +332,38 @@ def score(posts: dict, labels: dict, answers: dict, broken: dict | None = None, 
             for field, outcome, a, b in outcomes:
                 total[outcome] += 1
                 by_field.setdefault(field, Counter())[outcome] += 1
+                if outcome in ("kept", "guessed", "lost"):
+                    unclear.setdefault(field.partition(".")[0], Counter())[outcome] += 1
+                elif field == "numbers" and (i is not None or a is None):  # a labelled number is counted once, not again in a repeated record
+                    parts["value"][outcome_of(a, b, _same_amount)] += 1
+                    if a and b and _same_amount(a, b):     # the other parts only where the amount is right
+                        for name, part in NUMBER_PARTS.items():
+                            parts[name][outcome_of(part(a), part(b))] += 1
                 if outcome not in ("correct", "kept"):
                     details.append({"article": article, "label": None if i is None else i + 1, "field": field, "outcome": outcome, "in_post": a, "recorded": b})
         for i, j in pairs.items():
             g, r = gold[i], got[j]
             empty += sum(not g[f] and not r[f] and f not in g["uncertain"] for f in schema.FIELDS if f not in NOT_A_FACT)
             forced += g["metric"] is None and "metric" not in g["uncertain"] and r["metric"] is not None
-            said, answered = g["status"] or "unclear", r["status"] or "unclear"
-            status["right" if said == answered else "different"] += 1
-            if said != answered:
-                confused[f"{said} → {answered}"] += 1
+            needless += len(r["uncertain"] - g["uncertain"])
+            if g["status"]:                                # an unclear one belongs to the unclear things
+                status[outcome_of(g["status"], r["status"])] += 1
+                if g["status"] != r["status"]:
+                    confused[f"{g['status']} → {r['status'] or 'unclear'}"] += 1
             evidence["labelled"] += 1
             evidence["covers"] += all(_covered(q, r["evidence"]) for q in g["evidence"])
-            for n in g["numbers"]:                         # each part of a number on its own, for the numbers that were found
-                twin = next((m for m in r["numbers"] if _number(n, m)), None) or next((m for m in r["numbers"] if _same_amount(n, m)), None)
-                for part, same in NUMBER_PARTS.items():
-                    if part == "value":
-                        parts[part]["right" if twin else "different"] += 1
-                    elif twin:
-                        parts[part]["right" if same(n, twin) else "different"] += 1
         text = f"{posts[article]['title']}\n{posts[article]['text']}"
         for r in raw:
             evidence["quotes"] += len(r["evidence"])
             evidence["word_for_word"] += sum(check.is_in(q, text, whole=True) for q in r["evidence"])
             found_by_code += [{"article": article, "finding": f} for f in check.findings(r, posts[article])]
-    share = lambda c: {"right": c["right"], "of": sum(c.values()), "share": rate(c["right"], sum(c.values()))}      # noqa: E731
-    content = rates(total)
+
+    def share(c: Counter) -> dict:
+        """Of what the labels say; what only the answer has is counted beside it."""
+        of = c["correct"] + c["missed"] + c["wrong"]
+        return {"right": c["correct"], "of": of, "share": rate(c["correct"], of), "invented": c["invented"]}
+
+    content, unsure = rates(total), {k: total[k] for k in ("kept", "guessed", "lost")}
     return {
         "technical": {"posts": len(labels), "usable": len(answers), "share": rate(len(answers), len(labels)), "broken": dict(broken)},
         "content": {**content, "recall_with_broken_posts": rate(content["correct"], content["in_posts"] + unread["missed"])},
@@ -349,7 +374,8 @@ def score(posts: dict, labels: dict, answers: dict, broken: dict | None = None, 
         "status": {**share(status), "confused": dict(confused)},
         "evidence": {"quotes": evidence["quotes"], "word_for_word": rate(evidence["word_for_word"], evidence["quotes"]),
                      "covers_the_label": rate(evidence["covers"], evidence["labelled"])},
-        "uncertain": {k: total[k] for k in ("kept", "guessed", "lost")},
+        "uncertain": {**unsure, "share": rate(total["kept"], sum(unsure.values())), "needless": needless,
+                      "fields": {f: dict(c) for f, c in sorted(unclear.items())}},
         "forced_measures": forced,
         "left_empty_rightly": empty,                       # shown for information; in no rate
         "details": details,
@@ -377,18 +403,19 @@ def compare(posts: dict, labels: dict, first: dict, second: dict) -> dict:
 def text(result: dict) -> str:
     """The report for a person."""
     pct = lambda x: "-" if x is None else f"{x:.1%}"                                            # noqa: E731
-    t, c, r, e = result["technical"], result["content"], result["records"], result["evidence"]
+    part = lambda n: ("-" if not n["of"] else f"{n['right']}/{n['of']}") + (f" (+{n['invented']} invented)" if n["invented"] else "")      # noqa: E731
+    t, c, r, e, u = result["technical"], result["content"], result["records"], result["evidence"], result["uncertain"]
     lines = [f"Technical     usable answers {t['usable']} of {t['posts']} ({pct(t['share'])})",
              *(f"              post {i}: {why}" for i, why in sorted(t["broken"].items())),
              f"Content       precision {pct(c['precision'])} · recall {pct(c['recall'])} · invented {pct(c['invented_share'])}",
-             "              " + " · ".join(f"{k} {c[k]}" for k in OUTCOMES),
+             "              " + " · ".join(f"{k} {c[k]}" for k in OUTCOMES if k not in ("kept", "lost")),
              f"              recall if broken posts count as missed: {pct(c['recall_with_broken_posts'])}",
              f"Records       found {r['found']} of {r['labelled']} · repeated {r['repeated']} · extra {r['extra']}",
              "Names         " + " · ".join(f"{k} precision {pct(v['precision'])}, recall {pct(v['recall'])}" for k, v in result["names"].items()),
-             "Numbers       " + " · ".join(f"{k} {n['right']}/{n['of']}" for k, n in result["numbers"].items()),
-             f"Status        {result['status']['right']}/{result['status']['of']} right " + ", ".join(f"[{k}: {n}]" for k, n in result["status"]["confused"].items()),
+             "Numbers       " + " · ".join(f"{k} {part(n)}" for k, n in result["numbers"].items()),
+             f"Status        {part(result['status'])} right, where the post is clear " + ", ".join(f"[{k}: {n}]" for k, n in result["status"]["confused"].items()),
              f"Evidence      word for word {pct(e['word_for_word'])} · covers the labelled passage {pct(e['covers_the_label'])}",
-             "Unclear       " + " · ".join(f"{k} {n}" for k, n in result["uncertain"].items()) + " (what the post itself leaves unclear)",
+             f"Unclear       kept unclear {pct(u['share'])} (kept {u['kept']}, guessed {u['guessed']}, lost {u['lost']}) · marked without reason {u['needless']}",
              f"Measure       chosen although the post has none in the list: {result['forced_measures']}",
              f"Left empty    rightly {result['left_empty_rightly']} (in no rate)", "",
              f"{'field':22}{'in posts':>9}{'correct':>9}{'missed':>8}{'wrong':>7}{'invented':>10}{'precision':>11}{'recall':>8}"]
