@@ -11,6 +11,14 @@ whole account).
 
 2026-12-28 · Radar E (active). Enable radar.v1 sync on invocation after the verified first fill to keep Decision Desk current. Scheduling is separate. Keep enrichment, translation and radar.v2 delivery disabled.
 
+## 2026-12-29 | Tests: the parts you touch while coding, everything once before a pull request
+
+Status: active (approved by me). Reason: a full run took about 20 minutes and was repeated without need. The cause was not the
+number of tests: `settings.yaml` was parsed again at every read. It is now parsed once per content, and tests run in parallel.
+Rules: [AGENTS.md](AGENTS.md#when-to-run-which-tests). No script that picks tests from the changed files: most tests share the
+database code, so it would pick nearly all of them. Talk about it again when a full run takes more than 5 minutes. AI quality and
+production checks stay apart from software tests.
+
 ## 2026-12-28 | E1a: comparisons of different lengths are never mixed
 
 Status: active (my instruction; in #91, not merged).
