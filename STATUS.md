@@ -41,6 +41,9 @@ Preliminary and not independently checked; the failures found are what `v4` answ
 [Pipeline](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27);
 the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
 
+Faster tests (2026-12-29): **proposed**. `settings.yaml` is parsed once per content, tests run in parallel (`-n auto`), test rules are
+in [AGENTS.md](AGENTS.md#when-to-run-which-tests). Settings values and stock results are unchanged; not on the Air.
+
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).
 First fill running by hand: run 1 done, 1,940 records **live**, 3,482 waiting, copies match (owner's run, 2026-12-27);
