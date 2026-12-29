@@ -1,10 +1,16 @@
 # Status
 
-Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-29. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 2026-12-28 · Radar E (proposed). Air reported a complete first fill at 15:58 UTC and matching delivery hashes. [Enable v1](docs/RADAR_SYNC.md#scheduled-sync-package-e) in settings. Air update, manual verification and Hermes scheduling remain pending.
 
 ## Active work
+
+News layers (2026-12-29): Eye collects, Radar (no agent number) structures, a later Agent 5 interprets: **decided**
+([DECISIONS](DECISIONS.md)); no code changed, nothing switched on. What leaves Radar is collected in the
+[Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Agent 5's future
+research scope is noted there, not approved, and the subject is closed for now. Next: back to Radar. The second draft of its
+simplified schema was **not approved**; the owner's instructions come first, and no trial runs before that.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests
@@ -19,12 +25,25 @@ Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` =
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in
 `settings.yaml` (20,000 news, 12,000 enrichment) are unchanged.
 
+Radar forecast filter (2026-12-28): **proposed** ([#94](https://github.com/jansoganci/investment-agents/pull/94)), tested, not
+on the Air. Adjectives such as "koklaşabilir" and "yenilenebilir" no longer count as forecast wording: an owner-approved bug
+fix to the frozen linguistic rules. The effect on the 30 evaluated articles is not measured.
+
 Radar `extract.v4` (2026-12-28): **proposed** ([#91](https://github.com/jansoganci/investment-agents/pull/91),
 [design](docs/RADAR_EXTRACT_V4.md)), not merged, not on the Air, no model call, switches off; adds database step 27. The two
 decisions on subtypes and document-wide linking are in (`DECISIONS.md`). Tested on made-up posts only: real accuracy is **not
 measured**. Decision Desk must read the new scope codes before v4 data is synced: [decision-desk#99](https://github.com/jansoganci/decision-desk/pull/99), **merged** (owner reviewed, 2026-12-28). Comparison lengths (day to year) are kept apart; their Decision
 Desk labels are [decision-desk#100](https://github.com/jansoganci/decision-desk/pull/100), open, not merged.
 Next: independent review; then, only on the owner's word, an evaluation on at least 30 unseen articles.
+
+Radar trial scripts (2026-12-28): **proposed**, in `research_prototypes/radar/`, imported by nothing. `compare_fields` replays
+stored answers with fields derived by code; `deepseek_trial` makes one measured DeepSeek call over five articles on a
+throwaway copy, at most $0.30 in the worst case, booked in a record of its own (`~/radar-trials/spend.jsonl`), not in the
+system's database. First paid trial (owner, on the Air, five articles): **0 of 5 usable**, the answer was cut at 64,000 tokens, 59,198 of them
+thinking; 209 s, $0.04 by balance. Second (same articles, `--no-thinking`): **3 of 5 usable**, 10,997 output tokens, 26 s, $0.015
+at list price. The other two broke the schema only by `role: "context"`, three times. The trial script now reads that as "only
+named" (no signal), and `--replay` reads a kept answer again for free; production code is unchanged. Found on the way: the `api`
+executor does not send the JSON schema and does not record cached and thinking tokens. Next: the owner replays the second answer.
 
 `radar.v2` integration (2026-12-28): **merged** ([#89](https://github.com/jansoganci/investment-agents/pull/89)). Cloud side
 **live, sending off**: migration 0002 applied to `radar-prod` (`radar.v1` data unchanged) and the combined Worker deployed
@@ -44,6 +63,9 @@ developments in the claims, 11 of 14 asset links supported, 7 of 10 directions r
 Preliminary and not independently checked; the failures found are what `v4` answers.
 [Pipeline](docs/RADAR_ENRICHMENT.md). Owner decided: no translation (2026-12-27);
 the English summary on the page is [decision-desk#97](https://github.com/jansoganci/decision-desk/pull/97).
+
+Faster tests (2026-12-29): **proposed**. `settings.yaml` is parsed once per content, tests run in parallel (`-n auto`), test rules are
+in [AGENTS.md](AGENTS.md#when-to-run-which-tests). Settings values and stock results are unchanged; not on the Air.
 
 Daily Radar P2.2 (synchronization): package A **merged** (#77). Dev is switched off (nothing deleted). Production: Cloudflare
 side set up; the Air updated to `665a3d9` (database step 22) and its token reaches the receiver (owner's run, 2026-12-27).

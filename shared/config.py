@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pickle
 from pathlib import Path
 
 import yaml
@@ -27,9 +28,18 @@ class UnsafePath(RuntimeError):
 _CLOUD_PARTS = ("CloudStorage", "Google Drive", "My Drive")
 
 
+_parsed: tuple[bytes, bytes] | None = None      # (the file's content, what it says)
+
+
 def settings() -> dict:
-    with open(SETTINGS_FILE, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    """What settings.yaml says now. The file is read every time, so a change is seen at once; only parsing it, the slow part, is
+    skipped while the content is the same. Every caller gets a copy of its own: changing it changes nothing for the others."""
+    global _parsed
+    content = SETTINGS_FILE.read_bytes()
+    kept = _parsed
+    if kept is None or kept[0] != content:
+        kept = _parsed = (content, pickle.dumps(yaml.safe_load(content)))
+    return pickle.loads(kept[1])
 
 
 def _refuse_drive(path: Path) -> None:

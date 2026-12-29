@@ -140,6 +140,63 @@ def test_wording_is_read_against_what_the_model_said(claimed, expected):
     assert wording.reasons(claimed) == expected
 
 
+def coal(quote, effect="supply_up", metric="supply_volume", change="up"):
+    return driver(quote, effect, metric, change, subjects=[{"type": "commodity", "name": "coking coal"}])
+
+
+@pytest.mark.parametrize("claimed", [
+    coal("Kurgu bölgesindeki dört koklaşabilir kömür madeni üretime yeniden başladı."),
+    coal("Limanlardaki koklaşabilir kömür stokları yüzde 4 arttı.", "inventory_up", "inventory"),
+    driver("Yenilenebilir enerji üretimi yüzde 9 arttı.", "supply_up", change="up"),
+    driver("Üretimde yenilenebilir enerji payı ve yenilenebilir kaynak kullanımı arttı.", "supply_up", change="up"),
+    driver("Ekilebilir arazi daraldı, üretim azaldı."),
+    driver("Sürdürülebilir havacılık yakıtı üretimi yükseldi.", "supply_up", change="up"),
+    driver("Kullanılabilir bakır stokları azaldı.", "inventory_down", "inventory"),
+    driver("Yenilebilir yağ ithalatı düştü.", "demand_down", "demand_volume"),
+    driver("Yenilenebilirlerin üretimi arttı.", "supply_up", change="up"),
+    driver("Üretimde sürdürülebilirlik arttı.", "supply_up", change="up"),
+])
+def test_an_adjective_that_ends_like_may_is_not_a_forecast(claimed):
+    assert "forecast_wording" not in wording.reasons(claimed)
+
+
+@pytest.mark.parametrize("quote", [
+    "Koklaşabilir kömür üretimi artabilir.",                         # the adjective hides no forecast beside it
+    "Yenilenebilir enerji üretiminin artması bekleniyor.",
+    "Yenilenebilir enerji üretimi gelecek yıl artacak.",
+    "Üretim anlaşması yenilenebilir.",                               # "may be renewed", not "renewable"
+    "Üretim anlaşması yenilenebilir, stoklar arttı.",                # the next clause is not the thing described
+    "Üretim için bu stoklar kullanılabilir denildi.",
+    "Üretim anlaşması yenilenebilirse arz artar.",
+    "Bakır üretimi bu çeyrekte düşebilir.",
+    "Grev bakır üretimini durdurabilir.",
+    # the adjective is let through where it stands only, not everywhere the same word is written
+    "Yenilenebilir enerji üretim anlaşması yenilenebilir.",
+    "Kullanılabilir bakır stokları azaldı, kalan stoklar üretimde kullanılabilir.",
+    # a word after "may" does not make it an adjective
+    "Bakır stokları üretim için kullanılabilir ve ithalat azalır.",
+    "Buğday ekilebilir ya da arazi boş bırakılır.",
+    "Üretim anlaşması yenilenebilir veya iptal edilir.",
+    "Bu kömür üretimde koklaşabilir ve ithalat azalır.",
+    "Üretim sürdürülebilir çünkü stoklar yeterli.",
+    "Üretim anlaşmaları yenilenebilirler.",
+    "Üretim anlaşması yenilenebilir, enerji üretimi arttı.",         # its noun, but behind a comma
+])
+def test_may_stays_a_forecast(quote):
+    assert "forecast_wording" in wording.reasons(driver(quote))
+
+
+@pytest.mark.parametrize("quote, metric", [
+    ("Yenilenebilir enerji üretim anlaşması yenilenebilir.", "supply_volume"),
+    ("Bakır stokları üretim için kullanılabilir ve ithalat azalır.", "inventory"),
+    ("Bakır stokları üretim için kullanılabilir ve ithalat azalır.", "supply_volume"),
+    ("Buğday ekilebilir ya da arazi boş bırakılır.", "supply_volume"),
+    ("Buğday ekilebilir ya da arazi boş bırakılır.", None),
+])
+def test_the_reviewed_sentences_stay_forecasts_whatever_the_metric(quote, metric):
+    assert "forecast_wording" in wording.reasons(driver(quote, metric=metric))
+
+
 def stored_claim(number=1, reasons=(), **changes):
     base = {"id": number, "verdict": "flagged" if reasons else "accepted", "reasons": list(reasons), "kind": "driver",
             "attribution": "fact", "state": "happened", "effect": "supply_down", "metric": "supply_volume", "change": "down",

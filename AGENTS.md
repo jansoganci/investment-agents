@@ -28,7 +28,7 @@ The user always makes the decision and places the trades.
 - Before any code change (code, tests, `settings.yaml`, rule cards, prompts), explain in plain words what changes and for which stocks, and wait for the user's "yes". On 2026-11-01 a synonym fix was merged without asking, and that is why. Recording a decision the user already made does not need approval.
 - Start a new feature only when the user says so. Build and try one piece at a time, and keep half-built work out of the system running on the Air.
 - Do only what was asked and keep the scope narrow. If unsure, ask. If there is a choice, give a recommendation and leave the decision to the user. Prefer the simpler option.
-- Git: the production folder stays on `main`. Development happens in a separate worktree and branch. Work on the Air only with explicit permission. When the tests pass, open a pull request. Merge only after the user approves. After the merge, rerun the tests and remove the branch and worktree. Hermes updates production. If `gh` is not installed, open the pull request on GitHub or give the pull request link. A phase counts as done after its own audit session.
+- Git: the production folder stays on `main`. Development happens in a separate worktree and branch. Work on the Air only with explicit permission. When the tests pass, open a pull request. Merge only after the user approves. After the merge, follow the test rules below and remove the branch and worktree. Hermes updates production. If `gh` is not installed, open the pull request on GitHub or give the pull request link. A phase counts as done after its own audit session.
 - When progress changes, update STATUS.md in the same batch and keep it short. Separate proposed, merged, tested and live, and link evidence. Record approved decisions in DECISIONS.md with date, reason and scope, and mark superseded ones. Change PRODUCT.md only when scope changes. Never copy private data, raw reports or secrets into these files.
 
 ## Environment
@@ -39,7 +39,19 @@ The user always makes the decision and places the trades.
 - On Telegram the user's only counterpart is Hermes. It runs only the defined command list and does not change code or rules.
 - Secrets live in `.env` and are never committed. Do not read, copy, print or rename any `.env` file; if one is needed, stop and ask.
 - Model and budget settings live only in `settings.yaml`. The AI budget is at most 25–30 $ per month.
-- Tests: `uv run pytest -q` (environment managed with `uv`).
+- Tests: `uv run pytest -q -n auto` runs all of them in parallel; `uv run pytest -q tests/<folder>` runs one part (environment managed with `uv`).
+
+## When to run which tests
+
+1. While writing code: only the tests of the parts you touch.
+2. Before opening a pull request: all tests, once. The same code is not tested twice.
+3. Only documents changed: no tests.
+4. After a merge: all tests again only if `main` had changed in the meantime.
+
+These are software tests: does the code work? Two other checks are never part of them, and passing tests say nothing about either:
+
+- **AI quality** (did the model understand the post?): measured against labels, in its own run, only with the user's approval, because it calls a paid model.
+- **Production checks** (is the live system healthy?): on the Air, read-only, reported apart.
 
 ## Old project
 

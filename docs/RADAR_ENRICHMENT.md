@@ -132,7 +132,7 @@ A call that was made still counts against the run's and the day's limits.
 | `change_word_mismatch` | the verb about the subject (or, for a driver, the metric) moves the other way or says flat | flagged, no impact |
 | `change_negated` | that verb is negated ("üretim durmadı") | flagged, no impact |
 | `effect_change_mismatch` | `effect` and `change` contradict each other | flagged, no impact |
-| `forecast_wording` | said to have happened, worded as expected, possible or future | flagged, counted as a forecast |
+| `forecast_wording` | said to have happened, worded as expected, possible or future (not an adjective such as "koklaşabilir kömür") | flagged, counted as a forecast |
 | `allegation_wording` | said as fact, worded as a claim or rumour | flagged, counted as an allegation |
 | `capacity_wording` | a volume claim whose passage is about capacity (MW, GW, "kapasite") | flagged, kept apart as capacity |
 | `input_cut` | the text was cut before sending | flagged |
