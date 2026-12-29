@@ -6,7 +6,8 @@
 only what they say. What concludes or predicts belongs to a later Agent 5. This file keeps what the project already has and learnt about that work.
 
 Every statement below is one of three kinds, and they are never mixed: **rules** (approved or proposed), **measurements**
-(what a trial showed, with its limits) and **hypotheses** (not proven).
+(what a trial showed, with its limits) and **hypotheses** (not proven). The research scope near the end is different: it
+holds ideas and questions, and claims nothing.
 
 ## The line between the two
 
@@ -105,6 +106,203 @@ Seen in the answers:
 3. Output: a possible effect, its reason, its evidence (event ids), what is missing, what would prove it wrong.
 4. Stored apart from the news and never written back into it. Marked as a conclusion. The owner decides.
 5. First test on past events whose outcome is known, using only what was published by that day.
+
+## Research scope to consider later
+
+Added on 2026-12-29 at the owner's request. **Ideas only: no approval to build anything.** The questions are examples, not
+findings. The data sources are possibilities: access, licence, cost and quality have **not** been checked.
+
+Limits for the whole section:
+
+- Eye keeps its present tasks. Radar stays a separate layer without an agent number. Research, Analysis and Portfolio do not change.
+- Agent 5's analyses are never written back into the facts Radar recorded.
+- The owner's portfolio is outside Agent 5: it neither reads nor uses it.
+- The [rules](#rules) above apply here too. A named company needs its own figures, a causal chain stays short (rule 9), and
+  every conclusion says what would prove it wrong.
+- An outcome is a candidate or a question for research, never a buy or sell signal. The owner decides.
+
+### 1. Economic effects
+
+**Purpose:** work out what a recorded change may mean for prices, sectors and companies.
+
+**Topics**
+- Price pressure concluded from changes in supply, demand and inventory.
+- Direct and indirect economic effects.
+- Companies that may gain and companies that may lose.
+- How an effect passes from one sector to another.
+
+**Example questions**
+- A large copper mine stops for three weeks. Is the lost volume big enough to matter, or do stocks cover it?
+- Which producers are not hit by the stop, and which cable makers buy at the market price?
+- Through which steps does a higher gas price reach fertiliser, and then food producers?
+
+**Possible data:** Radar's records; production, consumption and stock statistics (USGS, EIA, commodity study groups);
+exchange warehouse stocks; input-output tables (BEA, OECD); company annual reports.
+
+### 2. Macroeconomics
+
+**Purpose:** put a development into its interest-rate, inflation and currency setting.
+
+**Topics**
+- Relations between interest rates, inflation, currencies, bonds and commodities.
+- Historical effects of central bank decisions.
+- Differences between what was expected and what happened.
+- Comparison of similar economic periods.
+
+**Example questions**
+- What did gold, the dollar and long bonds do in the 3, 6 and 12 months after earlier first rate cuts?
+- Was the inflation figure a surprise, or only high?
+- Which earlier period resembles today, on which measures, and where does the resemblance end?
+
+**Possible data:** FRED; central bank statements and rate decisions; BLS, Eurostat and TCMB statistics; bond yields and
+exchange rates; published surveys of expectations. Surprise needs the expectation as it stood **before** the release.
+
+### 3. Economic dependencies of companies
+
+**Purpose:** know which outside changes reach a company's costs, sales and margin, and how strongly.
+
+**Topics**
+- Exposure to raw materials, energy, currencies and regions.
+- Relations with suppliers, customers and competitors.
+- Effect of costs on gross profitability.
+- Ability to pass prices on, and hedging.
+
+**Example questions**
+- What share of the cost of sales is aluminium, and does the company say so itself?
+- After earlier cost increases, did gross margin recover, and after how many quarters?
+- How much of next year's need is hedged, and until when?
+
+**Possible data:** annual and quarterly reports (10-K, 10-Q, 20-F): risk factors, segments, market-risk and hedging notes, large
+customers; earnings call transcripts; Agent 3's published figures, read only.
+
+### 4. Themes and trends
+
+**Purpose:** notice when an investment theme appears, broadens, weakens or moves to another bottleneck.
+
+**Topics**
+- Discovery of new investment themes.
+- Themes gaining or losing strength, and how broad their base is.
+- Breadth of a theme in the economy and on the stock market, kept apart.
+- Bottlenecks that move from one place to another.
+- Companies that may benefit indirectly and are not much discussed yet.
+
+**Example questions**
+- Is the theme spreading to more companies and orders, or only repeated about the same three names?
+- Do sales and investment confirm it, or only share prices?
+- Chips were the bottleneck. Is it now power, cooling or transformers?
+
+**Possible data:** Radar's records and the Counter's counts over time; company investment and order figures; sector and theme
+index members and prices; lead times and capacity statements in filings. Being mentioned often is attention, not strength.
+
+### 5. Supply, demand and sector cycles
+
+**Purpose:** see where a sector stands in its cycle and how much one event weighs in it.
+
+**Topics**
+- Capacity investment, supply deficits and surpluses.
+- Inventory levels against their own history.
+- Weight of a production cut in the global market.
+- Analysis of sector cycles.
+- Share of announced investments that is really carried out.
+
+**Example questions**
+- What share of world output does the closed mine produce?
+- Are stocks low for this time of the year, or only lower than last month?
+- Of the projects announced five years ago, how many opened, how late and at what size?
+
+**Possible data:** USGS, EIA, IEA, USDA and commodity study groups; exchange stocks; company project announcements followed to
+completion; long price and investment series. Announced, decided, being built and producing must stay apart.
+
+### 6. Historical relations and correlation
+
+**Purpose:** test whether a supposed relation existed, how strong and how stable it was.
+
+**Topics**
+- Relations between commodity prices and company financials.
+- Delay until an economic development shows in the financial statements.
+- Performance of assets after similar events in the past.
+- Change of correlations over time.
+- Correlation kept apart from causation.
+
+**Example questions**
+- With what delay did copper prices show in this producer's operating margin?
+- Did the relation hold in every five-year period, or only in one?
+- How many similar events are there? Three cases are examples, not evidence.
+
+**Possible data:** quarterly financials from SEC filings with their filing dates; long daily or monthly prices; a dated list of
+past events. Only what was published by a given day may be used for that day, and failed or delisted companies must be included.
+
+### 7. Expectations and what is priced in
+
+**Purpose:** compare what was expected, what was promised, what happened and what the price already did.
+
+**Topics**
+- Institutions' forecasts, their revisions and how often they came true.
+- How often a company's management reached its own targets.
+- Whether a development is already in the price.
+- Operating performance and share price moving apart.
+
+**Example questions**
+- How far off were this bank's copper forecasts one year ahead, and always in the same direction?
+- In how many of the last twelve quarters did management meet its own guidance?
+- Profit grew for four quarters and the share fell. What else changed?
+
+**Possible data:** forecasts, views and target prices recorded by Radar with their holder and date, once that is built; company
+guidance in filings; prices against a benchmark; consensus estimates, which are usually paid. A price move is not proof that
+something is priced in.
+
+### 8. Discovery of investment opportunities
+
+**Purpose:** hand over a short list of companies worth researching, each with its reason.
+
+**Topics**
+- Companies not researched enough yet.
+- Second- and third-order economic beneficiaries.
+- Mismatch between financial improvement and valuation.
+- New research candidates, named with their reasons.
+
+**Example questions**
+- Who supplies the companies that everybody already talks about?
+- Which company's margins improved for a year while its valuation stayed below its own history?
+- Why might this candidate have been overlooked, and is there a good reason for it?
+
+**Possible data:** the paths of topics 1 and 3; SEC company list and financials; valuation history; number of mentions in the
+posts. A third-order link needs every step documented (rule 9). Zero candidates is a normal result.
+
+### 9. Questioning the thesis
+
+**Purpose:** look for what would prove an investment thesis wrong before trusting it.
+
+**Topics**
+- Developments that support the thesis and developments that contradict it.
+- Alternative technologies and substitute products.
+- Inconsistencies in management's statements.
+- Risks nobody researched, and counter-arguments.
+
+**Example questions**
+- What is the strongest case against this thesis, and who makes it?
+- At which price do customers switch from copper to aluminium?
+- What did management say about the same subject a year ago, and what changed?
+
+**Possible data:** Radar's records on both sides; successive filings and call transcripts of one company; competitors' filings;
+patent and technology reports; the `challenge` part of the opportunity prototype.
+
+### 10. Scenarios and sensitivity
+
+**Purpose:** show what a result depends on, without presenting a scenario as a forecast.
+
+**Topics**
+- Optimistic, base and pessimistic scenarios.
+- Effect of economic variables on revenue, cost and margin.
+- Critical thresholds, assumptions and uncertainties.
+
+**Example questions**
+- If copper falls 20%, what happens to revenue, unit cost and margin, all else equal?
+- Below which price does the project stop earning money?
+- Which single assumption changes the result most, and how well is it known?
+
+**Possible data:** sensitivity tables that companies publish; segment figures, unit costs and hedging notes in filings;
+historical ranges of prices and currencies. Every assumption is written down with its source, and a missing one is named.
 
 ## Before it starts
 
