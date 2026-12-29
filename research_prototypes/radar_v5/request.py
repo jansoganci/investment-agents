@@ -1,5 +1,5 @@
-"""What would be sent to DeepSeek Flash (thinking off, strict mode), and how an answer is read. There is no client here: this file
-cannot send anything. The paid trial is a later step, taken together with the owner."""
+"""What would be sent to DeepSeek Flash (thinking off, strict mode), and how an answer is read. There is no client here: only
+`trial.py` can send this, with `--pay`."""
 
 from __future__ import annotations
 
