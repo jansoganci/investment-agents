@@ -1,10 +1,14 @@
 # Status
 
-Last update: 2026-12-28. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-29. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 2026-12-28 · Radar E (proposed). Air reported a complete first fill at 15:58 UTC and matching delivery hashes. [Enable v1](docs/RADAR_SYNC.md#scheduled-sync-package-e) in settings. Air update, manual verification and Hermes scheduling remain pending.
 
 ## Active work
+
+Agent 1 as news terminal (2026-12-29): scope and Agent 5 **decided** ([DECISIONS](DECISIONS.md)); no code changed, nothing
+switched on. What leaves Agent 1 is collected in the [Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Next: the owner
+reviews the simplified data schema; then, only on the owner's word, a measured trial of one post against five posts per call.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests

@@ -2,6 +2,30 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-29 | Agent 1 (Eye) is the news terminal; interpretation goes to a later Agent 5
+
+Status: active (approved by me; documents only, no code changed yet). Reason: a news record must be complete and checkable;
+conclusions mixed into it are neither. The Radar enrichment is Agent 1's understanding part, not an agent of its own.
+
+- **Agent 1 does** collect every post, keep the original text, summarise, and record companies, commodities and their
+  products, places, sectors, dates, amounts, units and currencies, whether it happened or is a forecast, plan or claim, the
+  changes and causes the post states, source and evidence; find duplicates, link posts about one event; search and archive.
+- **Agent 1 does not** predict prices, turn a supply change into a price direction, name winners and losers, look for
+  opportunities, write a thesis or connect events economically. That is **Agent 5 (Interpretation)**, built later on my word.
+- **Evidence** may be several sentences or paragraphs of the same post, as long as together they state the information
+  explicitly. A model's own conclusion is never recorded.
+- **Uncertain** information is stored as uncertain, never guessed. A failed post goes to a retry queue.
+- **Targets, measured separately:** collection, usable answers, company and commodity, number and unit, status, important
+  information found: 99% each. Original text kept and no duplicate record: 100%. Whether 99% can be reached where meaning is
+  judged is not known.
+- **First trial candidate:** DeepSeek Flash, thinking disabled, strict mode, one post per call; compared with five posts per
+  call. Another model only if a measurement asks for it. This switches nothing on, and each paid trial needs my word.
+- **Existing work is kept.** What does not fit Agent 1 is listed for Agent 5 in the [notebook](docs/INTERPRETATION_AGENT_NOTES.md),
+  which keeps measurements and unproven hypotheses apart.
+
+Agents 2, 3 and 4 are unchanged, and no folder is renamed. Partly supersedes the 2026-12-27 "enrichment engine" entry: the
+impact rules approved there move to Agent 5. The rule on separate price columns (2026-12-28) stays in force there.
+
 ## 2026-12-28 | Production `DAILY_WRITE_LIMIT` raised to 50,000 rows
 
 Status: active; applied on Cloudflare by my approval. Reason: the day's 25,000 was almost used (24,942) with the transfer
@@ -110,7 +134,8 @@ subscription, so enrichment needs no separately billed API. Scope: [Codex execut
 
 ## 2026-12-27 | E1a: enrichment engine, provider-independent, no paid fallback
 
-Status: active (approved; pull request open, not merged). Reason: a news item should say what changed, for whom and on what
+Status: active, except the impact rules: superseded by "Agent 1 (Eye) is the news terminal" (2026-12-29), they move to Agent 5.
+Approved; pull request open, not merged. Reason: a news item should say what changed, for whom and on what
 evidence, without uncontrolled spend. Scope: [E1a](docs/RADAR_ENRICHMENT.md), local tables only.
 
 - **Built** extraction, code checks, events, impact rules (price-pressure table and group hypotheses approved), reports,

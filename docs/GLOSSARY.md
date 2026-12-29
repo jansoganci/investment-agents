@@ -229,6 +229,7 @@ Bugünkü klasör adı durur. Sağ sütun, çeviride ve yeni kodda kullanılacak
 | 2. Araştırma | Research | `agents/research` |
 | 3. Analiz | Analysis | `agents/analysis` |
 | 4. Portföy (eski: Teknik) | Portfolio | `agents/portfolio` |
+| 5. Yorum (planlandı, kurulmadı; karar: 2026-12-29) | Interpretation | henüz yok |
 | `ortak/` | shared | `shared/` |
 | `ajanlar/` | agents | `agents/` |
 | `ayarlar.yaml` | settings | `settings.yaml` (dosya ilk kodla oluşturulur) |
