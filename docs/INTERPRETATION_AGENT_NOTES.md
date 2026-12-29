@@ -2,23 +2,24 @@
 
 2026-12-29 · **A notebook, not a design. Agent 5 is not built, scheduled or approved as a feature.**
 
-[Decided](../DECISIONS.md) on 2026-12-29: Agent 1 is the news terminal and records only what a post says. What concludes,
-compares or predicts belongs to a later Agent 5. This file keeps what the project already has and learnt about that work.
+[Decided](../DECISIONS.md) on 2026-12-29: Agent 1 (Eye) collects the posts, Radar (a layer without an agent number) structures
+only what they say. What concludes or predicts belongs to a later Agent 5. This file keeps what the project already has and learnt about that work.
 
 Every statement below is one of three kinds, and they are never mixed: **rules** (approved or proposed), **measurements**
 (what a trial showed, with its limits) and **hypotheses** (not proven).
 
 ## The line between the two
 
-A piece of information belongs to Agent 1 when the post **states it explicitly**. The proof may be one sentence, several
+A piece of information belongs to Radar when the post **states it explicitly**. The proof may be one sentence, several
 sentences or whole paragraphs of that post; all of them are quoted. A model's own conclusion is never accepted, however likely
 it is, and joining passages may not add anything that none of them says.
 
-| Agent 1, news terminal | Agent 5, interpretation (later) |
+| Radar, structured news | Agent 5, interpretation (later) |
 |---|---|
 | "Production at the mine is stopped until 15 January" (mine in one sentence, date in another) | "Copper supply falls, so its price may rise" |
 | "The post says the price rose because of the strike" (a cause the post states) | "These two events are connected", said by no post |
-| "The bank expects 3% less supply" (recorded as a forecast) | "The bank is probably right" |
+| "The bank expects 3% less supply" (a forecast, with the bank as its holder) | "The bank is probably right" |
+| "The broker's target price is 40 dollars" (a view, with the broker as its holder) | "The share is cheap" |
 | "The company owns the mine", if the post says so | "Its rival may gain" |
 
 ## What moves here, and where it is today
@@ -107,7 +108,7 @@ Seen in the answers:
 
 ## Before it starts
 
-- Agent 1 has passed its own measurement. Wrong facts would make wrong conclusions that Agent 5 cannot repair.
+- Radar has passed its own measurement. Wrong facts would make wrong conclusions that Agent 5 cannot repair.
 - The [open decisions](RADAR_OPPORTUNITY_ENGINE.md#open-decisions-for-the-owner) of the opportunity engine are answered.
 - The owner says so.
 

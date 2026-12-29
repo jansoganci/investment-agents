@@ -139,7 +139,8 @@ Title, date, and tags are public; the rest of the post requires a member login.
     downloaded (the 7-day window of the Counter fills during the one-week check; no backfill). **Guard (my decision, 2026-10-11):**
     if one pass finds more than **200** new addresses, none is read, the pass stops and Telegram gets "unusual number of new
     posts"; `python -m agents.eye --accept-many` reads them anyway (Claude's addition: the Air being off for two days would trip the
-    guard, and there must be a way on). A post that is edited later is not read again. The 80-page cap is for the whole pass; the
+    guard, and there must be a way on). A post that is edited later is not read again
+    (decided 2026-12-29: every version of a changed post will be kept; not built yet, `DECISIONS.md`). The 80-page cap is for the whole pass; the
     two sites are taken in turn, the oldest new address first (Claude's reading of rule 4).
 12. **Without a login:** Emtia Defteri shows nothing (a hard paywall: an empty body and a log-in block, `aside.gh-post-upgrade-cta`);
     Dragonomi shows a cut preview of 500–800 characters (`div.content.post-sneak-peek`, gate `div.content-cta.paid`). **My decision
