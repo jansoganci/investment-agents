@@ -25,7 +25,8 @@ DeepSeek answer has been seen does. The owner checks the draft in `sheet.md`: a 
 
 1. Read the whole post. One record for each development of one measure: what changed, was decided, is proposed or expected.
 2. Write only what the post states. Leave the rest out: left out means "not in the post".
-3. `category`, `status` and `evidence` are always given; the evidence is copied word for word and holds the numbers.
+3. `category`, `status` and `evidence` are always given; the evidence is copied word for word and holds the numbers. A number needs `value` and `means`; `unit` and
+   `currency` only if the post has them.
 4. Forecasts, ratings and target prices get a record of their own, with `source`.
 5. A measure that is not in the list is `other`. No nearest name.
 6. If the post itself is unclear about a field, put the field's name into `uncertain`.
