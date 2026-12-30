@@ -17,7 +17,8 @@ is much harder than that, and two trials missed their targets. [Design](docs/RAD
 - **Eye's sentence and tags in the BM25 order** are an alternative to be measured, not a requirement.
 - The design and its twelve test questions are approved.
 - **Suspended, not deleted:** the 20-field record, `extract.v4` and `radar.v2` delivery. The 30-post trial is not run.
-- Building the search and running its trial each need my word.
+- **The search keeps no table:** its index is built in memory and used again within one process. Its answer is also given as JSON, for Agent 5 later.
+- Building the search (approved 2026-12-30), its trial tool and running the trial each need my word.
 
 ## 2026-12-29 | Eye collects, Radar structures, a later Agent 5 interprets
 

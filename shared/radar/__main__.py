@@ -1,4 +1,8 @@
 """uv run python -m shared.radar status              what the window holds and what waits (reads only)
+uv run python -m shared.radar find SEARCH [SEARCH ...] [--from DAY] [--to DAY] [--tag NAME] [--company NAME]
+                                  [--limit N | --all] [--json]
+                                                  the stored posts that match, best first (20 unless told otherwise); reads
+                                                  only, no model is asked. "bakir* AND (arz* OR uretim*)" (docs/RADAR_SEARCH.md)
 uv run python -m shared.radar build --out DIR     write the radar.v1 batches a receiver `--target` (default: local) lacks into
                                                   DIR, for reading; nothing is sent and nothing is recorded as delivered
 uv run python -m shared.radar translate           the Turkish sentences, when radar.translation.enabled is true
@@ -38,17 +42,20 @@ from pathlib import Path
 
 from shared import ai, clock, config, notify, redact, runlog
 from shared import db as dbmod
-from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, lock, mappings, replay, report, sync, translate, view
+from shared.radar import budget, changes, codex_check, enrich, evaluate, extract, find, lock, mappings, replay, report, sync, translate, view
 from shared.radar import executor as executors
 from shared.radar.export_v2 import sync as enrich_sync
 
-USAGE = ("usage: python -m shared.radar status | build --out DIR [--target NAME] | translate | "
+USAGE = ("usage: python -m shared.radar status | "
+         "find SEARCH [SEARCH ...] [--from DAY] [--to DAY] [--tag NAME] [--company NAME] [--limit N | --all] [--json] | "
+         "build --out DIR [--target NAME] | translate | "
          "enrich [--dry] [--ids FILE] [--limit N] [--max-calls N] | "
          "enrich-report [--days N | --article ID | --event ID | --review [--all]] | "
          "enrich-map --kind KIND --name NAME (--same KEY | --new | --ignore | --reset) [--note TEXT] | "
          "enrich-replay | enrich-eval --labels FILE | codex-check | sync --target dev|prod [--quiet | --init | --verify | --repair] | "
          "enrich-sync --target dev|prod [--verify | --repair]")
 FIRST_STEP = 22          # the database step that added the radar tables
+FIND_LIMIT = 20          # posts `find` shows unless told otherwise
 ENRICH_STEP = 24         # … and the enrichment tables, with the queue: what reading them needs
 WRITE_STEP = 27          # what writing extract.v4 claims needs
 MAP_STEP = 25            # … and keeping a decision about a name
@@ -101,6 +108,25 @@ def build(out: Path, target: str) -> str:
     for n, batch in enumerate(batches, 1):
         (out / f"batch-{n:04d}.json").write_text(json.dumps(batch.doc, ensure_ascii=False, indent=1), encoding="utf-8")
     return notify.message("RADAR · build", [f"{len(batches)} batch(es) written to {out}. Nothing was sent."])
+
+
+def _find(argv: list[str]) -> int | None:
+    count = next((n for n, word in enumerate(argv) if word.startswith("--")), len(argv))
+    flags = _flags(argv[count:], {"--from": True, "--to": True, "--tag": True, "--company": True, "--limit": True, "--all": False,
+                                  "--json": False})
+    if not count or flags is None or ("--limit" in flags and ("--all" in flags or not flags["--limit"].isdecimal())):
+        return None
+    _ready()
+    limit = None if "--all" in flags else int(flags.get("--limit", FIND_LIMIT))
+    try:
+        found = find.open_archive().find(argv[:count], since=flags.get("--from"), until=flags.get("--to"), tag=flags.get("--tag"),
+                                         company=flags.get("--company"), limit=limit)
+    except find.BadSearch as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False) if "--json" in flags
+              else notify.message("RADAR · find", [f"Not searched: {error}."]))
+        return 2
+    print(find.as_json(found) if "--json" in flags else notify.message("RADAR · find", find.lines(found), cut=False))
+    return 0
 
 
 def _translate(run) -> str:
@@ -411,6 +437,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv == ["status"]:
         print(status())
         return 0
+    if argv[:1] == ["find"]:
+        code = _find(argv[1:])
+        if code is not None:
+            return code
     if argv == ["translate"]:
         return runlog.job_main(translate.JOB, _translate)
     if (argv[:2] == ["enrich-sync", "--target"] and len(argv) in (3, 4) and argv[2] in ("dev", "prod")
