@@ -12,9 +12,9 @@ News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (
 research scope is noted there, not approved, and the subject is closed for now.
 
 Radar as a searchable archive (2026-12-30): direction **decided**, [design](docs/RADAR_SEARCH.md) and its twelve test questions **approved**. The search itself
-(`python -m shared.radar find`, package 1) is **merged** ([#102](https://github.com/jansoganci/investment-agents/pull/102)), not on the Air. The measuring tool (package 2,
-[trial](docs/RADAR_SEARCH_TRIAL.md)) is **proposed** and tested on made-up posts; no trial has run. Next, each on the owner's word: update the Air, then
-the four practice questions, then the eight measuring ones.
+(`python -m shared.radar find`) and its measuring tool ([trial](docs/RADAR_SEARCH_TRIAL.md)) are **merged** (#102, #103); the owner reports the Air updated to `84cfb8d`. No
+trial has run yet: the first start stopped at the limit of 150 posts. Two practice questions shortened to two weeks: **proposed**. Next, each on the owner's
+word: the four practice questions, then the eight measuring ones.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests

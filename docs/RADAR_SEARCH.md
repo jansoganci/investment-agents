@@ -73,10 +73,10 @@ Eye, Research, the private feed (`radar.v1`) and its translation do not change.
 
 | | Question | Period |
 |---|---|---|
-| practice | What reduced copper supply? | 2 months |
+| practice | What reduced copper supply? | 2 weeks |
 | practice | Why is coal output in China cut? | 2 months |
 | practice | What was written about First Solar? | 2 months |
-| practice | How did expectations about the Fed's rates change? | 2 months |
+| practice | How did expectations about the Fed's rates change? | 2 weeks |
 | 1 | How did oil stocks change? | 6 weeks |
 | 2 | Which countries increase their gold reserves? | 2 months |
 | 3 | For which raw materials do export restrictions grow? | 2 months |

@@ -71,7 +71,7 @@ def test_the_real_questions_are_twelve_readable_and_the_measuring_ones_fixed(db)
     assert len({q["id"] for q in practice + measuring}) == 12
     archive = find.open_archive()
     for q in practice + measuring:
-        assert 3 <= len(q["searches"]) <= 6 and q["wide"] and 30 <= q["days"] <= 60
+        assert 3 <= len(q["searches"]) <= 6 and q["wide"] and 14 <= q["days"] <= 60
         archive.find(trial.with_second_forms(q))                          # every search can be read
         for way in q["wide"]:
             trial._wide(archive, way, "2026-01-01", "2026-12-31")

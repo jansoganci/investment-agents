@@ -1,12 +1,15 @@
 # Radar search: the trial
 
-2026-12-30 · Tool written and **proposed**; **no trial has run**, no real post was searched. What is measured and the targets: [design, step 2](RADAR_SEARCH.md#step-2-does-it-find-the-right-posts).
+2026-12-30 · Tool **merged**; **no trial has run**. What is measured and the targets: [design, step 2](RADAR_SEARCH.md#step-2-does-it-find-the-right-posts).
 
 ## What was fixed beforehand
 
 The twelve questions, their searches and the wider searches are in [questions.json](../research_prototypes/radar_search/questions.json), written without
 seeing the archive or any result (their author knew ten of its posts from the Radar v5 trials). The code refuses to run the eight **measuring** questions if anything in them changed. The four **practice** questions may be
 changed after their report; what is learnt from them must not change the other eight.
+
+**First start (2026-12-30):** `prepare` stopped before writing anything, as intended. Copper would have needed 288 posts and the Fed 362 (coal 109, First Solar 32). The owner
+decided to shorten these two practice questions from two months to two weeks. Their searches and the eight measuring questions are unchanged.
 
 ## What the reader gets
 
