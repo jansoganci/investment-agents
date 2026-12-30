@@ -1,7 +1,7 @@
 # Radar: a searchable news archive
 
-2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). Step 1 is **written and proposed**, not on
-the Air; step 2 is not started. No AI call.
+2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). Step 1 is **merged**, not on
+the Air. The tool of step 2 is **proposed**, its [trial](RADAR_SEARCH_TRIAL.md) has not run. No AI call.
 
 **Radar's task:** for a subject, a name and a period, return the related posts of the archive completely and with little noise.
 It does not explain, count money or name winners; that is Agent 5, which reads the **original posts** Radar found.
@@ -99,9 +99,10 @@ is in neither average. **First ten** has a target only for questions with at lea
 it; for the others the number is shown without a target, because ten related posts do not exist.
 
 **Which posts are known to be related?** Nobody reads 5,400 posts for this. For each question the candidates are collected in more
-ways than the search itself: its results and those of the comparisons below, all posts of the period with a fitting tag, much wider single words, and 50 random posts from the
-rest. A reader marks them without seeing which way brought them. If the random posts hold related ones, the real rate is lower
-than the measured one, and the report says so. The owner checks a sample of the marks.
+ways than the search itself: its results and those of the comparisons below, a wider search or a narrow tag, and 20 random posts of the period from the
+rest. A question with more than 150 posts to read stops until the owner decides. A reader (Hermes) marks them without seeing which way brought
+them. **"Found" is therefore an estimate**, never the real coverage of the archive; if the random posts hold related ones, the real rate is lower
+and the report says so. The owner checks one random mark for each question and every one the reader was unsure about.
 
 The searches of the eight questions are written down before any of their results is seen and are not changed afterwards. The trial runs on the Air, on
 the owner's word, on a copy, read-only and without a paid call.

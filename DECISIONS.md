@@ -18,7 +18,10 @@ is much harder than that, and two trials missed their targets. [Design](docs/RAD
 - The design and its twelve test questions are approved.
 - **Suspended, not deleted:** the 20-field record, `extract.v4` and `radar.v2` delivery. The 30-post trial is not run.
 - **The search keeps no table:** its index is built in memory and used again within one process. Its answer is also given as JSON, for Agent 5 later.
-- Building the search (approved 2026-12-30), its trial tool and running the trial each need my word.
+- **The trial:** the searches are fixed before any result. Hermes marks the posts; I check one random mark for each question and every disputed one. 20
+  random posts and at most 150 posts to read for each question. The four practice questions run first, the eight measuring ones separately. The
+  share found is reported as an estimate, never as the real coverage of the archive.
+- Building the search and its trial tool is approved (2026-12-30); updating the Air and running the trial each need my word.
 
 ## 2026-12-29 | Eye collects, Radar structures, a later Agent 5 interprets
 
