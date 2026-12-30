@@ -1,6 +1,6 @@
 # Radar: a searchable news archive
 
-2026-12-30 · Direction [approved](../DECISIONS.md); this design is **proposed**. No code, nothing live, no AI call.
+2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). **Not built:** no code, nothing live, no AI call.
 
 **Radar's task:** for a subject, a name and a period, return the related posts of the archive completely and with little noise.
 It does not explain, count money or name winners; that is Agent 5, which reads the **original posts** Radar found.
@@ -30,8 +30,11 @@ the database; a post that is only filed and found keeps its text, and is read wi
   source, address, Eye's sentence, tags, the matching passage, and the **total number of matches**. If a list is cut, it says so.
 - **Turkish:** endings are met by searching the stem (`kömür*`). Tried on 2026-12-30: FTS5 treats `ç ş ö ü ğ` well but not `ı`, so "altın"
   does not find "ALTIN". Index and question therefore pass through the same folding (`ı` → `i`).
+- **Stems that change** (`stok` → `stoğu`, `çelik` → `çeliği`) are not found by `stok*`. No library and no stemmer for now: whoever writes the
+  searches may add the second form (`stok* OR stoğ*`), and step 2 measures what the change costs.
 - **From question to searches:** a sentence typed as it is finds little. Whoever asks (Agent 5 later, a person or an agent in the trial) writes 3 to 6 short
-  searches with other words for the same thing; the results are joined and each post is listed once.
+  searches with other words for the same thing; they are joined with OR into
+  one query, so there is one BM25 order and each post is listed once.
 - **"How many" and "which ones"** need every match read, not the best 20.
 - Posts about one event are all listed; grouping them is not part of the first version.
 - The index is derived: it can be deleted and built again from the posts. A post of which only a part was readable is found and marked.
@@ -64,22 +67,43 @@ Eye, Research, the private feed (`radar.v1`) and its translation do not change.
 |---|---|---|---:|
 | found | related posts the search returned | all related posts known | ≥ 90% |
 | useful | related posts the search returned | all posts it returned | ≥ 50% |
+| first ten (Precision@10) | related posts among the first 10 results | 10 | ≥ 80% |
 
-Both are the average over the eight questions, with every question shown beside it; a question without any related post is reported and
-is in neither average.
+The first two are the average over the eight questions, with every question shown beside it; a question without any related post is reported and
+is in neither average. **First ten** has a target only for questions with at least 10 known related posts, and each of them must reach
+it; for the others the number is shown without a target, because ten related posts do not exist.
 
 **Which posts are known to be related?** Nobody reads 5,400 posts for this. For each question the candidates are collected in more
-ways than the search itself: its results, all posts of the period with a fitting tag, much wider single words, and 50 random posts from the
+ways than the search itself: its results and those of the comparisons below, all posts of the period with a fitting tag, much wider single words, and 50 random posts from the
 rest. A reader marks them without seeing which way brought them. If the random posts hold related ones, the real rate is lower
 than the measured one, and the report says so. The owner checks a sample of the marks.
 
 The searches of the eight questions are written down before any of their results is seen and are not changed afterwards. The trial runs on the Air, on
 the owner's word, on a copy, read-only and without a paid call.
 
+### Two comparisons in the same trial
+
+Both are free and use the same questions and marks. The targets are judged on the plain search: title and text, with the searches as written, second forms included.
+
+1. **Changed stems.** The same searches run once with the dictionary stem only and once with the second forms added. The difference in "found"
+   and in "useful" is the effect. Each related post that is still missed gets its reason: changed stem, other words, or something
+   else. Only if changed stems turn out to matter is a further solution discussed.
+2. **What the order looks at.** An alternative, not part of step 1:
+
+   | Order by | Holds |
+   |---|---|
+   | plain | title and text |
+   | with tags | also the site's tags and the companies Eye found |
+   | with tags and Eye's sentence | also Eye's one-sentence summary |
+
+   All three rates are shown for each. Eye's sentence is **English** and the posts are Turkish, so it can mostly help with names and
+   English words. An alternative replaces the plain search only if it is clearly better, and on the owner's word.
+
 ## Step 3: only if step 2 falls short
 
 | What is missed | Then |
 |---|---|
+| posts whose words change their stem | a small solution of its own, chosen on what was measured |
 | posts that say the same in other words | better searches first; after that, search by meaning |
 | broad subjects bury the related posts | one to three subject labels per post, from the 15 categories of v5 |
 | institutions | a label for whoever holds the view |

@@ -11,7 +11,7 @@ News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (
 [Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Agent 5's future
 research scope is noted there, not approved, and the subject is closed for now.
 
-Radar as a searchable archive (2026-12-30): direction **decided**, [design](docs/RADAR_SEARCH.md) **proposed**, no code. Next, each on the owner's word:
+Radar as a searchable archive (2026-12-30): direction **decided**, [design](docs/RADAR_SEARCH.md) and its twelve test questions **approved**, no code yet. Next, each on the owner's word:
 the search on SQLite's own full-text index, then a free, read-only trial on the Air with twelve questions.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill

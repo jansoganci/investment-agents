@@ -11,7 +11,11 @@ is much harder than that, and two trials missed their targets. [Design](docs/RAD
 - **Details are read when a question is asked**, by Agent 5, from the original posts. Agent 5 is still not designed or approved.
 - **First step:** SQLite's full-text search with the tags and companies Eye already stores. No AI call per post, no new dependency.
 - **Subject labels, institutions, grouping or search by meaning** come only if a measurement shows what is missed, one at a time.
-- **Targets:** at least 90% of the related posts found, at least half of the returned posts related.
+- **Targets:** at least 90% of the related posts found, at least half of the returned posts related, and at least 80% of the first 10 results
+  related in each question with 10 or more related posts.
+- **Turkish stems that change:** their effect is measured; no extra library or complex solution for now.
+- **Eye's sentence and tags in the BM25 order** are an alternative to be measured, not a requirement.
+- The design and its twelve test questions are approved.
 - **Suspended, not deleted:** the 20-field record, `extract.v4` and `radar.v2` delivery. The 30-post trial is not run.
 - Building the search and running its trial each need my word.
 
