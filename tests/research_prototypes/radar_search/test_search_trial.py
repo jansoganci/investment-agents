@@ -164,7 +164,7 @@ def test_a_related_random_post_lowers_the_estimate(go):
     said = go("report")[1]
     assert "found (estimate) 75.0% (3/4)" in said
     assert "projected on all of them, about 65.9% was found" in said       # 3 / (3 + 31 × 1/20)
-    assert "the real share found is lower" in said
+    assert "Random posts were related too in: copper." in said
     assert "No related post is known: in no average" in said
 
 
@@ -217,6 +217,67 @@ def test_each_question_with_ten_related_posts_must_reach_the_first_ten(go, monke
     mark(go.folder, {**everything, "firm": set(weak[3:])})                # 7 of the first ten, the other question has 10
     said = go("report")[1]
     assert "counts): 70.0%, target 80.0%: NOT reached" in said and "useful (average)" in said and "every post of the period was read" in said
+
+
+@pytest.fixture
+def measuring(db, tmp_path, monkeypatch, capsys):
+    """A whole measuring trial, from the archive to the report. `found` posts on copper stocks that the search returns, ten on the firm, and
+    `others`. The reader marks everything the search returned as related, and `hits` of the random posts of the copper question."""
+    def _run(found, others, hits, owner_rejects_hit=False):
+        rows = ([(f"Bakır stokları {n}", "Depolar doldu.") for n in range(found)] + [(f"Uydurma Çelik {n}", "Fırın açıldı.") for n in range(10)]
+                + [(f"Başka konu {n}", "Kırmızı metalin depolardaki tonajı geriledi.") for n in range(others)])
+        db.executemany("INSERT INTO articles (url, site, title, full_text, published_at, created_at) VALUES (?, 's', ?, ?, ?, 'x')",
+                       [(f"https://www.emtiadefteri.com/{n}/", title, text, "2026-12-20T09:00:00Z") for n, (title, text) in enumerate(rows)])
+        db.commit()
+        dbmod.copy_to(db, tmp_path / "copy.sqlite")
+        asked = [{**q, "group": "measure"} for q in ASKED]
+        (tmp_path / "q.json").write_text(json.dumps(asked), encoding="utf-8")
+        monkeypatch.setattr(trial, "QUESTIONS", tmp_path / "q.json")
+        monkeypatch.setattr(trial, "FIXED", trial.digest(asked))
+        folder = tmp_path / "trial"
+        assert trial.main(["prepare", str(folder), "--group", "measure", "--db", str(tmp_path / "copy.sqlite")]) == 0
+        got = results(folder)
+        by_chance = got["copper"]["random"][:hits]
+        mark(folder, {"copper": {*got["copper"]["ways"]["plain"], *by_chance}, "firm": set(got["firm"]["ways"]["plain"])}, unsure=by_chance)
+        if owner_rejects_hit:
+            trial.main(["check", str(folder)])
+            form = json.loads((folder / "owner.json").read_text())
+            form["copper"]["unsure"] = {str(n): False for n in by_chance}
+            (folder / "owner.json").write_text(json.dumps(form))
+        capsys.readouterr()
+        assert trial.main(["report", str(folder)]) == 0
+        copper, _, rest = capsys.readouterr().out.partition("firm: ")
+        firm, _, overall = rest.partition("All questions")
+        return copper, firm, overall
+    return _run
+
+
+def test_a_high_rate_is_inconclusive_when_a_random_post_was_related(measuring):
+    """The owner's example: 20 of 21 known posts, one hit among 20 of 1,000 unread. The other question is perfect and must not hide it."""
+    copper, firm, overall = measuring(found=20, others=990, hits=1)
+    assert "found (estimate) 95.2% (20/21)" in copper and "out of 1000" in copper and "about 28.6% was found" in copper
+    assert "found: INCONCLUSIVE" in copper
+    assert "found (estimate) 100.0% (10/10)" in firm and "found: reached" in firm
+    assert "found (estimate, average): 97.6%, target 90.0%: INCONCLUSIVE" in overall and "related too in: copper." in overall
+    assert "useful (average): 100.0%, target 50.0%: reached" in overall                 # only the coverage is uncertain
+
+
+def test_a_hit_the_owner_rejects_leaves_nothing_open(measuring):
+    copper, _, overall = measuring(found=20, others=990, hits=1, owner_rejects_hit=True)
+    assert "100.0% (20/20)" in copper and "found: reached" in copper and "average): 100.0%, target 90.0%: reached" in overall
+
+
+def test_a_rate_is_certain_when_every_post_was_read(measuring):
+    """Ten posts besides the firm's: all 20 unread ones are in the sample, so its hit is a known miss and nothing more can hide."""
+    copper, _, overall = measuring(found=19, others=10, hits=1)
+    assert "95.0% (19/20)" in copper and "every post of the period was read" in copper and "found: reached" in copper
+    assert "average): 97.5%, target 90.0%: reached" in overall and "INCONCLUSIVE" not in copper + overall and "probably lower" not in overall
+
+
+def test_a_missed_target_stays_missed_although_posts_are_unread(measuring):
+    copper, _, overall = measuring(found=6, others=990, hits=2)
+    assert "75.0% (6/8)" in copper and "found: NOT reached" in copper
+    assert "average): 87.5%, target 90.0%: NOT reached" in overall
 
 
 def test_what_a_sample_without_a_hit_leaves_open():

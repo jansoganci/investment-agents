@@ -20,7 +20,8 @@ is much harder than that, and two trials missed their targets. [Design](docs/RAD
 - **The search keeps no table:** its index is built in memory and used again within one process. Its answer is also given as JSON, for Agent 5 later.
 - **The trial:** the searches are fixed before any result. Hermes marks the posts; I check one random mark for each question and every disputed one. 20
   random posts and at most 150 posts to read for each question. The four practice questions run first, the eight measuring ones separately. The
-  share found is reported as an estimate, never as the real coverage of the archive.
+  share found is reported as an estimate, never as the real coverage of the archive. If a random post turns out to be related and unread posts are
+  left, that target is INCONCLUSIVE, for the question and for the average.
 - Building the search and its trial tool is approved (2026-12-30); updating the Air and running the trial each need my word.
 
 ## 2026-12-29 | Eye collects, Radar structures, a later Agent 5 interprets

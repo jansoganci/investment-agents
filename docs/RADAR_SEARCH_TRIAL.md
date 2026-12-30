@@ -22,7 +22,10 @@ If a question needs more than 150, **nothing is written** and the table of count
 
 - **"Found" is an estimate.** It counts only related posts that somebody read. The whole archive is never read, so its real coverage is not known.
 - No related post among the 20 random ones does **not** mean that nothing was missed: up to about 14% of the unread posts could still be related.
-- If one of them is related, the report also gives the lower share projected on all unread posts. With 20 posts that number is rough.
+- If one of them is related, the target "found" of that question is **INCONCLUSIVE**, however high the rate is, and so is the average over all questions. Example:
+  20 of 21 known posts found is 95.2%, but one related post among 20 drawn from 1,000 unread ones projects to 28.6%. Both numbers are shown; with 20 posts the
+  second is rough. A rate below the target stays "NOT reached", because unread posts can only lower it. If every post of the period was read, nothing is open and the
+  rate counts.
 - One random mark for each question shows a careless reader, not a correct one. The report says how many agreed.
 - "Useful" and "first ten" have no such gap: every post the search returned was read.
 

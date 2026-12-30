@@ -102,7 +102,7 @@ it; for the others the number is shown without a target, because ten related pos
 ways than the search itself: its results and those of the comparisons below, a wider search or a narrow tag, and 20 random posts of the period from the
 rest. A question with more than 150 posts to read stops until the owner decides. A reader (Hermes) marks them without seeing which way brought
 them. **"Found" is therefore an estimate**, never the real coverage of the archive; if the random posts hold related ones, the real rate is lower
-and the report says so. The owner checks one random mark for each question and every one the reader was unsure about.
+and the target "found" is reported as INCONCLUSIVE, not as reached. The owner checks one random mark for each question and every one the reader was unsure about.
 
 The searches of the eight questions are written down before any of their results is seen and are not changed afterwards. The trial runs on the Air, on
 the owner's word, on a copy, read-only and without a paid call.

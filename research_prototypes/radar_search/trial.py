@@ -267,8 +267,14 @@ def measure(found: dict, final: dict[int, bool]) -> dict:
     missing = Fraction(found["rest"] * by_chance, len(found["random"])) if found["random"] else Fraction(0)
     reached = len(known) - by_chance
     plain = len(known & set(found["ways"]["plain"]))
-    return {"known": known, "ways": ways, "by_chance": by_chance,
-            "projected": Fraction(plain) / (reached + missing) if by_chance else None}
+    unsettled = by_chance > 0 and len(found["random"]) < found["rest"]          # related posts are left among those nobody read
+    return {"known": known, "ways": ways, "by_chance": by_chance, "unsettled": unsettled,
+            "projected": Fraction(plain) / (reached + missing) if unsettled else None}
+
+
+def found_verdict(rate: Fraction, unsettled: bool) -> str:
+    """The posts nobody read can only lower the rate: a missed target stays missed, a reached one is not certain."""
+    return "NOT reached" if rate < FOUND else "INCONCLUSIVE" if unsettled else "reached"
 
 
 def _share(pair) -> Fraction | None:
@@ -304,9 +310,8 @@ def _unread(found: dict, m: dict) -> str:
             f"{_pct(not_excluded(n, rest))} of those are")
 
 
-def _verdict(name: str, value, target: Fraction, reached: bool | None = None) -> str:
-    ok = value >= target if reached is None else reached
-    return f"{name}: {_pct(value)}, target {_pct(target)}: {'reached' if ok else 'NOT reached'}"
+def _verdict(name: str, value: Fraction, target: Fraction, verdict: str | None = None) -> str:
+    return f"{name}: {_pct(value)}, target {_pct(target)}: {verdict or ('reached' if value >= target else 'NOT reached')}"
 
 
 def _missed(folder: Path, about: dict, measured: dict) -> tuple[list[dict], list[str]]:
@@ -351,22 +356,26 @@ def report(folder: Path) -> str:
             ten = "" if len(m["known"]) >= 10 else " (no target: fewer than 10 related posts)"
             out += [f"  found (estimate) {_with_counts(plain['found'])} · useful {_with_counts(plain['useful'])}"
                     f" · first ten {_with_counts(plain['first_ten'])}{ten}"]
+            state = found_verdict(_share(plain["found"]), m["unsettled"])
+            if not practice or state == "INCONCLUSIVE":
+                out += [f"  found: {state}"]
         out += [f"  Unread: {_unread(found, m)}.", ""]
 
     def mean(way: str, rate: str) -> Fraction | None:
         return _mean([_share(m["ways"][way][rate]) for m in measured.values() if rate != "first_ten" or len(m["known"]) >= 10])
 
+    unsettled = [name for name, m in measured.items() if m["unsettled"]]
     tens = [_share(m["ways"]["plain"]["first_ten"]) for m in measured.values() if len(m["known"]) >= 10]
     out += ["All questions, plain search"]
     found_mean, useful_mean = mean("plain", "found"), mean("plain", "useful")
     if practice or found_mean is None or useful_mean is None:
         out += [f"  found (estimate) {_pct(found_mean)} · useful {_pct(useful_mean)} · first ten {_pct(mean('plain', 'first_ten'))}"]
     else:
-        out += ["  " + _verdict("found (estimate, average)", found_mean, FOUND), "  " + _verdict("useful (average)", useful_mean, USEFUL)]
+        out += ["  " + _verdict("found (estimate, average)", found_mean, FOUND, found_verdict(found_mean, bool(unsettled))), "  " + _verdict("useful (average)", useful_mean, USEFUL)]
         out += ["  " + _verdict("first ten (the weakest question counts)", min(tens), FIRST_TEN)] if tens else [
             "  first ten: no question has 10 related posts, not measured"]
-    if any(m["by_chance"] for m in measured.values()):
-        out += ["  Random posts were related too: the real share found is lower than the estimate, see the questions."]
+    if unsettled:
+        out += [f"  Random posts were related too in: {', '.join(unsettled)}. The real share found is probably lower than the estimate."]
     out += ["", "Comparison (averages)", f"  {'':<10}{'found':>8}{'useful':>8}{'first ten':>11}"]
     out += [f"  {way:<10}{_pct(mean(way, 'found')):>8}{_pct(mean(way, 'useful')):>8}{_pct(mean(way, 'first_ten')):>11}   {says}"
             for way, says in WAYS.items()]
