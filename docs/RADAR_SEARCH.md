@@ -1,6 +1,7 @@
 # Radar: a searchable news archive
 
-2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). **Not built:** no code, nothing live, no AI call.
+2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). Step 1 is **written and proposed**, not on
+the Air; step 2 is not started. No AI call.
 
 **Radar's task:** for a subject, a name and a period, return the related posts of the archive completely and with little noise.
 It does not explain, count money or name winners; that is Agent 5, which reads the **original posts** Radar found.
@@ -18,7 +19,7 @@ the database; a post that is only filed and found keeps its text, and is read wi
 | Original text, title, date, source | stored by Eye |
 | Commodity, sector, region | the site's own tags, classified by Eye |
 | Companies | listed companies a post is **about**, at most 6 |
-| **Word search in title and text** | **missing: step 1** |
+| **Word search in title and text** | step 1: `find` |
 | Institutions (Fed, a bank), subjects, themes | no label from Radar; found by their words |
 | Search by meaning (embeddings) | not planned; step 3 decides |
 
@@ -37,8 +38,32 @@ the database; a post that is only filed and found keeps its text, and is read wi
   one query, so there is one BM25 order and each post is listed once.
 - **"How many" and "which ones"** need every match read, not the best 20.
 - Posts about one event are all listed; grouping them is not part of the first version.
-- The index is derived: it can be deleted and built again from the posts. A post of which only a part was readable is found and marked.
+- The index is built in memory when the archive is opened and is gone afterwards: no table, no upkeep, never out of date. A post of which only a part was readable is found and marked.
 - The text stays on the machine that has the database. Nothing here goes to the cloud or to Decision Desk.
+
+### Use
+
+```bash
+uv run python -m shared.radar find "bakir* AND (arz* OR uretim*)" --from 2026-11-01 --tag Bakır
+```
+
+- Several searches are written one after the other, before the options. `AND`, `OR` and `NOT` in capitals. An
+  apostrophe or a hyphen inside a word is refused with a message; the stem does it (`cin*` instead of `Çin'in`).
+- `--from`, `--to`: Istanbul days, both included. `--tag`: the site's tag or what Eye mapped it to (`copper`). `--company`: name or ticker.
+- 20 posts are shown; `--limit N` or `--all` changes that. The total is always given.
+- `--json` gives the same answer to a program, a wrong search included (`{"error": …}`, exit code 2). `cut` says that a limit left posts out, `text_status:
+  "cut"` that only a part of a post was readable.
+
+Several questions in one Python process open the archive once:
+
+```python
+archive = find.open_archive()            # shared/radar/find.py
+archive.find(["bakir* AND arz*", "bakir* AND maden*"], since="2026-11-01")
+archive.find(["platin*"])                # the same index
+```
+
+An archive is a snapshot: posts saved later are in the next one. Measured with 5,400 made-up posts of 500 words: opened in 1.8 s with 174 MB
+of memory, each search about 0.06 s. At ten times as many posts a lasting index is worth another look.
 
 Eye, Research, the private feed (`radar.v1`) and its translation do not change.
 

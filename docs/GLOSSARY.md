@@ -569,6 +569,7 @@ Kurallar: yol haritası "Morning bulletin"; yapım: `docs/BULLETIN_PLAN.md`.
 |---|---|---|
 | özel haber akışının veri sözleşmesi | `radar.v1` · `batch` · `item` · `day` · `remove` | `docs/RADAR_CONTRACT.md`, `shared/radar/contract.py` |
 | son 90 günlük görünüm | `window` · `radar.window_days` | `shared/radar/view.py` |
+| haber araması | `python -m shared.radar find` · `Archive` (bir kez açılan arşiv) · `passage` (eşleşen yer) | `shared/radar/find.py`, `docs/RADAR_SEARCH.md` |
 | özetin durumu | `summary_status`: `ready` / `pending` / `failed` / `none` | |
 | metnin durumu | `text_status`: `full` / `cut` | |
 | saklanan Türkçe cümle | `radar_translations` · `input_hash` | veritabanı adımı 22 |
