@@ -1,14 +1,14 @@
 # Radar v5: the real trial
 
-2026-12-29 · Round 1 done, round 2 **not run**. Record, critical errors and rates: [Radar v5](RADAR_V5.md#the-audit-judged-against-the-post).
+2026-12-30 · **Closed.** Rounds 1 and 1b done; round 2 is not run, because Radar becomes a [searchable archive](RADAR_SEARCH.md). Record, critical errors and rates: [Radar v5](RADAR_V5.md#the-audit-judged-against-the-post).
 
 ## Rounds
 
 | Round | Posts | What for | State |
 |---|---:|---|---|
 | 1 | 10 | does strict mode work; which mistakes does the question itself cause? | done, one and five posts a call |
-| 1b | the same 10 | did the changes break something? No proof of quality: the question was changed after seeing them | not run |
-| 2 | 30 others | the measurement that counts; the question is not changed any more | not run |
+| 1b | the same 10 | did the changes break something? No proof of quality: the question was changed after seeing them | done, one post a call |
+| 2 | 30 others | the measurement that counts; the question is not changed any more | not run, 30 posts not picked |
 
 Each paid round needs its own word from the owner.
 
@@ -26,7 +26,21 @@ Each paid round needs its own word from the owner.
 These rates mix real errors with different choices of the labeller. Real ones were seen too: missed developments, a cause given to the wrong
 event, an offer recorded as trade. **One post a call** is used from now on; `--way five` stays only so that round 1 can be repeated.
 
-**When to stop:** if round 2 misses the targets, the question is not corrected a third time. A stronger model may be tried once on the
+**Round 1b**, both rounds judged against the posts by Hermes, as reported (one reader, not blind, answers not read for this page):
+
+| | Round 1 | Round 1b | Target |
+|---|---:|---:|---:|
+| Usable answers | 10 of 10 | 9 of 10 | 99% |
+| Records without a critical error | 40 of 57 (70.2%) | 46 of 57 (80.7%) | 90% |
+| Important developments covered | 25 of 58 (43.1%) | 33 of 58 (56.9%) | 85% |
+| Status | 94.7% | 93.0% | 95% |
+| Unsupported | 10.5% | 5.3% | 2% |
+| 3,000 posts a month | $6.16 | $6.80 | $10 |
+
+Recorded amounts, units, companies and commodities were all right. The gate held none of the 11 wrong records. The gains are within what
+chance can give with so few records. Wrong causes fell most; five wrong measures were again the nearest name instead of `other`.
+
+**When to stop** (as planned before the direction changed): if round 2 misses the targets, the question is not corrected a third time. A stronger model may be tried once on the
 same 30 posts; if that fails too, the work stops.
 
 ## Before any answer

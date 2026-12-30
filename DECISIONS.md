@@ -2,9 +2,26 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-30 | Radar files and finds posts; it no longer takes them apart
+
+Status: active (approved by me; documents only). Reason: the purpose is to find and use the news later. Taking every post apart in advance
+is much harder than that, and two trials missed their targets. [Design](docs/RADAR_SEARCH.md).
+
+- **Radar's task:** return the related posts for a subject, a name and a period, completely and with little noise. The original text is what counts.
+- **Details are read when a question is asked**, by Agent 5, from the original posts. Agent 5 is still not designed or approved.
+- **First step:** SQLite's full-text search with the tags and companies Eye already stores. No AI call per post, no new dependency.
+- **Subject labels, institutions, grouping or search by meaning** come only if a measurement shows what is missed, one at a time.
+- **Targets:** at least 90% of the related posts found, at least half of the returned posts related, and at least 80% of the first 10 results
+  related in each question with 10 or more related posts.
+- **Turkish stems that change:** their effect is measured; no extra library or complex solution for now.
+- **Eye's sentence and tags in the BM25 order** are an alternative to be measured, not a requirement.
+- The design and its twelve test questions are approved.
+- **Suspended, not deleted:** the 20-field record, `extract.v4` and `radar.v2` delivery. The 30-post trial is not run.
+- Building the search and running its trial each need my word.
+
 ## 2026-12-29 | Eye collects, Radar structures, a later Agent 5 interprets
 
-Status: active (approved by me; documents only, no code changed yet). Reason: a news record must be complete and checkable;
+Status: active, except what Radar does with a post: superseded by "Radar files and finds posts" (2026-12-30) (approved by me; documents only, no code changed yet). Reason: a news record must be complete and checkable;
 conclusions mixed into it are neither. The existing architecture and names stay:
 
 | Part | Responsibility |
@@ -48,7 +65,7 @@ whole account).
 
 ## 2026-12-29 | Radar v5: one improvement round, judged against the post
 
-Status: active (approved by me; prototype only, no paid call, nothing live). Reason: the first trial missed its targets, but two sets of
+Status: superseded by "Radar files and finds posts" (2026-12-30) (approved by me; prototype only, no paid call, nothing live). Reason: the first trial missed its targets, but two sets of
 labels for the same posts also differed, so the score mixed errors with choices. Definitions: [Radar v5](docs/RADAR_V5.md#the-audit-judged-against-the-post).
 
 - **The 20 fields stay.** Inside `numbers`: a qualifier (exact, about, greater_than, less_than, at_least, at_most) and the meaning
@@ -65,7 +82,7 @@ labels for the same posts also differed, so the score mixed errors with choices.
 
 ## 2026-12-29 | Radar's simplified record: 20 fields, and how it is measured
 
-Status: active (approved by me; schema and measuring only, as a prototype: no model call, nothing live). Reason: 28 v4 fields mixed
+Status: suspended by "Radar files and finds posts" (2026-12-30) (approved by me; schema and measuring only, as a prototype: no model call, nothing live). Reason: 28 v4 fields mixed
 facts with conclusions, and counting filled fields would push a model to invent. Design: [Radar v5](docs/RADAR_V5.md).
 
 - **20 fields.** `category` is the general subject, `metric` exactly what is measured, from a controlled list. A measure the list

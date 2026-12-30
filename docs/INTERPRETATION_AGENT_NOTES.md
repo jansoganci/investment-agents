@@ -9,6 +9,9 @@ Every statement below is one of three kinds, and they are never mixed: **rules**
 (what a trial showed, with its limits) and **hypotheses** (not proven). The research scope near the end is different: it
 holds ideas and questions, and claims nothing.
 
+> **Changed on 2026-12-30:** Radar finds posts instead of taking them apart ([design](RADAR_SEARCH.md)). Agent 5 would read the original posts itself;
+> where this page says "recorded by Radar", read "stated in a post Radar found". The line between fact and conclusion stays.
+
 ## The line between the two
 
 A piece of information belongs to Radar when the post **states it explicitly**. The proof may be one sentence, several
@@ -120,6 +123,14 @@ Limits for the whole section:
 - The [rules](#rules) above apply here too. A named company needs its own figures, a causal chain stays short (rule 9), and
   every conclusion says what would prove it wrong.
 - An outcome is a candidate or a question for research, never a buy or sell signal. The owner decides.
+
+**The owner's own questions** (2026-12-30, examples; most need more than news):
+
+- Why does platinum move apart from gold, silver and palladium? (prices as well)
+- Which sectors and companies does a higher oil price help or hurt? A rate cut of 25 basis points? A closed Strait of Hormuz?
+- Which subjects are in the news clearly more often than a month ago? (counting, not searching)
+- Where does demand grow faster than supply, and where do stocks fall while the price has not moved yet?
+- Which institutions changed their view, and whose forecasts came true? (needs a longer archive)
 
 ### 1. Economic effects
 
