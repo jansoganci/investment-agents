@@ -122,7 +122,7 @@ commit is refused (`sync_closed`), and the same commit again is answered without
 
 ## Scheduled sync (package E)
 
-Prepared, **not scheduled**. One Hermes script-only job, separate from the Eye's, so a failed sync cannot stop a pass:
+**Scheduled** (Hermes job `radar-sync`, owner's report, 2026-12-30). One Hermes script-only job, separate from the Eye's, so a failed sync cannot stop a pass:
 
 ```text
 45 7,13,20 * * *
