@@ -11,7 +11,8 @@ Last update: 2026-12-30. Status words: proposed, merged, tested, live. A merge i
 News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (no agent number) makes findable, a later Agent 5 interprets: **decided**
 ([DECISIONS](DECISIONS.md)); no code changed, nothing switched on. What leaves Radar is collected in the
 [Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Agent 5's future
-research scope is noted there, not approved, and the subject is closed for now.
+research scope is noted there, not approved. A [literature review](docs/AGENT5_LITERATURE.md) for its first job, answering a question from the news with sources, is
+**written** (2026-12-30): research only, no design decision, five questions wait for the owner.
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,
 target 90% missed), 84.7% useful, 93.3% in the first ten ([results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30)). The eight measuring questions were not run and are kept for Agent 5, which comes later.
