@@ -2,7 +2,9 @@
 
 Last update: 2026-12-30. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
-2026-12-28 · Radar E (proposed). Air reported a complete first fill at 15:58 UTC and matching delivery hashes. [Enable v1](docs/RADAR_SYNC.md#scheduled-sync-package-e) in settings. Air update, manual verification and Hermes scheduling remain pending.
+**Next (owner's choice, 2026-12-30): the scheduled news sync to Decision Desk** ([package E](docs/RADAR_SYNC.md#scheduled-sync-package-e)). Done: first fill complete (2026-12-28), `radar.sync.enabled` **merged**
+([#92](https://github.com/jansoganci/investment-agents/pull/92)), the Air on `7ccd2a6` (owner's Hermes report, 2026-12-30). Left, each on the owner's word: one sync by hand with `--verify`, then the Hermes job
+(`45 7,13,20 * * *`). To check first: whether the weekly company export publishes again after its failure of 2026-12-21 (run 2197).
 
 ## Active work
 
@@ -11,10 +13,8 @@ News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (
 [Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Agent 5's future
 research scope is noted there, not approved, and the subject is closed for now.
 
-Radar as a searchable archive (2026-12-30): direction **decided**, [design](docs/RADAR_SEARCH.md) and its twelve test questions **approved**. The search itself
-(`python -m shared.radar find`) and its measuring tool ([trial](docs/RADAR_SEARCH_TRIAL.md)) are **merged** (#102, #103); the owner reports the Air updated to `84cfb8d`. No
-trial has run yet: the first start stopped at the limit of 150 posts. Two practice questions shortened to two weeks: **proposed**. Next, each on the owner's
-word: the four practice questions, then the eight measuring ones.
+Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,
+target 90% missed), 84.7% useful, 93.3% in the first ten ([results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30)). The eight measuring questions were not run and are kept for Agent 5, which comes later.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests

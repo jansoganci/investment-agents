@@ -1,7 +1,7 @@
 # Radar: a searchable news archive
 
-2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). Step 1 is **merged**, not on
-the Air. The tool of step 2 is **proposed**, its [trial](RADAR_SEARCH_TRIAL.md) has not run. No AI call.
+2026-12-30 · Direction, design and test questions [approved](../DECISIONS.md). Step 1 is **merged**
+and used by hand on the Air. The [practice questions](RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30) of step 2 ran; the owner accepted the search as it is and froze it. The measuring questions did not run. No AI call.
 
 **Radar's task:** for a subject, a name and a period, return the related posts of the archive completely and with little noise.
 It does not explain, count money or name winners; that is Agent 5, which reads the **original posts** Radar found.

@@ -2,6 +2,17 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-30 | Radar's search is accepted as it is and frozen
+
+Status: active (approved by me). Reason: the practice run brought mostly useful posts and an estimated 87% of the related ones; above 80% is enough
+for me now. [Results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30).
+
+- **This is my acceptance, not a passed test.** The target of 90% found was missed in the practice run (86.8%, an estimate), and the eight measuring
+  questions were not run.
+- **Frozen:** no further work on the search, its orders or its word forms until a real need shows up.
+- **The eight measuring questions are kept** unchanged for a later test of Agent 5's own searches.
+- **Agent 5 comes later**, on my word. It is still not designed or approved.
+
 ## 2026-12-30 | Radar files and finds posts; it no longer takes them apart
 
 Status: active (approved by me; documents only). Reason: the purpose is to find and use the news later. Taking every post apart in advance

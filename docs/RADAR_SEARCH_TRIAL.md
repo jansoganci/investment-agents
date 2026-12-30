@@ -1,6 +1,6 @@
 # Radar search: the trial
 
-2026-12-30 · Tool **merged**; **no trial has run**. What is measured and the targets: [design, step 2](RADAR_SEARCH.md#step-2-does-it-find-the-right-posts).
+2026-12-30 · Tool **merged**; the four **practice** questions ran, the eight measuring ones **did not**. The search is accepted and frozen ([decision](../DECISIONS.md)). What is measured and the targets: [design, step 2](RADAR_SEARCH.md#step-2-does-it-find-the-right-posts).
 
 ## What was fixed beforehand
 
@@ -66,3 +66,24 @@ uv run python -m research_prototypes.radar_search prepare ~/radar-trials/search-
 ```
 
 The folder holds whole posts: outside the repository, never in git.
+
+## Practice results (2026-12-30)
+
+Owner's report from the Air, not independently checked. 5,593 posts in the copy; 310 marks by Hermes over the ChatGPT subscription.
+
+| Question | Read | Found (estimate) | Useful | First ten |
+|---|---|---|---|---|
+| Copper supply, 2 weeks | 99 | 94.3% (50/53), INCONCLUSIVE | 68.5% (50/73) | 10/10 |
+| Coal in China, 2 months | 109 | 66.7% (32/48) | 72.7% (32/44) | 8/10 |
+| First Solar, 2 months | 32 | 1/1 | 1/1 | only one result |
+| Fed expectations, 2 weeks | 70 | 86.0% (43/50) | 97.7% (43/44) | 10/10 |
+| **Average** | | **86.8%** (target 90%) | **84.7%** (target 50%) | **93.3%** (target 80%) |
+
+- **The real share found is probably lower:** one of 20 random posts was related for copper and one for the Fed. Projected, that is about 46% and 40%, each
+  resting on a single post.
+- **Provisional:** the owner checked the four random marks (all agreed), not the 28 the reader was unsure about, 20 of them on copper.
+- **26 related posts were missed:** 22 say the same in other words ("fell", "paused production", "mine accident"), 4 have the words but outside the distance or title
+  asked for, none through a changed stem. The fixed searches were too narrow; nothing points at the search engine.
+- **Tags and Eye's sentence found nothing more.** With the sentence, useful fell to 68.1%. The plain search stays.
+- **Reading is the expensive part:** the marking took most of a five-hour ChatGPT allowance (owner's reading: 71% used, other use included). The eight measuring questions could need four times as much. A
+  later reader, Agent 5 included, should look at Eye's sentences first and open only a few whole posts.
