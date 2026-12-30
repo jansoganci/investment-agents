@@ -1,26 +1,26 @@
 # Status
 
-Last update: 2026-12-29. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2026-12-30. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 2026-12-28 · Radar E (proposed). Air reported a complete first fill at 15:58 UTC and matching delivery hashes. [Enable v1](docs/RADAR_SYNC.md#scheduled-sync-package-e) in settings. Air update, manual verification and Hermes scheduling remain pending.
 
 ## Active work
 
-News layers (2026-12-29): Eye collects, Radar (no agent number) structures, a later Agent 5 interprets: **decided**
+News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (no agent number) makes findable, a later Agent 5 interprets: **decided**
 ([DECISIONS](DECISIONS.md)); no code changed, nothing switched on. What leaves Radar is collected in the
 [Agent 5 notebook](docs/INTERPRETATION_AGENT_NOTES.md). Agent 5's future
-research scope is noted there, not approved, and the subject is closed for now. Next: back to Radar. The second draft of its
-simplified schema was **not approved**; the owner's instructions come first, and no trial runs before that.
+research scope is noted there, not approved, and the subject is closed for now.
+
+Radar as a searchable archive (2026-12-30): direction **decided**, [design](docs/RADAR_SEARCH.md) **proposed**, no code. Next, each on the owner's word:
+the search on SQLite's own full-text index, then a free, read-only trial on the Air with twelve questions.
 
 Decision Desk binding (2026-12-28): production Pages reads `radar-prod`, **live**; preview has no data. First news fill
 **complete** (D1 read-only: 5,404 items, 78 days, sync completed 15:58 UTC); owner reports the Air on v27. Anonymous requests
 are stopped by Access. The owner confirmed the screens show data (2026-12-28); no v2 data yet. This replaces the older
 "incomplete" and "binding pending" lines below.
 
-Radar v5, the simplified record (2026-12-29): schema of 20 fields **approved**; prototype and measuring **proposed** ([design](docs/RADAR_V5.md)),
-nothing live, v4 unchanged. First [real trial](docs/RADAR_V5_TRIAL.md), 10 posts: **done**; targets not reached, partly because of how it was
-measured. Improvement round **proposed**, tested in code only: number qualifiers, four general rules in the question, a gate that
-holds unsupported records, an audit against the post. No model has been asked with it. Next, on the owner's word: the same 10 posts again, then 30 new ones.
+Radar v5 (2026-12-30): **parked**. Second paid trial on the same 10 posts done; targets not reached ([results](docs/RADAR_V5_TRIAL.md)). The code is
+merged ([#100](https://github.com/jansoganci/investment-agents/pull/100)), used by nothing, and kept. The owner reports the Air updated to `ced5b4f`.
 
 Worker write limit (2026-12-28): production `radar-ingest` `DAILY_WRITE_LIMIT` = 50,000, **live** (version `eff8ccbd`;
 code, other bindings and Access unchanged, read back through the API; subsequent authenticated news sync completed at 40,995 rows charged). The Air's own caps in

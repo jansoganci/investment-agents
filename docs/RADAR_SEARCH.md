@@ -1,0 +1,101 @@
+# Radar: a searchable news archive
+
+2026-12-30 · Direction [approved](../DECISIONS.md); this design is **proposed**. No code, nothing live, no AI call.
+
+**Radar's task:** for a subject, a name and a period, return the related posts of the archive completely and with little noise.
+It does not explain, count money or name winners; that is Agent 5, which reads the **original posts** Radar found.
+
+## Why not records
+
+Radar v5 took every post apart into 20 fields when it arrived. After one improvement round 80.7% of the records were free of a critical
+error (target 90%) and 56.9% of the important developments were covered (target 85%): [results](RADAR_V5_TRIAL.md). A wrong record stays in
+the database; a post that is only filed and found keeps its text, and is read with the question in hand.
+
+## What there is and what is missing
+
+| Information | State |
+|---|---|
+| Original text, title, date, source | stored by Eye |
+| Commodity, sector, region | the site's own tags, classified by Eye |
+| Companies | listed companies a post is **about**, at most 6 |
+| **Word search in title and text** | **missing: step 1** |
+| Institutions (Fed, a bank), subjects, themes | no label from Radar; found by their words |
+| Search by meaning (embeddings) | not planned; step 3 decides |
+
+## Step 1: search
+
+- SQLite's own full-text search (FTS5) with its BM25 order: rare words weigh more, the title more than the text. No new
+  dependency, no hand-kept list of weights, no AI cost per post.
+- **Input:** one or more searches, an optional tag or company, from and to dates. **Output:** every match, best first: id, date, title,
+  source, address, Eye's sentence, tags, the matching passage, and the **total number of matches**. If a list is cut, it says so.
+- **Turkish:** endings are met by searching the stem (`kömür*`). Tried on 2026-12-30: FTS5 treats `ç ş ö ü ğ` well but not `ı`, so "altın"
+  does not find "ALTIN". Index and question therefore pass through the same folding (`ı` → `i`).
+- **From question to searches:** a sentence typed as it is finds little. Whoever asks (Agent 5 later, a person or an agent in the trial) writes 3 to 6 short
+  searches with other words for the same thing; the results are joined and each post is listed once.
+- **"How many" and "which ones"** need every match read, not the best 20.
+- Posts about one event are all listed; grouping them is not part of the first version.
+- The index is derived: it can be deleted and built again from the posts. A post of which only a part was readable is found and marked.
+- The text stays on the machine that has the database. Nothing here goes to the cloud or to Decision Desk.
+
+Eye, Research, the private feed (`radar.v1`) and its translation do not change.
+
+## Step 2: does it find the right posts?
+
+**Twelve questions** that news alone can answer. The first four may be used to improve the searching; the other eight only measure.
+
+| | Question | Period |
+|---|---|---|
+| practice | What reduced copper supply? | 2 months |
+| practice | Why is coal output in China cut? | 2 months |
+| practice | What was written about First Solar? | 2 months |
+| practice | How did expectations about the Fed's rates change? | 2 months |
+| 1 | How did oil stocks change? | 6 weeks |
+| 2 | Which countries increase their gold reserves? | 2 months |
+| 3 | For which raw materials do export restrictions grow? | 2 months |
+| 4 | What is said about platinum's supply and demand? | 2 months |
+| 5 | What does Goldman Sachs expect for copper, and did it change? | 2 months |
+| 6 | Which commodity investments are postponed or cancelled? | 2 months |
+| 7 | What happened around the Strait of Hormuz, and to oil shipping? | 1 month |
+| 8 | Which mines closed or stopped? | 2 months |
+
+**Related** means: the post helps to answer the question. Naming the same commodity is not enough.
+
+| Rate | Right | Of | Target |
+|---|---|---|---:|
+| found | related posts the search returned | all related posts known | ≥ 90% |
+| useful | related posts the search returned | all posts it returned | ≥ 50% |
+
+Both are the average over the eight questions, with every question shown beside it; a question without any related post is reported and
+is in neither average.
+
+**Which posts are known to be related?** Nobody reads 5,400 posts for this. For each question the candidates are collected in more
+ways than the search itself: its results, all posts of the period with a fitting tag, much wider single words, and 50 random posts from the
+rest. A reader marks them without seeing which way brought them. If the random posts hold related ones, the real rate is lower
+than the measured one, and the report says so. The owner checks a sample of the marks.
+
+The searches of the eight questions are written down before any of their results is seen and are not changed afterwards. The trial runs on the Air, on
+the owner's word, on a copy, read-only and without a paid call.
+
+## Step 3: only if step 2 falls short
+
+| What is missed | Then |
+|---|---|
+| posts that say the same in other words | better searches first; after that, search by meaning |
+| broad subjects bury the related posts | one to three subject labels per post, from the 15 categories of v5 |
+| institutions | a label for whoever holds the view |
+| the same event too many times | grouping |
+| one figure is followed all the time | the official source of that figure, not the news |
+
+One at a time, each measured on the same questions and approved on its own.
+
+## Limits no search removes
+
+- **The archive is short:** about 78 days and 5,400 posts on 2026-12-28. "The last five months" and "whose forecasts came true" cannot be answered yet.
+- **Dragonomi is not read** (no membership; `eye.skip_sites`). Questions on Chinese shares, macro and geopolitics may stay weak. The trial
+  counts what the archive has, not what it could have had.
+- News do not show whether a price really moved, or what a company earns. Agent 5 needs prices, filings and macro data for that.
+
+## Parked
+
+`research_prototypes/radar_v5/`, `extract.v4` and `radar.v2` delivery stay in the repository, switched off, and are not developed further.
+Nothing is deleted.

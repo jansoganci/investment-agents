@@ -1,8 +1,10 @@
 # Radar v5: the simplified record and how it is measured
 
+**Parked on 2026-12-30:** Radar becomes a [searchable archive](RADAR_SEARCH.md). This page and the code are kept, not developed.
+
 2026-12-29 · Schema [approved](../DECISIONS.md). **A prototype in `research_prototypes/radar_v5/`: nothing in the system imports
-it, and the running system, `extract.v4` and all stored records are unchanged.** One paid trial of 10 posts was made; the changes
-that followed from it (below, "After the first trial") have not been tried on a model.
+it, and the running system, `extract.v4` and all stored records are unchanged.** Two paid trials of the same 10 posts
+were made, before and after the changes below: [results](RADAR_V5_TRIAL.md).
 
 Radar is the layer between Eye and Research. It stores only what a post says. Effects on prices or companies, and how good a
 forecast was, belong to Agent 5.
@@ -156,5 +158,5 @@ uv run python -m research_prototypes.radar_v5 score POSTS.json LABELS.json ANSWE
 ## Not done, not known
 
 - The only file that can send a request is `trial.py`, and only with `--pay`: [the trial](RADAR_V5_TRIAL.md).
-- Whether the changed question and the qualifiers help is **not measured**. More records may also mean more errors.
+- Whether the changed question helps on posts it was not written from is **not measured**.
 - The audit is only as good as its reader. A few records move a rate by several points, so counts stand beside every rate.
