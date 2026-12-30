@@ -175,6 +175,11 @@ radar:                             # the private news feed for Decision Desk (do
     max_attempts: 3                # tries for one sentence in total; 0 switches translation off
     hours_between: 20              # two tries of one sentence are at least this far apart
 
+interpretation:                      # agent 5, one question of mine at a time (docs/INTERPRETATION_AGENT.md). The model is radar.enrich.codex, with its gate
+  max_sifted: 100                  # posts looked at in short for one question; this and the next keep it near a tenth of a five-hour allowance
+  max_read: 10                     # … and read whole
+  max_chars: 8000                  # of one post's text; a longer one gives its beginning and the part that matched
+
 portfolio:
   goal_usd: 800000                 # total wealth goal (agent 4 rule 4)
   dividend_withholding: 0.20       # 20%, user-confirmed (agent 4 rule 1)

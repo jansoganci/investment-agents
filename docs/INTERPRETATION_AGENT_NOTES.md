@@ -1,6 +1,6 @@
 # Agent 5 (Interpretation): notebook
 
-2026-12-29 · **A notebook, not a design. Agent 5 is not built, scheduled or approved as a feature.**
+2026-12-29 · **A notebook, not a design.** Only Agent 5's first job, answering a question from the news, is [written](INTERPRETATION_AGENT.md) (2026-12-30); nothing else here is built or approved.
 
 [Decided](../DECISIONS.md) on 2026-12-29: Agent 1 (Eye) collects the posts, Radar (a layer without an agent number) structures
 only what they say. What concludes or predicts belongs to a later Agent 5. This file keeps what the project already has and learnt about that work.

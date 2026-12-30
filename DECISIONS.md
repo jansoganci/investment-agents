@@ -2,6 +2,20 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2026-12-30 | Agent 5's first version: my question, answered from the news
+
+Status: active (approved by me: write it, test it on made-up posts, then on my stored posts). Reason: I want an answer with sources, not a list of posts.
+[Design](docs/INTERPRETATION_AGENT.md), [literature](docs/AGENT5_LITERATURE.md).
+
+- **It answers only when I ask.** It never asks itself questions, now or later.
+- **Three parts:** what the news says, each claim with its source; its own interpretation, separate and labelled, with its basis and what would prove it wrong; what
+  the news does not say.
+- **The model decides nothing.** When posts disagree both are shown, and nobody says which is right.
+- **A claim its post does not fully support is removed**, and the answer says how many were.
+- **The interpretation speaks of sectors and groups**, no single company for now.
+- **ChatGPT subscription for now;** one question at most a tenth of the five-hour allowance, kept by limits on posts because code cannot see the allowance.
+- **Any problem comes to me first.** The trial on real posts, merging and the Air each need my word. This changes "Agent 5 comes later" in the entry below; the rest of it stands.
+
 ## 2026-12-30 | Radar's search is accepted as it is and frozen
 
 Status: active (approved by me). Reason: the practice run brought mostly useful posts and an estimated 87% of the related ones; above 80% is enough

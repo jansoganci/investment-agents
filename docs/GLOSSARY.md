@@ -230,7 +230,7 @@ Bugünkü klasör adı durur. Sağ sütun, çeviride ve yeni kodda kullanılacak
 | 3. Analiz | Analysis | `agents/analysis` |
 | 4. Portföy (eski: Teknik) | Portfolio | `agents/portfolio` |
 | Radar: numarasız katman, Eye ile Research arasında; haberleri aranabilir kılar (karar: 2026-12-30, önce: yapılandırma) | Radar | `shared/radar` |
-| 5. Yorum (planlandı, kurulmadı; karar: 2026-12-29) | Interpretation | henüz yok |
+| 5. Yorum (ilk sürüm yazıldı, canlı değil; karar: 2026-12-30) | Interpretation | `agents/interpretation` |
 | `ortak/` | shared | `shared/` |
 | `ajanlar/` | agents | `agents/` |
 | `ayarlar.yaml` | settings | `settings.yaml` (dosya ilk kodla oluşturulur) |
