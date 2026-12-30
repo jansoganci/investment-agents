@@ -3,7 +3,7 @@
     archive (shared/radar/find.py) ← searches of the model, twice, their words checked against the archive
     → short texts of at most `max_sifted` posts → at most `max_read` posts read whole
     → claims, each with a quote → code checks → a second look at each claim → my news part
-    → a separate question that sees only the checked claims → code checks → the interpretation part
+    → a separate question that sees only the checked claims: do they answer the question, what may they mean → code checks
 
 Nothing is written: no table, no row in `runs`. The model never decides which of two disagreeing posts is right; both are shown."""
 
@@ -27,6 +27,9 @@ START_CHARS = 300            # of a post's text, shown for sifting
 EXAMPLES = 15                # posts the second round of searches sees
 MAX_SEARCHES = 8             # in one round
 MAX_CLAIMS, MAX_ITEMS = 12, 4
+# how far a post came, in the record: where one was lost tells which step to improve
+NOT_SIFTED, UNRELATED, NOT_READ, NO_CLAIM, REMOVED, SHOWN = (
+    "over_the_limit", "judged_unrelated", "not_chosen_to_read", "read_without_claim", "claim_removed", "claim_shown")
 
 
 @dataclass
@@ -42,10 +45,12 @@ class Result:
     matched: int = 0
     sifted: dict[int, str] = field(default_factory=dict)     # post id → yes / maybe / no / unanswered
     read: list[dict] = field(default_factory=list)           # {"id", "title", "source", "day", "url", "shortened"}
-    answerable: str = prompts.NO
+    trail: dict[int, dict] = field(default_factory=dict)     # every post found → {"stage", "day", "searches"}; no text
+    answerable: str = prompts.NO                             # judged on the claims that are left, not on those first proposed
     missing: str | None = None
     claims: list[dict] = field(default_factory=list)
     conflicts: list[list[int]] = field(default_factory=list)
+    lost_conflicts: list[dict] = field(default_factory=list)  # {"claims", "posts"}: the other side did not pass the checks
     interpretation: list[dict] = field(default_factory=list)
     dropped_claims: list[dict] = field(default_factory=list)
     dropped_items: list[dict] = field(default_factory=list)
@@ -116,17 +121,17 @@ def build(groups: list[list[str]], known) -> str | None:
 class _Search:
     """The searches of both rounds and what they found, each search with its own list."""
 
-    def __init__(self, archive: find.Archive, result: Result, limit: int):
-        self.archive, self.result, self.limit = archive, result, limit
+    def __init__(self, archive: find.Archive, result: Result):
+        self.archive, self.result = archive, result
         self._counts: dict[str, int] = {}
         self._lists: list[list[dict]] = []
 
-    def _find(self, searches: list[str], limit: int) -> find.Found:
-        return self.archive.find(searches, since=self.result.since, until=self.result.until, limit=limit)
+    def _find(self, search: str, limit: int | None = None) -> find.Found:
+        return self.archive.find([search], since=self.result.since, until=self.result.until, limit=limit)
 
     def _known(self, wanted: str) -> bool:
         if wanted not in self._counts:
-            self._counts[wanted] = self._find([wanted], 1).total
+            self._counts[wanted] = self._find(wanted, 1).total
             if not self._counts[wanted]:
                 self.result.unknown_words.append(wanted.replace('"', "").replace(" *", "*"))
         return self._counts[wanted] > 0
@@ -137,11 +142,13 @@ class _Search:
             text = build(groups, self._known)
             if text and text not in made:
                 made.add(text)
-                found = self._find([text], self.limit)
+                found = self._find(text)
                 self.result.searches.append({"round": number, "search": text, "found": found.total})
                 self._lists.append(found.results)
-        if self.result.searches:
-            self.result.matched = self._find([s["search"] for s in self.result.searches], 1).total
+                for post in found.results:
+                    kept = self.result.trail.setdefault(post["id"], {"stage": NOT_SIFTED, "day": post["day"], "searches": []})
+                    kept["searches"].append(len(self.result.searches))
+        self.result.matched = len(self.result.trail)
 
     def best(self, limit: int) -> list[dict]:
         """The best of each search in turn, so that no broad search pushes the others out."""
@@ -230,7 +237,7 @@ def answer(question: str, archive: find.Archive, executor, settings: dict, *, si
 
     plan = model.ask("plan", prompts.PLAN, {"question": question, "today": today}, prompts.PLAN_SCHEMA)
     result.since, result.until = _period(since, until) if since or until else _models_period(plan)
-    search = _Search(archive, result, settings["max_sifted"])
+    search = _Search(archive, result)
     search.add(plan["searches"], 1)
     posts, result.archive = archive.posts, archive._extent()
     more = model.ask("more", prompts.MORE, {
@@ -252,16 +259,20 @@ def answer(question: str, archive: find.Archive, executor, settings: dict, *, si
         texts[n], cut = shortened(posts[n].text, found[n]["passage"], settings["max_chars"])
         result.read.append({"id": n, "title": posts[n].title, "source": posts[n].source, "day": posts[n].day, "url": posts[n].url,
                             "shortened": cut or posts[n].text_status == "cut"})
+    _reached(result, chosen, NO_CLAIM)
     said = model.ask("read", prompts.READ, {"question": question, "posts": [
         {"n": n, "day": posts[n].day, "source": posts[n].source, "title": posts[n].title, "text": texts[n]} for n in chosen]},
         prompts.READ_SCHEMA)
-    result.answerable, result.missing = said["answerable"], said["missing"]
     _keep_claims(model, said, {n: posts[n] for n in chosen}, result)
-    if not result.claims:
-        result.answerable = prompts.NO
-    if result.answerable != prompts.NO:
+    if result.claims:
         _interpret(model, question, result, {name for p in posts.values() for name in p.companies if len(name) > 2})
     return result
+
+
+def _reached(result: Result, posts, stage: str) -> None:
+    for n in posts:
+        if n in result.trail:
+            result.trail[n]["stage"] = stage
 
 
 def _period(since: str | None, until: str | None) -> tuple[str | None, str | None]:
@@ -288,6 +299,8 @@ def _sift(model: _Model, question: str, found: dict, posts: dict, result: Result
         said = model.ask("sift", prompts.SIFT, {"question": question, "posts": [short(found[n], posts[n].text) for n in batch]},
                          prompts.SIFT_SCHEMA)
         result.sifted.update({p["n"]: p["related"] for p in said["posts"] if p["n"] in batch})
+    _reached(result, (n for n, verdict in result.sifted.items() if verdict == "no"), UNRELATED)
+    _reached(result, (n for n, verdict in result.sifted.items() if verdict != "no"), NOT_READ)
 
 
 def _choose(model: _Model, question: str, found: dict, posts: dict, result: Result, limit: int) -> list[int]:
@@ -302,6 +315,14 @@ def _choose(model: _Model, question: str, found: dict, posts: dict, result: Resu
 
 def _keep_claims(model: _Model, said: dict, posts: dict, result: Result) -> None:
     """Only a claim that every gate lets through is shown; the others are counted and kept in the record."""
+    numbers = _checked(model, said, posts, result)
+    _keep_conflicts(said, numbers, posts, result)
+    _reached(result, {c["post"] for c in result.dropped_claims if c["post"] in posts}, REMOVED)
+    _reached(result, {c["post"] for c in result.claims}, SHOWN)
+
+
+def _checked(model: _Model, said: dict, posts: dict, result: Result) -> dict[int, int]:
+    """The model's number of each claim that passed → its number in the answer."""
     ready: dict[int, dict] = {}
     for claim in said["claims"]:
         post = posts.get(claim["post"])
@@ -314,7 +335,7 @@ def _keep_claims(model: _Model, said: dict, posts: dict, result: Result) -> None
         ready[claim["id"]] = {**claim, "quote": quote, "day": post.day, "source": post.source, "url": post.url, "title": post.title,
                               "around": evidence.around(source, checks.locate(quote, source), len(quote))}
     if not ready:
-        return
+        return {}
     verdicts = model.ask("check", prompts.CHECK, {"claims": [
         {"id": n, "title": c["title"], "quote": c["quote"], "around": " ".join(reversed(c["around"][1:])) + " " + "".join(c["around"][:1]),
          "kind": c["kind"], "holder": c["holder"], "statement": c["statement"]} for n, c in ready.items()]}, prompts.CHECK_SCHEMA)
@@ -328,19 +349,33 @@ def _keep_claims(model: _Model, said: dict, posts: dict, result: Result) -> None
             result.claims.append({**claim, "id": numbers[n]})
         else:
             result.dropped_claims.append({**claim, "problem": "not_supported", "reason": verdict["reason"] if verdict else "no verdict"})
+    return numbers
+
+
+def _keep_conflicts(said: dict, numbers: dict[int, int], posts: dict, result: Result) -> None:
+    """Which claims disagree, numbered as shown. A side that did not pass the checks is not repeated as news, but that it was there is
+    told, with its post, so that a disagreement never vanishes silently."""
+    first = {c["id"]: c for c in reversed(said["claims"])}
     for group in said["conflicts"]:
         kept = sorted({numbers[n] for n in group["claims"] if n in numbers})
         if len(kept) > 1 and kept not in result.conflicts:
             result.conflicts.append(kept)
+        lost = sorted({first[n]["post"] for n in group["claims"] if n in first and n not in numbers and first[n]["post"] in posts})
+        if kept and lost:
+            result.lost_conflicts.append({"claims": kept, "posts": [
+                {"id": n, "title": posts[n].title, "source": posts[n].source, "day": posts[n].day, "url": posts[n].url} for n in lost]})
 
 
 def _interpret(model: _Model, question: str, result: Result, companies: set[str]) -> None:
-    """A question of its own that sees the checked claims and never a post, so nothing unchecked can come in here."""
+    """Is the question answered by what is left, and what may it mean? A question of its own that sees the checked claims and never a
+    post, so nothing unchecked can come in here."""
     said = model.ask("interpret", prompts.INTERPRET, {
         "question": question, "conflicts": result.conflicts,
+        "disputed": sorted({n for lost in result.lost_conflicts for n in lost["claims"]}),
         "claims": [{k: c[k] for k in ("id", "day", "kind", "holder", "statement")} for c in result.claims]}, prompts.INTERPRET_SCHEMA)
+    result.answerable, result.missing = said["answerable"], said["missing"]
     claims = {c["id"]: c for c in result.claims}
-    for item in said["items"]:
+    for item in said["items"] if result.answerable != prompts.NO else []:
         item = {**item, "based_on": sorted(set(item["based_on"]))}
         problem = "too_many" if len(result.interpretation) >= MAX_ITEMS else item_problem(item, claims, result.conflicts, companies)
         if problem:

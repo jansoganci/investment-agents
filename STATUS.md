@@ -14,7 +14,7 @@ News layers (2026-12-29, Radar's part changed 2026-12-30): Eye collects, Radar (
 research scope is noted there, not approved.
 
 Agent 5, first version (2026-12-30): `python -m agents.interpretation "QUESTION"` answers a question from the stored posts with sources, then interprets apart. **Written** on branch
-`claude/sharp-johnson-laxz76`, **tested on made-up posts with a scripted model only**; no pull request, not merged, not on the Air. Next: the trial on real posts, which needs the Air
+`claude/sharp-johnson-laxz76`, **tested on made-up posts with a scripted model only**, corrected after an outside review; no pull request, not merged, not on the Air. Next: the trial on real posts, which needs the Air
 ([steps](docs/INTERPRETATION_AGENT.md#first-real-trial-on-the-air)) and the owner's word. [Literature](docs/AGENT5_LITERATURE.md).
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,

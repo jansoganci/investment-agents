@@ -2,6 +2,7 @@
 interprets is not tested here."""
 
 import json
+from collections import Counter
 
 import pytest
 
@@ -27,7 +28,7 @@ class Model:
         supported = lambda p: {"claims": [{"id": c["id"], "reason": "stated", "supported": "yes"} for c in p["claims"]]}   # noqa: E731
         self.answers = {"plan": plan([["kömür*"], ["maden*"]]), "more": {"searches": []}, "sift": everything,
                         "pick": lambda p: {"read": [x["n"] for x in p["posts"]][::-1]}, "read": read([]), "check": supported,
-                        "interpret": {"items": []}, **answers}
+                        "interpret": thought(), **answers}
         self.asked: list[tuple[str, dict]] = []
 
     def problem(self):
@@ -54,8 +55,12 @@ def claim(number, post, quote, statement, kind="fact", holder=None):
     return {"id": number, "post": post, "quote": quote, "kind": kind, "holder": holder, "statement": statement}
 
 
-def read(claims, conflicts=(), answerable="yes", missing=None):
-    return {"claims": claims, "conflicts": [{"claims": list(c)} for c in conflicts], "answerable": answerable, "missing": missing}
+def read(claims, conflicts=()):
+    return {"claims": claims, "conflicts": [{"claims": list(c)} for c in conflicts]}
+
+
+def thought(*items, answerable="yes", missing=None):
+    return {"answerable": answerable, "missing": missing, "items": list(items)}
 
 
 def item(based_on, text="Arz daralıyor olabilir.", wrong_if="Üretim verisi düşmezse."):
@@ -74,6 +79,10 @@ def posts(db):
     article(db, 5, title="Galeride göçük", published=day, body="Shanxi'de göçük sonrası ocak boşaltıldı, sevkiyat aksadı.")
     article(db, 6, title="Kömür madeni açıldı", published="2026-10-01T09:00:00Z", body="Yeni maden üretime başladı.")
     return find.open_archive()
+
+
+def stages(result):
+    return dict(Counter(post["stage"] for post in result.trail.values()))
 
 
 def go(archive, model, **more):
@@ -124,7 +133,7 @@ def test_nothing_found_is_said_and_no_post_is_read(posts):
     model = Model(plan=plan([["zeppelin*"]]))
     text = "\n".join(render.lines(go(posts, model)))
     assert [name for name, _ in model.asked] == ["plan", "more"]
-    assert "Haberlerde bu sorunun cevabı yok." in text and "YORUM" not in text
+    assert "arşivde eşleşen haber bulunamadı" in text and "YORUM" not in text
 
 
 # --- limits
@@ -138,6 +147,7 @@ def test_at_most_100_in_short_and_10_whole_and_the_rest_is_told(db):
     assert [len(p["posts"]) for p in model.payloads("sift")] == [25] * 4 and len(result.calls) == 8 <= ask.MAX_CALLS
     text = "\n".join(render.lines(result))
     assert "30 eşleşmeye sınır yüzünden bakılmadı." in text and "90 haber daha var" in text
+    assert len(result.trail) == 130 and stages(result) == {ask.NOT_SIFTED: 30, ask.NOT_READ: 90, ask.NO_CLAIM: 10}
 
 
 def test_no_broad_search_pushes_a_narrow_one_out(db):
@@ -184,7 +194,37 @@ def test_only_claims_that_pass_every_gate_are_shown(posts):
 
 def test_a_claim_the_second_look_does_not_mention_is_dropped(posts):
     result = go(posts, Model(read=read([CLOSED]), check={"claims": []}))
-    assert not result.claims and result.answerable == "no"
+    text = "\n".join(render.lines(result))
+    assert not result.claims and "1 iddia bulundu, hiçbiri kontrolden geçmedi" in text and "cevabı yok" not in text
+
+
+def test_whether_the_question_is_answered_is_judged_on_the_claims_that_are_left(posts):
+    """Ten claims proposed, nine removed: the one left does not make an answer."""
+    others = [claim(n, 1, CLOSED["quote"], f"Başka iddia {'a' * n}.") for n in range(2, 11)]
+    model = Model(read=read([CLOSED, *others]), check=lambda p: {"claims": [
+        {"id": c["id"], "reason": "x", "supported": "yes" if c["id"] == 1 else "no"} for c in p["claims"]]},
+        interpret=lambda p: thought(item([1]), answerable="partly" if len(p["claims"]) == 1 else "yes", missing="Neden yazılmamış."))
+    result = go(posts, model)
+    assert (len(result.claims), len(result.dropped_claims), result.answerable) == (1, 9, "partly")
+    text = "\n".join(render.lines(result))
+    assert "yalnız kısmen" in text and "9 iddia" in text and "Neden yazılmamış." in text
+
+
+def test_where_every_post_was_lost_is_recorded_without_its_text(posts):
+    lost = claim(2, 4, "Bu alıntı haberde yok, uyduruldu.", "Uydurma.")
+    model = Model(plan=plan([["kömür*"]], [["maden*"]]), read=read([CLOSED, lost]), sift=lambda p: {"posts": [
+        {"n": x["n"], "related": "no" if x["n"] == 3 else "yes"} for x in p["posts"]]})
+    result = go(posts, model)
+    assert {n: post["stage"] for n, post in result.trail.items()} == {
+        1: ask.SHOWN, 2: ask.NO_CLAIM, 3: ask.UNRELATED, 4: ask.REMOVED, 6: ask.NO_CLAIM}
+    assert result.trail[1] == {"stage": ask.SHOWN, "day": "2026-12-20", "searches": [1, 2]}
+    assert stages(go(posts, Model(), settings={"max_read": 1})) == {ask.NOT_READ: 4, ask.NO_CLAIM: 1}
+
+
+def test_a_shortened_post_is_never_told_as_read_whole(posts):
+    text = "\n".join(render.lines(go(posts, Model(), settings={"max_chars": 60})))
+    assert "5 haber okundu. Okunanlardan" in text and "yalnız bir bölümü okundu" in text and "tamamı" not in text
+    assert "bölümü" not in "\n".join(render.lines(go(posts, Model())))
 
 
 def test_the_second_look_sees_the_sentences_around_the_quote(posts):
@@ -201,20 +241,41 @@ def test_both_sides_of_a_conflict_are_shown_and_nobody_decides(posts):
     assert "karar verilmedi" in text and "[2] 2026-12-20 ↔ [3] 2026-12-20" in text and "(tahmin: Örnek Banka)" in text
 
 
+@pytest.mark.parametrize("lost", [OPEN, {**OPEN, "quote": "Bu alıntı haberde yok, uyduruldu."}])
+def test_a_conflict_whose_other_side_was_removed_is_still_told(posts, lost):
+    model = Model(read=read([CLOSED, lost], conflicts=[(1, 2)]), interpret=thought(item([1])), check=lambda p: {"claims": [
+        {"id": c["id"], "reason": "x", "supported": "yes" if c["id"] == 1 else "partly"} for c in p["claims"]]})
+    result = go(posts, model)
+    text = "\n".join(render.lines(result))
+    assert not result.conflicts and model.payloads("interpret")[0]["disputed"] == [1]
+    assert "DİKKAT: [1] ile çelişen bir haber daha vardı." in text and "https://www.emtiadefteri.com/yazi-2/" in text
+    assert OPEN["statement"] not in text                                   # the removed claim itself is not repeated as news
+
+
 def test_no_answer_in_the_news_is_an_answer_and_gets_no_interpretation(posts):
-    model = Model(read=read([CLOSED], answerable="no", missing="Kesintinin nedeni yazılmamış."))
-    text = "\n".join(render.lines(go(posts, model)))
-    assert "Haberlerde bu sorunun cevabı yok." in text and "SORUYU CEVAPLAMAYAN" in text and "Kesintinin nedeni" in text
-    assert not model.payloads("interpret") and "YORUM" not in text
+    model = Model(read=read([CLOSED]), interpret=thought(item([1]), answerable="no", missing="Kesintinin nedeni yazılmamış."))
+    result = go(posts, model)
+    text = "\n".join(render.lines(result))
+    assert result.answerable == "no" and not result.interpretation
+    assert "Okunan haberlerde bu sorunun cevabı yok." in text and "SORUYU CEVAPLAMAYAN" in text and "Kesintinin nedeni" in text
+    assert "YORUM" not in text
+    nothing = Model(read=read([]))
+    assert "cevabı yok" in "\n".join(render.lines(go(posts, nothing))) and not nothing.payloads("interpret")
+
+
+def test_a_trend_needs_a_comparison_in_the_news():
+    """Only the instructions can carry this rule; the test keeps them from losing it."""
+    assert "only if the post itself makes that comparison" in prompts.READ and "a comparison or a trend the text does not give" in prompts.CHECK
+    assert "no comparable data for a trend" in prompts.INTERPRET
 
 
 # --- the interpretation part
 
 def test_the_interpretation_sees_checked_claims_and_never_a_post(posts):
-    model = Model(read=read([CLOSED, claim(2, 1, "Uydurma alıntı burada duruyor.", "Uydurma.")]), interpret={"items": [item([1])]})
+    model = Model(read=read([CLOSED, claim(2, 1, "Uydurma alıntı burada duruyor.", "Uydurma.")]), interpret=thought(item([1])))
     result = go(posts, model)
     (seen,) = model.payloads("interpret")
-    assert set(seen) == {"question", "conflicts", "claims"} and [c["statement"] for c in seen["claims"]] == [CLOSED["statement"]]
+    assert set(seen) == {"question", "conflicts", "disputed", "claims"} and [c["statement"] for c in seen["claims"]] == [CLOSED["statement"]]
     assert "Yetkililer" not in json.dumps(seen, ensure_ascii=False) and len(result.interpretation) == 1
     lines = render.lines(result)
     assert lines.index("AGENT 5'İN YORUMU (haber değil, çıkarım)") > lines.index("HABERLER NE DİYOR")
@@ -226,7 +287,7 @@ def test_the_interpretation_sees_checked_claims_and_never_a_post(posts):
     (item([1]), "one_side_of_a_conflict"), (item([1, 2], "Arz yüzde 20 daralabilir."), "number_not_in_basis"),
     (item([3], "Uydurma Kömür kazançlı çıkabilir."), "single_company"), (item([3], "Kömür için alım tavsiyesi verilebilir."), "advice")])
 def test_an_interpretation_that_breaks_a_rule_is_dropped(posts, bad, problem):
-    result = go(posts, Model(read=read([CLOSED, OPEN, VIEW], conflicts=[(1, 2)]), interpret={"items": [bad, item([1, 2, 3])]}))
+    result = go(posts, Model(read=read([CLOSED, OPEN, VIEW], conflicts=[(1, 2)]), interpret=thought(bad, item([1, 2, 3]))))
     assert [i["problem"] for i in result.dropped_items] == [problem] and [i["based_on"] for i in result.interpretation] == [[1, 2, 3]]
     assert "1 yorum kurallara uymadığı için çıkarıldı." in "\n".join(render.lines(result))
 
@@ -236,7 +297,7 @@ def test_an_interpretation_that_breaks_a_rule_is_dropped(posts, bad, problem):
 def test_the_command_answers_records_and_changes_nothing_in_the_database(posts, db, tmp_path, capsys):
     before = "\n".join(db.iterdump())
     file = tmp_path / "record.json"
-    model = Model(read=read([CLOSED]), interpret={"items": [item([1])]})
+    model = Model(read=read([CLOSED]), interpret=thought(item([1])))
     assert cli.main([QUESTION, "--record", str(file)], model) == 0
     out = capsys.readouterr().out
     assert out.startswith("AGENT 5\nSoru: ") and "HABERLER NE DİYOR" in out and "token" in out
