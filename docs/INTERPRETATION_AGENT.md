@@ -1,6 +1,6 @@
 # Agent 5: a question of mine, answered from the news
 
-2026-12-30 · **Built and tested on made-up posts with a scripted model. No real model and no real post yet.** On a branch, not merged, not on the Air's `main`.
+2026-12-30 · **First real question answered on the Air, from a copy** ([result](#first-real-trial-result-2026-12-30)). On a branch, not merged, not on the Air's `main`.
 Why it is built this way: [literature](AGENT5_LITERATURE.md). Later ideas: [notebook](INTERPRETATION_AGENT_NOTES.md).
 
 ```bash
@@ -47,7 +47,7 @@ interpretation that leans to one side in its wording.
 
 ## First real trial, on the Air
 
-Not done. Each step on my word. It uses a folder of its own and a **copy** of the database; the production folder and database are not touched. The limits 100 and 10 stay as they are.
+Done once, for the coal question. Each step on my word. It uses a folder of its own and a **copy** of the database; the production folder and database are not touched. The limits 100 and 10 stay as they are.
 
 1. I confirm that my ChatGPT plan allows this automated use, and that the texts of the posts go to OpenAI.
 2. Find the copy and the folder of the search trial; their names were not checked from here. The reviewer remembers `search-copy.sqlite`, an older page says `copy.sqlite`. It is
@@ -94,3 +94,21 @@ Not done. Each step on my word. It uses a folder of its own and a **copy** of th
 
 I look at: is every claim true to its quote, is the interpretation only interpretation, is a trend claimed without a comparison, did it say when the news had no answer, do the ten posts
 read crowd into one week.
+
+## First real trial: result (2026-12-30)
+
+Hermes's report from the Air; the record itself was not read here. Coal question, `gpt-6-sol` (medium), 10 calls, 44,397 tokens, 2 min 18 s. The share of the allowance was **not reported**.
+
+| The 48 posts marked related in the search trial | Found then: 32 | Missed then: 16 |
+|---|---:|---:|
+| not found by the searches | 0 | 0 |
+| over the limit of 100 | 2 | 11 |
+| judged unrelated | 4 | 2 |
+| judged related, not chosen to read | 18 | 2 |
+| read, a claim shown | 7 | 1 |
+| read, no claim | 1 | 0 |
+
+- **Searching:** all 48 were among the 265 matches; 35 of them came into the 100 looked at. Sorting then lost 6 of those 35 (17%); whether the marks or the model are wrong is open.
+- **News part:** 12 claims from 9 posts, none removed; their numbers agree with each other (56 + 8 = 64 mines). The days read are spread from 25 November to 29 December.
+- **Weak:** no short answer on top; claims not in order of time; two statements left out what mattered in their own quote ("ekimden bu yana en yüksek", "mayıs sonunda"); the
+  interpretation mostly repeats the news and hedges a cause the news states.
