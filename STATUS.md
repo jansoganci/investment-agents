@@ -16,8 +16,8 @@ research scope is noted there, not approved.
 Agent 5, first version (2026-12-30): `python -m agents.interpretation "QUESTION"` answers a question from the stored posts with sources, then interprets apart. **Written** on branch
 `claude/sharp-johnson-laxz76`, no pull request, not merged. **First real question answered** on the Air from a copy (owner's report): news part good, no short answer, interpretation weak
 ([result](docs/INTERPRETATION_AGENT.md#first-real-trial-result-2026-12-30)). The [roadmap](docs/agent-5-roadmap.md) of nine packages is **accepted** (2027-01-02); each starts on the owner's
-word. Package 1, the [offline replay](docs/AGENT5_REPLAY.md) of the coal question: **written, tested on made-up data, proposed** as a draft pull request; the run on the Air and a separate audit are
-**pending**. Packages 2 to 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
+word. Package 1, the [offline replay](docs/AGENT5_REPLAY.md) of the coal question: **written, tested on made-up data, proposed** ([#107](https://github.com/jansoganci/investment-agents/pull/107), draft), corrected after an
+independent audit; the audit of that correction and the run on the Air are **pending**. Packages 2 to 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,
 target 90% missed), 84.7% useful, 93.3% in the first ten ([results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30)). The eight measuring questions were not run and are kept for Agent 5, which comes later.

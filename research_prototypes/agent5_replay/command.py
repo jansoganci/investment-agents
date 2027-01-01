@@ -107,7 +107,8 @@ def _work(db, record_file, practice) -> dict:
     prints = {name: inputs.fingerprint(path) if path.is_file() else None for name, path in files.items()}
     try:
         record = inputs.record(record_file)
-        done = replay.run(inputs.open_copy(db), record, config.settings()["interpretation"]["max_sifted"], lambda: inputs.marks(practice))
+        limits = config.settings()["interpretation"]
+        done = replay.run(inputs.open_copy(db), record, limits["max_sifted"], limits["max_read"], lambda: inputs.marks(practice))
     except inputs.NotMeasurable as error:
         done = {"verdict": "NOT MEASURABLE", "replay": {"result": "NOT MEASURABLE"}, "reason": str(error), "analysis": None}
     return {"question": inputs.QUESTION, **done, "history": _history(done), "inputs_sha256": prints, "sqlite": sqlite3.sqlite_version}

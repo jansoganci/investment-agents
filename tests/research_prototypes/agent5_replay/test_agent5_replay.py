@@ -63,13 +63,15 @@ def world(db, small, tmp_path, monkeypatch):
     trial.check(practice)
     about = json.loads((practice / "results.json").read_text())["results"]["china_coal"]
 
-    model = Model(plan=plan([["kömür*"], ["maden*"]], [["kömür*"]]), more={"searches": [{"groups": [["göçük*"]]}]},
-                  sift=lambda p: {"posts": [{"n": x["n"], "related": "no" if x["n"] in (2, 3) else "yes"} for x in p["posts"]]},
-                  read=lambda p: read([claim(1, x["n"], QUOTE, "Kömür ocağı kaza sonrası kapatıldı.") for x in p["posts"][:1]]))
-    made = ask.answer(QUESTION, find.open_archive(), model, config.settings()["interpretation"], since=about["from"], until=about["to"])
-    record = files / "record.json"
-    record.write_text(json.dumps(dataclasses.asdict(made), ensure_ascii=False, indent=1), encoding="utf-8")
-    return World(files, copy, record, practice, made)
+    made = World(files, copy, files / "record.json", practice, (about["from"], about["to"]), monkeypatch)
+    made.ask()
+    return made
+
+
+def on(posts, *numbers, quote=QUOTE):
+    """One claim for each of these places among the posts Agent 5 read that hold the quote."""
+    holding = [x["n"] for x in posts if QUOTE in x["text"]]
+    return [claim(i, holding[place], quote, "Kömür ocağı kaza sonrası kapatıldı.") for i, place in enumerate(numbers, 1)]
 
 
 @dataclasses.dataclass
@@ -78,8 +80,22 @@ class World:
     copy: object
     record: object
     practice: object
-    made: ask.Result
+    period: tuple
+    monkeypatch: object
+    made: ask.Result = None
     runs: int = 0
+
+    def ask(self, limits=None, **answers):
+        """Agent 5 itself answers, with a scripted model, and its record is written as its own command writes it."""
+        if limits:
+            real = config.settings
+            self.monkeypatch.setattr(config, "settings", lambda: {**real(), "interpretation": {**real()["interpretation"], **limits}})
+        model = Model(**{"plan": plan([["kömür*"], ["maden*"]], [["kömür*"]]), "more": {"searches": [{"groups": [["göçük*"]]}]},
+                         "sift": lambda p: {"posts": [{"n": x["n"], "related": "no" if x["n"] in (2, 3) else "yes"} for x in p["posts"]]},
+                         "pick": lambda p: {"read": sorted(x["n"] for x in p["posts"])}, "read": lambda p: read(on(p["posts"], 0)), **answers})
+        self.made = ask.answer(QUESTION, find.open_archive(), model, config.settings()["interpretation"], since=self.period[0], until=self.period[1])
+        self.record.write_text(json.dumps(dataclasses.asdict(self.made), ensure_ascii=False, indent=1), encoding="utf-8")
+        return [c["name"] for c in self.made.calls]
 
     def go(self, capsys, **changed):
         """(exit code, report or None, everything printed and written)"""
@@ -163,7 +179,7 @@ def test_the_right_number_of_posts_with_a_wrong_one_among_them_fails(world, caps
 
 @pytest.mark.parametrize("edit, check", [
     (lambda d: d["searches"][1].update(found=99), "search_count"),
-    (lambda d: d["trail"].popitem(), "search_members"),
+    (lambda d: d["trail"].popitem(), "search_members"), (lambda d: d.update(trail={}), "search_members"),
     (lambda d: d["sifted"].popitem(), "sifted_order"),
     (lambda d: d.update(matched=7), "matched"),
     (lambda d: d["archive"].update(posts=39), "archive"),
@@ -229,7 +245,8 @@ def test_found_and_missed_by_the_old_search_are_kept_apart(world, capsys):
 
 
 def test_a_related_post_no_search_found_is_said(world, capsys):
-    world.change(world.practice / "owner.json", lambda d: d["china_coal"].update(random={str(unseen(world)): True}))
+    lost = str(unseen(world))
+    world.change(world.practice / "marks" / "china_coal.json", lambda d: d["marks"][lost].update(related=True))
     a = world.go(capsys)[1]["analysis"]
     (lost,) = [w for w in a["related_posts"] if w["stage"] == "not_found"]
     assert (lost["found_by"], lost["ranks"], lost["place_met"], lost["place_first"]) == (0, [], None, None) and a["related_by_stage"]["not_found"] == 1
@@ -244,11 +261,11 @@ def unseen(world) -> int:
 def test_the_owners_word_counts_and_an_open_answer_stays_provisional(world, capsys):
     before = world.go(capsys)[1]["analysis"]["marks"]
     assert before["provisional"] and (before["owner_answers_applied"], before["owner_answers_open"]) == (0, 4)
-    world.change(world.practice / "owner.json", lambda d: d["china_coal"].update(random={}, unsure={"12": False, "13": True, "14": None}))
+    world.change(world.practice / "owner.json", lambda d: d["china_coal"].update(unsure={"12": False, "13": True, "14": None}))
     a = world.go(capsys)[1]["analysis"]
     ids = {w["id"] for w in a["related_posts"]}
     assert 12 not in ids and 13 in ids and 14 not in ids
-    assert a["marks"] == {"marked": 40, "related": 14, "owner_answers_applied": 2, "owner_changed": 2, "owner_answers_open": 1, "provisional": True}
+    assert a["marks"] == {"marked": 40, "related": 14, "owner_answers_applied": 2, "owner_changed": 2, "owner_answers_open": 2, "provisional": True}
 
 
 def test_a_post_without_a_mark_is_unknown(world, capsys):
@@ -256,6 +273,8 @@ def test_a_post_without_a_mark_is_unknown(world, capsys):
         d["results"]["china_coal"]["to_read"].remove(16)
     world.change(world.practice / "results.json", forget)
     world.change(world.practice / "marks" / "china_coal.json", lambda d: d["marks"].pop("16"))
+    (world.practice / "owner.json").unlink()
+    trial.check(world.practice)                                             # asks the owner again, as the trial would
     a = world.go(capsys)[1]["analysis"]
     assert a["candidates"] == {"posts": 20, "related": 14, "unrelated": 5, "unknown": 1}
 
@@ -276,7 +295,8 @@ def test_the_reported_numbers_are_shown_and_decide_nothing(world, capsys):
 
 # --- what is missing is never a pass
 
-@pytest.mark.parametrize("name", ["question", "since", "until", "archive", "searches", "matched", "trail", "sifted", "calls"])
+@pytest.mark.parametrize("name", ["question", "since", "until", "archive", "searches", "matched", "trail", "sifted", "read", "claims", "dropped_claims",
+                                  "calls"])
 def test_a_record_without_a_part_is_not_measurable(world, capsys, name):
     world.change(world.record, lambda d: d.pop(name))
     code, done, _ = world.go(capsys)
@@ -284,7 +304,7 @@ def test_a_record_without_a_part_is_not_measurable(world, capsys, name):
 
 
 @pytest.mark.parametrize("edit", [
-    lambda d: d.update(since=None), lambda d: d.update(trail={}), lambda d: d.update(calls=[]), lambda d: d["calls"][0].update(input=None),
+    lambda d: d.update(since=None), lambda d: d.update(trail=[]), lambda d: d.update(calls=[]), lambda d: d["calls"][0].update(input=None),
     lambda d: d["calls"][0].update(name="GİZLİMETİN"), lambda d: d["searches"][0].update(round=3), lambda d: d["searches"].reverse(),
     lambda d: d["searches"].append(d["searches"][-1]), lambda d: d["searches"][0].update(search='"açık'),
     lambda d: d["sifted"].update({"x1": "yes"}), lambda d: d["sifted"].update({"01": "yes"}),
@@ -322,6 +342,179 @@ def test_a_missing_file_of_the_trial_is_no_pass(world, capsys, file):
     (world.practice / file).unlink()
     code, done, _ = world.go(capsys)
     assert code == 3 and "missing" in done["reason"]
+
+
+# --- the audit of pull request 107: six damaged inputs that once passed, and what belongs to them
+
+def no_pass(world, capsys, words):
+    code, done, said = world.go(capsys)
+    assert (code, done["verdict"], done["analysis"]) == (3, "NOT MEASURABLE", None) and words in done["reason"] and "GİZLİ" not in said
+
+
+def drop_calls(*names):
+    return lambda d: d.update(calls=[c for c in d["calls"] if c["name"] not in names])
+
+
+@pytest.mark.parametrize("edit", [
+    drop_calls("more"), drop_calls("sift"), lambda d: d.update(calls=d["calls"][:1]),                        # the three of the audit
+    *[drop_calls(name) for name in ("plan", "pick", "read", "check", "interpret")],
+    lambda d: d["calls"].reverse(), lambda d: d["calls"].insert(2, d["calls"][2]), lambda d: d["calls"].append(d["calls"][-1]),
+    lambda d: d["calls"].insert(4, {"name": "pick", "input": 1, "output": 1})],
+    ids=["no more", "no sift", "only plan", "no plan", "no pick", "no read", "no check", "no interpret", "reversed", "sift twice", "interpret twice", "pick twice"])
+def test_calls_that_cannot_have_been_this_run_are_no_pass(world, capsys, edit):
+    assert [c.name for c in map(lambda c: type("C", (), c), world.made.calls)] == ["plan", "more", "sift", "pick", "read", "check", "interpret"]
+    world.change(world.record, edit)
+    no_pass(world, capsys, "model calls")
+
+
+def test_one_sorting_call_missing_among_several_is_seen(world, capsys):
+    assert world.ask({"max_sifted": 30}, plan=plan([["gizlimetin*"]])).count("sift") == 2 and world.go(capsys)[0] == 0
+    world.change(world.record, lambda d: d["calls"].pop(2))
+    no_pass(world, capsys, "model calls")
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["china_coal"].clear(), lambda d: d["china_coal"].pop("unsure"),                             # the two of the audit
+    lambda d: d["china_coal"].pop("random"), lambda d: d["china_coal"]["unsure"].pop("13"), lambda d: d["china_coal"]["random"].clear(),
+    lambda d: d["china_coal"]["unsure"].update({"1": None}), lambda d: d["china_coal"].update(more={}),
+    lambda d: d["china_coal"].update(random=d["china_coal"]["unsure"], unsure=d["china_coal"]["random"])],
+    ids=["emptied", "no unsure", "no random", "one unsure gone", "random emptied", "one too many", "another part", "parts swapped"])
+def test_an_owner_file_that_does_not_ask_what_the_trial_asked_is_no_pass(world, capsys, edit):
+    world.change(world.practice / "owner.json", edit)
+    no_pass(world, capsys, "owner.json")
+
+
+def test_an_open_answer_is_valid_and_provisional_and_a_full_file_is_not(world, capsys):
+    code, done, said = world.go(capsys)
+    assert code == 0 and done["analysis"]["marks"]["owner_answers_open"] == 4 and "PROVISIONAL: 4" in said
+    world.change(world.practice / "owner.json", lambda d: [part.update({n: False for n in part}) for part in d["china_coal"].values()])
+    code, done, said = world.go(capsys)
+    assert code == 0 and done["analysis"]["marks"]["owner_answers_applied"] == 4 and not done["analysis"]["marks"]["provisional"] and "PROVISIONAL" not in said
+
+
+def test_without_an_unsure_mark_the_part_is_there_and_empty(world, capsys):
+    mark(world.practice, related=set(range(1, 13)) | {17, 18}, unsure=set())
+    (world.practice / "owner.json").unlink()
+    trial.check(world.practice)
+    assert json.loads((world.practice / "owner.json").read_text())["china_coal"]["unsure"] == {}
+    assert world.go(capsys)[1]["analysis"]["marks"]["owner_answers_open"] == 1
+
+
+@pytest.mark.parametrize("file, edit", [("results.json", lambda d: d.pop("seed")), ("marks/china_coal.json", lambda d: d["marks"]["20"].pop("unsure")),
+                                        ("marks/china_coal.json", lambda d: d["marks"]["20"].update(unsure=True))])
+def test_what_the_owner_was_asked_cannot_be_rebuilt_from_changed_marks(world, capsys, file, edit):
+    world.change(world.practice / file, edit)
+    assert world.go(capsys)[:2][0] == 3
+
+
+def stage_of(world, wanted):
+    return next(n for n, way in world.made.trail.items() if way["stage"] == wanted)
+
+
+def set_stage(post, stage):
+    return lambda d: d["trail"][str(post)].update(stage=stage)
+
+
+def test_a_post_that_was_not_read_cannot_have_been_used(world, capsys):
+    """The case of the audit: a related post, not in `read`, told as shown."""
+    world.ask(pick=lambda p: {"read": [x["n"] for x in p["posts"] if x["n"] > 12]}, read=read([]))          # coal stays unread
+    post = next(n for n, way in world.made.trail.items() if way["stage"] == "not_chosen_to_read" and n <= 12)
+    assert world.go(capsys)[0] == 0
+    world.change(world.record, set_stage(post, "claim_shown"))
+    no_pass(world, capsys, f"post {post}")
+
+
+@pytest.mark.parametrize("was, told", [
+    ("claim_shown", "read_without_claim"), ("claim_shown", "claim_removed"), ("claim_shown", "not_chosen_to_read"), ("read_without_claim", "claim_shown"),
+    ("read_without_claim", "claim_removed"), ("not_chosen_to_read", "read_without_claim"), ("judged_unrelated", "not_chosen_to_read"),
+    ("over_the_limit", "not_chosen_to_read")])
+def test_every_stage_follows_from_the_other_parts(world, capsys, was, told):
+    world.ask(sift=lambda p: {"posts": [{"n": x["n"], "related": "no" if x["n"] in (p["posts"][0]["n"],) else "yes"} for x in p["posts"]]},
+              read=lambda p: read(on(p["posts"], 0)))
+    post = stage_of(world, was)
+    world.change(world.record, set_stage(post, told))
+    no_pass(world, capsys, f"post {post}")
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["claims"].clear(), lambda d: d["claims"][0].update(post=40), lambda d: d["claims"][0].update(id=7), lambda d: d["read"].pop(),
+    lambda d: d["read"].append(d["read"][0]), lambda d: d["read"][0].update(id=40), lambda d: d["read"].clear(),
+    lambda d: d["dropped_claims"].append({"post": d["read"][1]["id"], "problem": "not_supported"}),
+    lambda d: d["dropped_claims"].append({"post": d["claims"][0]["post"], "problem": "post_unknown"}),
+    lambda d: d["dropped_claims"].append({"post": 40, "problem": "quote_missing"}),
+    lambda d: d["dropped_claims"].append({"post": 40, "problem": "GİZLİMETİN"}), lambda d: d["dropped_claims"].append({"problem": "same_id"})])
+def test_reading_and_claims_that_contradict_each_other_are_no_pass(world, capsys, edit):
+    world.change(world.record, edit)
+    no_pass(world, capsys, "")
+
+
+def test_a_claim_beside_the_others_on_an_unread_post_is_seen(world, capsys):
+    """The post's own stage is told rightly, so only the claim gives it away."""
+    unread = stage_of(world, "not_chosen_to_read")
+    world.change(world.record, lambda d: d["claims"].append({"id": 2, "post": unread}))
+    no_pass(world, capsys, "not read")
+
+
+def test_a_post_taken_out_of_read_with_its_stage_changed_to_match_is_seen(world, capsys):
+    post = stage_of(world, "read_without_claim")
+    world.change(world.record, lambda d: (d.update(read=[p for p in d["read"] if p["id"] != post]), set_stage(post, "not_chosen_to_read")(d)))
+    no_pass(world, capsys, "number of posts read")
+
+
+def test_a_post_judged_unrelated_cannot_stand_among_those_read(world, capsys):
+    post, unrelated = stage_of(world, "read_without_claim"), stage_of(world, "judged_unrelated")
+    world.change(world.record, lambda d: ([p.update(id=unrelated) for p in d["read"] if p["id"] == post], set_stage(post, "not_chosen_to_read")(d)))
+    no_pass(world, capsys, "had not let through")
+
+
+def test_posts_read_in_another_order_are_seen_when_none_had_to_be_chosen(world, capsys):
+    world.ask({"max_read": 10})
+    world.change(world.record, lambda d: d["read"].reverse())
+    no_pass(world, capsys, "order of sorting")
+
+
+# what Agent 5 really does on the way out early, or skips, must go on passing
+
+REAL = {
+    "nothing found": (dict(plan=plan([["zeppelin*"]], [["kömür*"], ["uçurtma*"]]), more={"searches": []}), {}, None),
+    "found nothing in the period": (dict(plan=plan([["sakin*"], ["göçük*"], ["hava*"]]), more={"searches": []}), {}, ["plan", "more"]),
+    "only the second round searches": (dict(plan=plan([["zeppelin*"]]), read=read([])), {}, ["plan", "more", "sift", "pick", "read"]),
+    "all judged unrelated": (dict(sift=lambda p: {"posts": [{"n": x["n"], "related": "no"} for x in p["posts"]]}), {}, ["plan", "more", "sift"]),
+    "few enough to read all": ({}, {"max_read": 10}, ["plan", "more", "sift", "read", "check", "interpret"]),
+    "no verdict counts as maybe": (dict(sift={"posts": []}), {}, ["plan", "more", "sift", "pick", "read", "check", "interpret"]),
+    "no claim": (dict(read=read([])), {}, ["plan", "more", "sift", "pick", "read"]),
+    "every claim stopped by code": (dict(read=lambda p: read(on(p["posts"], 0, quote="Bu alıntı haberde hiç yok, uydurma."))), {},
+                                    ["plan", "more", "sift", "pick", "read"]),
+    "no claim supported": (dict(check={"claims": []}), {}, ["plan", "more", "sift", "pick", "read", "check"]),
+    "a claim on a post never read": (dict(read=lambda p: read([*on(p["posts"], 0), claim(2, 777, QUOTE, "Uydurma."), claim(3, 21, QUOTE, "Uydurma.")])), {},
+                                     ["plan", "more", "sift", "pick", "read", "check", "interpret"]),
+    "two sorting calls": (dict(plan=plan([["gizlimetin*"]])), {"max_sifted": 30}, ["plan", "more", "sift", "sift", "pick", "read", "check", "interpret"])}
+
+
+@pytest.mark.parametrize("name", [n for n in REAL if n != "nothing found"])
+def test_a_real_way_through_agent_5_passes(world, capsys, name):
+    answers, limits, calls = REAL[name]
+    assert world.ask(limits, **answers) == calls
+    code, done, said = world.go(capsys)
+    assert (code, done["verdict"]) == (0, "PASS"), said
+    assert done["analysis"]["tokens"]["calls"] == len(calls)
+
+
+def test_a_record_without_any_search_leaves_nothing_to_replay(world, capsys):
+    """A real way out too: the archive had none of the words. Nothing can be run again, so it is no pass."""
+    assert world.ask(**REAL["nothing found"][0]) == ["plan", "more"] and world.made.searches == []
+    no_pass(world, capsys, "no search")
+
+
+@pytest.mark.parametrize("claims, check, stage", [
+    ((0, 0), lambda p: {"claims": [{"id": 2, "reason": "x", "supported": "yes"}]}, "claim_shown"),          # one removed, one shown: shown counts
+    ((0, 0), {"claims": []}, "claim_removed")])
+def test_a_post_with_several_claims_keeps_its_best_stage(world, capsys, claims, check, stage):
+    world.ask(read=lambda p: read(on(p["posts"], *claims)), check=check)
+    post = world.made.dropped_claims[0]["post"]
+    assert world.made.trail[post]["stage"] == stage and world.go(capsys)[0] == 0
+    world.change(world.record, set_stage(post, {"claim_shown": "claim_removed", "claim_removed": "claim_shown"}[stage]))
+    no_pass(world, capsys, f"post {post}")
 
 
 # --- privacy, paths, sameness

@@ -1,6 +1,7 @@
 # Agent 5: offline replay (package 1)
 
-2027-01-02 · **Written and tested on made-up data. Not run on the real record: the check on the Air is PENDING, and so is a separate audit.** Package 1 of the
+2027-01-02 · **Written and tested on made-up data. Not run on the real record: the check on the Air is PENDING.** A first independent audit found six damaged inputs that
+passed; they are [refused now](#what-must-fit-together), and the audit of that correction is PENDING. Package 1 of the
 [roadmap](agent-5-roadmap.md#1-offline-replay).
 
 It runs the searches of the recorded coal question again, on the same copy of the database, and asks no model. First it must reproduce the recorded run exactly. Only then does it say
@@ -26,10 +27,29 @@ Checked in this order. At the first difference it says where, in numbers only, e
 1. The archive: number of posts, first and last day.
 2. For every search of both rounds, in the recorded order and period, with today's `find`: the number of posts, then **which** posts.
 3. `trail`: every post, in the order the searches met them.
-4. `sifted`: the posts sorting saw, the best of each search in turn. The limit is `interpretation.max_sifted` in `settings.yaml`.
+4. `sifted`: the posts sorting saw, the best of each search in turn. The limits are `interpretation.max_sifted` and `max_read` in `settings.yaml`.
 5. The total and the day of every post.
 
 Both lists are built from the searches alone and only then held against the record. They are two different orders and are checked apart.
+
+## What must fit together
+
+The same posts in the same order do not yet make a whole record. Before anything is counted, its parts must follow from each other the way one run of Agent 5 writes them. Otherwise it is
+NOT MEASURABLE, and the reason names the part.
+
+| Part | Must fit |
+|---|---|
+| Model calls | kind, number and order: `plan`, `more`, one `sift` for every 25 posts sorted, `pick` only if more posts were let through than may be read, `read` only if any was, `check` only if a claim came past the code checks, `interpret` only if a claim is shown |
+| `read` | only posts sorting let through, and as many as the limit allows |
+| `claims`, `dropped_claims` | a shown claim stands on a post that was read; a removed one may name another post only if it was removed for its number, its place or that very fault |
+| Stage of every post | follows from `sifted`, `read`, `claims` and `dropped_claims`. A post with one shown and one removed claim counts as shown |
+| `owner.json` | asks about exactly the posts the trial asked about: the one drawn at random, made again from the trial's `seed`, and every post the reader was unsure of |
+
+- **No fixed number of calls.** A run that found nothing, judged everything unrelated, read everything without choosing or had every claim removed is a whole run and can pass.
+- **An open answer is not a missing one.** `null` in `owner.json` is valid and keeps the report PROVISIONAL. A question that is gone from the file is a fault.
+- **A record without any search** is a real way out of Agent 5 too, but leaves nothing to run again: NOT MEASURABLE.
+- If the marks were changed after the trial wrote `owner.json`, the two no longer fit and the result is NOT MEASURABLE.
+- This shows that a record is whole, not that it is true: somebody who changes every part to match is not noticed.
 
 ## What the report says
 

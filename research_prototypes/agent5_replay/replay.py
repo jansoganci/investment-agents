@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-from research_prototypes.agent5_replay import inputs
+from research_prototypes.agent5_replay import inputs, integrity
 from research_prototypes.agent5_replay.inputs import Marks, NotMeasurable, Record
 from shared.radar import find
 
@@ -89,16 +89,6 @@ def compare(record: Record, replay: Replay, days: dict[int, str]) -> None:
             raise Different("day_of_post", post=post)
 
 
-def _consistent(record: Record) -> None:
-    """Does what the record says about a post's way agree with itself?"""
-    for post, kept in record.trail.items():
-        verdict, stage = record.sifted.get(post), kept["stage"]
-        fits = stage == inputs.OVER if verdict is None else stage == inputs.UNRELATED if verdict == "no" else stage in (
-            inputs.NOT_READ, *inputs.READ_STAGES)
-        if not fits:
-            raise NotMeasurable(f"the record contradicts itself about post {post}")
-
-
 # --- the analysis ----------------------------------------------------------------------------------------------------
 
 def _usable(record: Record, marks: Marks, archive: find.Archive) -> None:
@@ -156,7 +146,7 @@ def analyse(record: Record, replay: Replay, marks: Marks) -> dict:
     }
 
 
-def run(archive: find.Archive, record: Record, limit: int, marks) -> dict:
+def run(archive: find.Archive, record: Record, limit: int, max_read: int, marks) -> dict:
     """`marks` is called only once the replay is the recorded run: {"verdict", "replay", "reason", "analysis"}."""
     out = {"verdict": "NOT MEASURABLE", "replay": {"result": "NOT MEASURABLE"}, "reason": None, "analysis": None}
     try:
@@ -169,7 +159,7 @@ def run(archive: find.Archive, record: Record, limit: int, marks) -> dict:
         compare(record, replay, days)
         out["replay"] = {"result": "PASS", "searches": len(lists), "candidates": len(replay.met), "first": len(replay.first), "limit": limit,
                          "posts": here["posts"], "since": record.since, "until": record.until}
-        _consistent(record)
+        integrity.check(record, max_read)
         known = marks()
         _usable(record, known, archive)
         out["analysis"] = analyse(record, replay, known)

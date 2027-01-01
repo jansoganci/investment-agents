@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
@@ -22,7 +23,8 @@ VERDICTS = ("yes", "maybe", "no", "unanswered")
 # written out and not taken from Agent 5: a later change there must not change how an old record is read
 OVER, UNRELATED, NOT_READ, NO_CLAIM, REMOVED, SHOWN = STAGES = (
     "over_the_limit", "judged_unrelated", "not_chosen_to_read", "read_without_claim", "claim_removed", "claim_shown")
-READ_STAGES = (NO_CLAIM, REMOVED, SHOWN)
+BEFORE_THE_POST = ("too_many", "same_id", "post_unknown")           # a claim can be removed for these without looking at its post
+PROBLEMS = (*BEFORE_THE_POST, "quote_missing", "quote_length", "empty", "number_not_in_quote", "holder_not_in_post", "not_supported")
 CALLS = ("plan", "more", "sift", "pick", "read", "check", "interpret")
 
 
@@ -144,8 +146,12 @@ def _need(ok: bool, message: str) -> None:
         raise NotMeasurable(message)
 
 
+def _is_number(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _whole(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return _is_number(value) and value >= 0
 
 
 def _numbers(keys, what: str) -> list[int]:
@@ -179,13 +185,16 @@ class Record:
     matched: int
     trail: dict[int, dict]            # {"stage", "day", "searches"}, in the order the posts were met
     sifted: dict[int, str]
+    read: list[int]                   # the posts read whole, in order
+    claims: list[dict]                # {"id", "post"}: those shown
+    dropped: list[dict]               # {"post", "problem"}
     calls: list[dict]
 
 
 def record(path: Path) -> Record:
     data = load(path, "the record")
     _need(isinstance(data, dict), "the record is not an object")
-    for name in ("question", "since", "until", "archive", "searches", "matched", "trail", "sifted", "calls"):
+    for name in ("question", "since", "until", "archive", "searches", "matched", "trail", "sifted", "read", "claims", "dropped_claims", "calls"):
         _need(name in data, f"the record has no `{name}`")
     _need(isinstance(data["question"], str) and data["question"].strip() != "", "the record's `question` is empty")
     _need(_is_day(data["since"]) and _is_day(data["until"]), "the record has no complete period")
@@ -193,20 +202,22 @@ def record(path: Path) -> Record:
     _need(isinstance(archive, dict) and _whole(archive.get("posts")) and _is_day(archive.get("from")) and _is_day(archive.get("to")),
           "the record's `archive` is incomplete")
     searches = data["searches"]
-    _need(isinstance(searches, list) and bool(searches), "the record has no searches")
+    _need(isinstance(searches, list) and bool(searches), "the record holds no search: nothing can be run again")
     for n, s in enumerate(searches, 1):
         _need(isinstance(s, dict) and s.get("round") in ROUNDS and not isinstance(s["round"], bool) and isinstance(s.get("search"), str)
               and s["search"].strip() != "" and _whole(s.get("found")), f"the record's search {n} is incomplete")
     rounds = [s["round"] for s in searches]
-    _need(rounds == sorted(rounds) and rounds[0] == 1, "the record's searches are not in the order of the rounds")
+    _need(rounds == sorted(rounds), "the record's searches are not in the order of the rounds")
     _need(len({s["search"] for s in searches}) == len(searches), "the record holds one search twice")
     _need(_whole(data["matched"]), "the record's `matched` is not a number")
     return Record(data["question"], data["since"], data["until"], {k: archive[k] for k in ("posts", "from", "to")}, searches, data["matched"],
-                  _trail(data["trail"], len(searches)), _sifted(data["sifted"]), _calls(data["calls"]))
+                  _trail(data["trail"], len(searches)), _sifted(data["sifted"]), _read(data["read"]),
+                  _claims(data["claims"], "claims", {"id": _whole, "post": _whole}),
+                  _claims(data["dropped_claims"], "dropped_claims", {"post": _is_number, "problem": lambda p: p in PROBLEMS}), _calls(data["calls"]))
 
 
 def _trail(data, searches: int) -> dict[int, dict]:
-    _need(isinstance(data, dict) and bool(data), "the record's `trail` is missing or empty")
+    _need(isinstance(data, dict), "the record's `trail` is not an object")
     for post in data.values():
         _need(isinstance(post, dict) and post.get("stage") in STAGES and _is_day(post.get("day")), "the record's `trail` is incomplete")
         by = _ids(post.get("searches"), "`searches` in the record's `trail`")
@@ -215,9 +226,21 @@ def _trail(data, searches: int) -> dict[int, dict]:
 
 
 def _sifted(data) -> dict[int, str]:
-    _need(isinstance(data, dict) and bool(data), "the record's `sifted` is missing or empty")
+    _need(isinstance(data, dict), "the record's `sifted` is not an object")
     _need(all(v in VERDICTS for v in data.values()), "the record's `sifted` holds an unknown verdict")
     return dict(zip(_numbers(data, "the record's `sifted`"), data.values()))
+
+
+def _read(data) -> list[int]:
+    _need(isinstance(data, list) and all(isinstance(p, dict) for p in data), "the record's `read` is incomplete")
+    return _ids([p.get("id") for p in data], "the record's `read`")
+
+
+def _claims(data, name: str, parts: dict) -> list[dict]:
+    """Only the numbers and fixed words of each claim are kept, never its text."""
+    _need(isinstance(data, list) and all(isinstance(c, dict) and all(k in c and fits(c[k]) for k, fits in parts.items()) for c in data),
+          f"the record's `{name}` is incomplete")
+    return [{k: c[k] for k in parts} for c in data]
 
 
 def _calls(data) -> list[dict]:
@@ -266,27 +289,37 @@ def marks(folder: Path) -> Marks:
     _need(isinstance(given, dict) and bool(given), "the marks are empty")
     related = dict(zip(_numbers(given, "the marks"), given.values()))
     _need(set(related) == to_read, "the marks are not exactly the posts that were given to the reader")
-    _need(all(isinstance(m, dict) and isinstance(m.get("related"), bool) for m in related.values()), "a mark does not say whether its post is related")
+    _need(all(isinstance(m, dict) and isinstance(m.get("related"), bool) and isinstance(m.get("unsure"), bool) for m in related.values()),
+          "a mark does not say whether its post is related, or whether the reader was unsure")
+    _need(isinstance(about.get("seed"), str) and about["seed"] != "", "results.json has no `seed`")
+    asked = _asked(about["seed"], {n: m["unsure"] for n, m in related.items()})
     related = {n: m["related"] for n, m in related.items()}
     return Marks(found["question"], found["from"], found["to"], {k: archive[k] for k in ("posts", "from", "to")}, set(before),
-                 *_owners_word(load(files["owner"], "owner.json"), related))
+                 *_owners_word(load(files["owner"], "owner.json"), related, asked))
 
 
-def _owners_word(data, related: dict[int, bool]) -> tuple[dict[int, bool], int, int, int]:
-    """The owner's answer counts instead of the reader's; an answer that is still open (null) leaves the reader's mark."""
+def _asked(seed: str, unsure: dict[int, bool]) -> dict[str, set[int]]:
+    """Which posts the trial asked the owner about: made again as `check` in research_prototypes/radar_search/trial.py makes owner.json."""
+    sure = [n for n in sorted(unsure) if not unsure[n]]
+    return {"random": {random.Random(f"{seed}:{QUESTION}:owner").choice(sure)} if sure else set(), "unsure": {n for n in unsure if unsure[n]}}
+
+
+def _owners_word(data, related: dict[int, bool], asked: dict[str, set[int]]) -> tuple[dict[int, bool], int, int, int]:
+    """The owner's answer counts instead of the reader's. An open answer (null) is valid and leaves the reader's mark; a question that
+    is no longer in the file is not an open answer, so the file must ask exactly what the trial asked."""
     parts = data.get(QUESTION) if isinstance(data, dict) else None
     _need(isinstance(parts, dict), f"owner.json has no `{QUESTION}`")
-    final, said, changed, still_open = dict(related), {}, 0, 0
-    for answers in parts.values():
-        _need(isinstance(answers, dict), "owner.json is incomplete")
-        for n, answer in zip(_numbers(answers, "owner.json"), answers.values()):
-            _need(n in related, "owner.json answers for a post that was not marked")
+    _need(set(parts) == set(asked) and all(isinstance(answers, dict) for answers in parts.values()),
+          "owner.json does not have exactly the parts `random` and `unsure`")
+    final, applied, changed, still_open = dict(related), 0, 0, 0
+    for part, posts in asked.items():
+        numbers = _numbers(parts[part], "owner.json")
+        _need(set(numbers) == posts, f"owner.json does not ask about exactly the `{part}` posts the trial asked about")
+        for n, answer in zip(numbers, parts[part].values()):
             _need(answer is None or isinstance(answer, bool), "an answer in owner.json is neither true, false nor null")
-            _need(n not in said, "owner.json asks for one post twice")
-            said[n] = answer
             if answer is None:
                 still_open += 1
             else:
-                changed += answer != related[n]
+                applied, changed = applied + 1, changed + (answer != related[n])
                 final[n] = answer
-    return final, len(said) - still_open, changed, still_open
+    return final, applied, changed, still_open
