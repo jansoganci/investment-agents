@@ -3,7 +3,7 @@
 It runs as a process of its own, later in an environment of its own, so this file needs the standard library only and nothing of the project.
 It is told a question and texts under made-up references. It never learns which post a text is, how it was found or what anybody said of it.
 
-**No model is built in yet** (package 7b): started by itself it answers `backend_not_built`. Nothing here stands in for a model."""
+Started by itself it runs the real models of `backend.py` and nothing else. Nothing here stands in for a model."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ from time import perf_counter
 
 PROTOCOL = 1
 # the only words an error may consist of: a message of a library could repeat a text
-ERRORS = ("bad_request", "backend_not_built", "input_too_long", "wrong_scores", "network_refused", "failed")
+ERRORS = ("bad_request", "input_too_long", "wrong_scores", "network_refused", "failed",
+          "runtime_missing", "runtime_unsupported", "no_mps", "model_not_supported", "model_not_whole", "load_failed", "wrong_precision_or_device",
+          "tokenizer_unsupported", "wrong_tokens", "out_of_memory")
 
 
 class Problem(Exception):
@@ -79,7 +81,8 @@ def _checked(request) -> dict:
     try:
         ok = (request["protocol"] == PROTOCOL and isinstance(request["question"], str) and request["max_tokens"] > 0 and request["batch_size"] > 0
               and all(isinstance(p[k], str) for p in request["pairs"] for k in ("ref", "title", "body"))
-              and all(0 <= p["match"][0] <= p["match"][1] <= len(p["body"]) for p in request["pairs"]))
+              and all(0 <= p["match"][0] <= p["match"][1] <= len(p["body"]) for p in request["pairs"])
+              and isinstance(request.get("run", {}), dict) and isinstance(request.get("run", {}).get("checks", []), list))
     except (KeyError, TypeError, IndexError):
         ok = False
     if not ok:
@@ -100,6 +103,32 @@ def _batch(given, documents: int) -> list:
     return given
 
 
+def _scores(model, question: str, pairs: list[dict], limit: int, size: int) -> tuple[list, list, float]:
+    """(one score for each pair in their order, what `fit` said of each, when the tokens were counted)"""
+    fitted = [fit(question, pair, model.length, limit) for pair in pairs]
+    ready, scores = perf_counter(), []
+    for at in range(0, len(pairs), size):
+        documents = [text for text, *_ in fitted[at:at + size]]
+        scores += _batch(model.score(question, documents), len(documents))
+    return scores, fitted, ready
+
+
+def _more(model, request: dict, scores: list) -> dict:
+    """Only when `run` asks for it (the test of the machine). `warm`: the same pairs again with the model already loaded, from the last to the first, so that
+    every text has other neighbours in its batch; its score should hardly change. `checks`: other questions with their own pairs."""
+    asked, limit, size, out = request.get("run", {}), request["max_tokens"], request["batch_size"], {}
+    if asked.get("warm"):
+        started = perf_counter()
+        again, _, ready = _scores(model, request["question"], request["pairs"][::-1], limit, size)
+        done = perf_counter()
+        apart = [abs(a - b) for a, b in zip(scores, again[::-1], strict=True)]
+        out["warm"] = {"tokenize": ready - started, "score": done - ready, "scores_different": sum(d > 0 for d in apart), "largest_difference": max(apart, default=0)}
+    if "checks" in asked:
+        out["checks"] = [[{"ref": pair["ref"], "score": score} for pair, score in zip(part["pairs"], _scores(model, part["question"], part["pairs"], limit, size)[0])]
+                         for part in asked["checks"]]
+    return out
+
+
 def answer(request, load, synthetic: bool) -> dict:
     """`load(request)` gives the model: `length(question, document)`, `score(question, documents)` (a list, one number for each document in their order) and `about` (versions, peak memory)."""
     request = _checked(request)
@@ -107,19 +136,15 @@ def answer(request, load, synthetic: bool) -> dict:
     started = perf_counter()
     model = load(request)
     loaded = perf_counter()
-    fitted = [fit(question, pair, model.length, request["max_tokens"]) for pair in pairs]
-    ready = perf_counter()
-    scores = []
-    for at in range(0, len(pairs), size):
-        documents = [text for text, *_ in fitted[at:at + size]]
-        scores += _batch(model.score(question, documents), len(documents))
-    done = perf_counter()
+    scores, fitted, ready = _scores(model, question, pairs, request["max_tokens"], size)
+    done = perf_counter()                                     # the scores are plain numbers here, so the work is finished and not only ordered
+    more = _more(model, request, scores)
     return {"protocol": PROTOCOL, "synthetic": synthetic, "model": request["model"],
             "scores": [{"ref": pair["ref"], "score": score} for pair, score in zip(pairs, scores, strict=True)],
             "counters": {"documents": len(pairs), "batch_size": size, "input_tokens": sum(n for _, n, _, _ in fitted),
                          "longest_input": max((n for _, n, _, _ in fitted), default=0), "truncated": sum(cut for _, _, cut, _ in fitted),
                          "match_cut": sum(lost for *_, lost in fitted)},
-            "seconds": {"load": loaded - started, "tokenize": ready - loaded, "score": done - ready}, "about": dict(model.about)}
+            "seconds": {"load": loaded - started, "tokenize": ready - loaded, "score": done - ready}, "about": dict(model.about), **more}
 
 
 def _no_network(event: str, args) -> None:
@@ -147,9 +172,7 @@ def run(load, synthetic: bool = False) -> int:
     return 0
 
 
-def _not_built(request):
-    raise Problem("backend_not_built")
-
-
 if __name__ == "__main__":
-    sys.exit(run(_not_built))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))          # python -I leaves this folder out
+    import backend
+    sys.exit(backend.main())

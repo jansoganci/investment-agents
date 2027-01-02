@@ -2,6 +2,14 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2027-01-02 | Agent 5: the code for the real reranker models, without installing them
+
+Status: active (approved by me). Reason: 7a passed its final audit; the code can be written and checked before gigabytes are downloaded. [Design](docs/AGENT5_RERANKER_RUNTIME.md).
+
+- **Step 7b is split. Only 7b-1 is approved:** code, tests and documents. Installing packages, downloading a model, running one and any work on the Air need my word later.
+- **PyTorch and Transformers in an environment of their own.** The project's dependencies do not change. The two models, their revisions and precisions stay as in the entry below.
+- **A real model runs only when it is asked for by name.** No fallback to another device, precision, model or to made-up scores.
+
 ## 2027-01-02 | Agent 5: the local reranker comes next, in four steps
 
 Status: active (approved by me). Reason: on the Air none of the four orders of package 2 passed, so the condition of package 7 is met. [Design](docs/AGENT5_RERANKER.md).

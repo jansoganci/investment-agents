@@ -19,9 +19,10 @@ Agent 5, first version (2026-12-30): `python -m agents.interpretation "QUESTION"
 word. Package 1, the [offline replay](docs/AGENT5_REPLAY.md) of the coal question: **merged** into the Agent 5 branch ([#107](https://github.com/jansoganci/investment-agents/pull/107)), audited, **passed on
 the Air** (owner's report, 2027-01-02): 35 of 48 known related posts in the first 100, labels provisional. Package 2, the [order of the candidates](docs/AGENT5_ORDER.md): **merged** there too
 ([#108](https://github.com/jansoganci/investment-agents/pull/108)), audited, **run on the Air** (owner's report, 2027-01-02): **no order passes** (best 41 of 48, 44 needed), today's order stays. The owner puts
-package 7 next. Its first step 7a, the [local reranker's tool](docs/AGENT5_RERANKER.md): **written, tested on made-up data, proposed** as a draft pull request
-([#109](https://github.com/jansoganci/investment-agents/pull/109)); an independent audit found four faults, corrected there, a second look is pending. **No model was downloaded or run.**
-Steps 7b to 7d and packages 3 to 6, 8 and 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
+package 7 next. Its first step 7a, the [local reranker's tool](docs/AGENT5_RERANKER.md): **merged** there too
+([#109](https://github.com/jansoganci/investment-agents/pull/109)); its final independent audit passed. Step 7b-1, the [code for the real models](docs/AGENT5_RERANKER_RUNTIME.md): **written, tested with stand-ins for the
+libraries, proposed** (PR_LINK). **No package was installed, no model downloaded or run; the Air is not verified.** Next, on the owner's word: audit of 7b-1, then the installation (7b-2).
+Steps 7b-2 to 7d and packages 3 to 6, 8 and 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,
 target 90% missed), 84.7% useful, 93.3% in the first ten ([results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30)). The eight measuring questions were not run and are kept for Agent 5, which comes later.

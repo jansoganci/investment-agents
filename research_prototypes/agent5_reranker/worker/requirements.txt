@@ -1,0 +1,10 @@
+# The worker's own environment (docs/AGENT5_RERANKER_RUNTIME.md, "The worker's environment"). Not part of the project: never add these to pyproject.toml.
+# For Python 3.12 on macOS 14 or later, Apple silicon. Written from the packages' own pages, never installed together yet: NOT VERIFIED.
+# The first four must be exactly these versions; backend.py refuses others.
+torch==2.14.1
+transformers==4.57.6
+tokenizers==0.22.2
+safetensors==0.8.0
+# needed by transformers and pinned so that a later installation is the same one
+huggingface-hub==0.36.2
+numpy==2.5.5
