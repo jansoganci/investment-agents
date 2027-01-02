@@ -94,8 +94,8 @@ def _part(group: set[int], first: set[int]) -> dict:
     return {"posts": len(group), "in_first": len(group & first)}
 
 
-def measure(orders: dict[str, list[int]], met: dict[int, list[int]], marks: Marks, limit: int) -> dict:
-    """`met`: every candidate and the searches that found it."""
+def measure(orders: dict[str, list[int]], met: dict[int, list[int]], marks: Marks, limit: int, names: dict[str, str] = METHODS) -> dict:
+    """`met`: every candidate and the searches that found it. `names`: what the methods are called, for a caller with more than these four."""
     related = {n for n, yes in marks.related.items() if yes}
     base = set(orders[BASE][:limit])
     single = {n for n in related & base if len(met[n]) == 1}
@@ -107,7 +107,7 @@ def measure(orders: dict[str, list[int]], met: dict[int, list[int]], marks: Mark
         lost_single = sorted(single - first)
         enough = len(related & first) >= must
         methods[method] = {
-            "name": METHODS[method], "candidates": len(posts), "first_posts": posts[:limit], "first": _count(posts[:limit], marks), "recall": _recall(posts[:limit], related),
+            "name": names[method], "candidates": len(posts), "first_posts": posts[:limit], "first": _count(posts[:limit], marks), "recall": _recall(posts[:limit], related),
             "recall_at": {str(depth): _recall(posts[:depth], related) for depth in DEPTHS},
             "related_gained": sorted(related & first - base), "related_lost": sorted(related & base - first),
             "unknown_gained": sum(n not in marks.related for n in first - base),

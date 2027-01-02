@@ -1,6 +1,6 @@
 # Status
 
-Last update: 2026-12-30. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
+Last update: 2027-01-02. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 **Next (owner's choice, 2026-12-30): the scheduled news sync to Decision Desk** ([package E](docs/RADAR_SYNC.md#scheduled-sync-package-e)). Done: first fill complete (2026-12-28), `radar.sync.enabled` **merged**
 ([#92](https://github.com/jansoganci/investment-agents/pull/92)), the Air on `7ccd2a6` (owner's Hermes report, 2026-12-30). Left, each on the owner's word: one sync by hand with `--verify`, then the Hermes job
@@ -17,8 +17,10 @@ Agent 5, first version (2026-12-30): `python -m agents.interpretation "QUESTION"
 `claude/sharp-johnson-laxz76`, no pull request, not merged. **First real question answered** on the Air from a copy (owner's report): news part good, no short answer, interpretation weak
 ([result](docs/INTERPRETATION_AGENT.md#first-real-trial-result-2026-12-30)). The [roadmap](docs/agent-5-roadmap.md) of nine packages is **accepted** (2027-01-02); each starts on the owner's
 word. Package 1, the [offline replay](docs/AGENT5_REPLAY.md) of the coal question: **merged** into the Agent 5 branch ([#107](https://github.com/jansoganci/investment-agents/pull/107)), audited, **passed on
-the Air** (owner's report, 2027-01-02): 35 of 48 known related posts in the first 100, labels provisional. Package 2, the [order of the candidates](docs/AGENT5_ORDER.md): **written, tested on
-made-up data, proposed** as a draft pull request; its audit and its run on the Air are **pending**. Packages 3 to 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
+the Air** (owner's report, 2027-01-02): 35 of 48 known related posts in the first 100, labels provisional. Package 2, the [order of the candidates](docs/AGENT5_ORDER.md): **merged** there too
+([#108](https://github.com/jansoganci/investment-agents/pull/108)), audited, **run on the Air** (owner's report, 2027-01-02): **no order passes** (best 41 of 48, 44 needed), today's order stays. The owner puts
+package 7 next. Its first step 7a, the [local reranker's tool](docs/AGENT5_RERANKER.md): **written, tested on made-up data, proposed** as a draft pull request; audit pending. **No model was downloaded or run.**
+Steps 7b to 7d and packages 3 to 6, 8 and 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,
 target 90% missed), 84.7% useful, 93.3% in the first ten ([results](docs/RADAR_SEARCH_TRIAL.md#practice-results-2026-12-30)). The eight measuring questions were not run and are kept for Agent 5, which comes later.

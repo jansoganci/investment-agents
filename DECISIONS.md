@@ -2,6 +2,17 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2027-01-02 | Agent 5: the local reranker comes next, in four steps
+
+Status: active (approved by me). Reason: on the Air none of the four orders of package 2 passed, so the condition of package 7 is met. [Design](docs/AGENT5_RERANKER.md).
+
+- **Package 7 comes before packages 3 and 4.** This changes the order of work in the entry below; its rules and targets stand.
+- **Four steps, each on my word:** 7a the tool, tested on made-up data; 7b an environment of its own, the download and a test of the machine; 7c the real 265 candidates; 7d audit and decision. **Only 7a is approved.**
+- **Two models, each alone:** `modernbert-tr-reranker` (fp32) and `bge-reranker-v2-m3` (fp16), on the Air's graphics chip. No third one, no mixing of scores.
+- **What a model reads:** my original question, and of each post the title and one window of at most 900 characters around the passage of its best search.
+- **The targets are not loosened:** 44 of 48, no post of a single search lost, 60 seconds with loading, 2 GB, no growth of swap. Quality and machine must both pass.
+- **My seven open answers stay open** for now, so that the results can be compared with packages 1 and 2.
+
 ## 2027-01-02 | Agent 5: the roadmap is accepted, the offline replay comes first
 
 Status: active (approved by me). Reason: the first real answer lost 13 of 48 known posts before sorting; I want to know why before anything is changed. [Roadmap](docs/agent-5-roadmap.md).
