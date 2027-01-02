@@ -24,6 +24,7 @@ from tests.interpretation.test_interpretation import plan, read
 from tests.radar.helpers import article
 from tests.research_prototypes.agent5_order.test_agent5_order import only_related
 from tests.research_prototypes.agent5_replay.test_agent5_replay import LIMIT, QUESTION, SECRETS, World, mark, small, world  # noqa: F401 — fixtures
+from research_prototypes.agent5_reranker.worker import backend, resources, worker
 from tests.research_prototypes.agent5_reranker.fake_runtime import config_of
 from tests.research_prototypes.agent5_reranker.fake_worker import install
 
@@ -321,10 +322,23 @@ def runtime(world, monkeypatch):  # noqa: F811
     return folder
 
 
-def test_with_the_right_files_but_no_libraries_the_real_worker_says_so(go, runtime):
-    """Until 7b-1 it said `backend_not_built`. This Python has neither torch nor transformers."""
+@pytest.fixture
+def calm(monkeypatch):
+    """These two tests are about answers, not about this machine: they must end alike where the system shows neither swap nor footprints. What the
+    system really says is tested in test_watch.py."""
+    monkeypatch.setattr(resources, "swap_used", lambda: 0)
+    monkeypatch.setattr(resources, "footprint", lambda pid=None: (1, 1))
+
+
+def test_with_the_right_files_but_no_libraries_the_real_worker_says_so(go, runtime, calm):
+    """Until 7b-1 it said `backend_not_built`. This Python has neither torch nor transformers; on another machine than the Air's kind that is said first."""
+    try:
+        backend._machine()
+        word = "runtime_missing"
+    except worker.Problem as problem:
+        word = problem.code
     code, done, _ = go(runtime=runtime)
-    assert code == 3 and {m["reason"] for m in done["models"].values()} == {"the worker refused: runtime_missing"}
+    assert code == 3 and {m["reason"] for m in done["models"].values()} == {f"the worker refused: {word}"}
 
 
 @pytest.mark.parametrize("damage, words", [
@@ -337,7 +351,7 @@ def test_other_files_are_refused_before_anything_starts(go, runtime, nobody_aske
     assert words in go(runtime=runtime)[1]["models"]["E"]["reason"]
 
 
-def test_a_synthetic_worker_cannot_answer_for_a_real_model(world, go, runtime, monkeypatch):  # noqa: F811
+def test_a_synthetic_worker_cannot_answer_for_a_real_model(world, go, runtime, calm, monkeypatch):  # noqa: F811
     monkeypatch.setattr(models, "WORKER", install(world.files / "posing.py"))
     done = go(runtime=runtime)[1]
     assert {m["reason"] for m in done["models"].values()} == {"the answer comes from a synthetic worker"}

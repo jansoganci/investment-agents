@@ -19,7 +19,7 @@ from pathlib import Path
 from research_prototypes.agent5_replay import command as package1
 from research_prototypes.agent5_replay import inputs
 from research_prototypes.agent5_replay.inputs import NotMeasurable
-from research_prototypes.agent5_reranker import models, samples, scores, watch
+from research_prototypes.agent5_reranker import models, report, samples, scores, watch
 from research_prototypes.agent5_reranker.worker import resources
 
 USAGE = ("usage: python -m research_prototypes.agent5_reranker.benchmark --runtime DIR --real-model E|F --out NEW_DIR [--threads N] [--stop-seconds N] "
@@ -37,12 +37,14 @@ _RUNTIME = ("runtime_missing", "runtime_unsupported", "no_mps")
 
 def _quiet(seconds: float) -> None:
     """Nothing is started on a machine whose swap already grows by itself: then the run could not be judged."""
-    before, until = resources.swap_used(), time.monotonic() + seconds
-    while before is not None and time.monotonic() < until:
+    last, until = resources.swap_used(), time.monotonic() + seconds
+    while last is not None and time.monotonic() < until:
         time.sleep(min(1.0, seconds))
-        if (now := resources.swap_used()) is None or now > before:
+        now = resources.swap_used()
+        if now is not None and now > last:
             raise NotMeasurable("swap grew before anything was started; the machine was not quiet")
-    if before is None:
+        last = now
+    if last is None:
         raise NotMeasurable("swap cannot be read on this machine")
 
 
@@ -86,12 +88,13 @@ def _told(key: str, by: models.Scorer, first: tuple[dict, float], second: tuple[
     same = scores.compared(*({number[name]: s for name, s in part.items()} for part in (a, b)), dict.fromkeys(number.values(), ""), FIRST)
     if same["first_places_different"]:
         raise NotMeasurable(f"two runs gave another order of the first {FIRST}")
+    if two["counters"] != one["counters"] or two["about"]["versions"] != one["about"]["versions"]:
+        raise NotMeasurable("two runs counted other tokens, or ran in another environment")
     c, s, r = one["counters"], one["seconds"], one["about"].get("resources", {})
     obvious, published = _obvious(key, two["checks"], asked, related)
-    peaks = [part["about"]["peak_memory_bytes"] for part in (one, two)]
+    processes = [models.processed(*first), models.processed(*second)]
     parts = {"import": r.get("import_seconds"), "read_model": r.get("read_seconds"), "to_device": r.get("to_device_seconds"), "load": s["load"], "tokenize": s["tokenize"], "score": s["score"]}
-    return {"measured": {"cold_seconds": cold, "peak_memory_bytes": None if None in peaks else max(peaks), "swap_before_bytes": one["watched"]["swap_before_bytes"],
-                         "swap_after_bytes": two["watched"]["swap_after_bytes"], "jobs_undisturbed": None},
+    return {"measured": scores.together(processes), "processes": processes,
             "seconds": {"cold": cold, "outside_the_work": cold - s["load"] - s["tokenize"] - s["score"], **parts, "second_process": again,
                         "warm_tokenize": two["warm"]["tokenize"], "warm_score": two["warm"]["score"]},
             "speed": {"documents_per_second": _rate(c["documents"], s["score"]), "tokens_per_second": _rate(c["input_tokens"], s["score"]),
@@ -102,30 +105,38 @@ def _told(key: str, by: models.Scorer, first: tuple[dict, float], second: tuple[
 
 
 def work(runtime: Path, key: str, limits: watch.Limits, idle: float) -> dict:
-    done = {"synthetic_texts": True, "model": {"key": key, **models.MODELS[key].named()}, "outcome": None, "reason": None, "hardware": scores.NOT_RUN, "jobs": "UNKNOWN",
-            "limits": {"seconds": scores.MAX_SECONDS, "memory_bytes": scores.MAX_MEMORY}, "stops": {"seconds": limits.seconds, "memory_bytes": limits.memory},
-            "threads": limits.threads, "idle_seconds": idle, "measured": None}
+    done = {**report.EMPTY, "schema": report.SCHEMA, "synthetic_texts": True, "model": {"key": key, **models.MODELS[key].named()}, "setup": report.setup(key),
+            "hardware": scores.NOT_RUN, "jobs": "UNKNOWN", "limits": scores.limits(), "stops": {"seconds": limits.seconds, "memory_bytes": limits.memory},
+            "threads": limits.threads, "idle_seconds": idle}
     ended = lambda outcome, error, **more: {**done, **more, "outcome": outcome, "reason": str(error) or None}              # noqa: E731
+
+    def failed(outcome: str, error: NotMeasurable) -> dict:
+        """No experiment, so no verdict but one: a limit that was really broken until then."""
+        known = getattr(error, "processes", None) or processes
+        broken = bool(known) and scores.hardware(scores.together(known)) == scores.FAIL
+        return ended(outcome, error, processes=known or None, hardware=scores.FAIL if broken else scores.NOT_MEASURABLE, measured=scores.together(known) if broken else None)
     try:
         by = models.scorer(models.MODELS[key], runtime, None, limits)
     except NotMeasurable as error:
         return ended("files", error)
     (pairs, alike), (asked, related), model = samples.candidates(), samples.checks(key), models.MODELS[key]
+    processes: list[dict] = []
     try:
         _quiet(idle)
-        cold = models.ask(model, by, samples.QUESTION, pairs)                                       # one process with nothing but the work: the cold start
-        again = models.ask(model, by, samples.QUESTION, pairs, {"warm": True, "checks": asked})     # a second one: repeated, then warm, then the checks
+        # one process with nothing but the work: the cold start. Then a second one: the same, then warm, then the checks
+        cold, again = models.twice(model, by, samples.QUESTION, pairs, {"warm": True, "checks": asked})
+        processes = [models.processed(*cold), models.processed(*again)]
         told = _told(key, by, cold, again, pairs, alike, asked, related)
     except watch.Stopped as error:
         measured = error.measured()
-        return ended("interrupted" if error.kind == "interrupted" else "stopped", error, measured=measured,
+        return ended("interrupted" if error.kind == "interrupted" else "stopped", error, measured=measured, processes=error.processes,
                      hardware=scores.NOT_MEASURABLE if error.kind == "interrupted" else scores.hardware(measured))
     except models.Refused as error:
-        return ended("runtime" if error.code in _RUNTIME else "worker", error, hardware=scores.NOT_MEASURABLE)
+        return failed("runtime" if error.code in _RUNTIME else "worker", error)
     except models.Failed as error:
-        return ended("worker", error, hardware=scores.NOT_MEASURABLE)
+        return failed("worker", error)
     except NotMeasurable as error:
-        return ended("invalid", error, hardware=scores.NOT_MEASURABLE)
+        return failed("invalid", error)
     return {**done, **told, "outcome": "measured", "hardware": scores.hardware(told["measured"])}
 
 
@@ -142,7 +153,12 @@ def text(done: dict) -> str:
            "Made-up texts only: nothing below says how good the model is with real news.", f"Outcome: {OUTCOMES[done['outcome']]}." + (f" {done['reason']}." if done["reason"] else "")]
     if m:
         out += [f"Cold start {_shown(m['cold_seconds'], ' s')} (limit {done['limits']['seconds']}); highest memory {_shown(m['peak_memory_bytes'], ' bytes')} "
-                f"(limit {done['limits']['memory_bytes']:,}); swap {_shown(m['swap_before_bytes'])} → {_shown(m['swap_after_bytes'])} bytes."]
+                f"(limit {done['limits']['memory_bytes']:,}); swap {_shown(m['swap_before_bytes'])} → {_shown(m['swap_after_bytes'])} bytes, "
+                f"highest growth seen {_shown(m['swap_rise_bytes'])}."]
+    for n, one in enumerate(done["processes"] or [], 1):
+        out.append(f"Process {n} ({one['state']}): peak from outside {_shown(one['outside_peak_bytes'])}, by its own word {_shown(one['own_peak_bytes'])}, apart "
+                   f"{_shown(one['peak_bytes_apart'])} bytes; seconds from outside {_shown(one['seconds'])}, its own {_shown(one['own_seconds'])}; swap "
+                   f"{_shown(one['swap_before_bytes'])} → {_shown(one['swap_after_bytes'])}, growth {_shown(one['swap_rise_bytes'])}.")
     if done["outcome"] == "measured":
         s, r, c, o, p = done["seconds"], done["repeat"], done["counters"], done["obvious_questions"], done["published_example"]
         out += ["Seconds: " + ", ".join(f"{k} {_shown(v)}" for k, v in s.items() if k != "cold"), "Speed: " + ", ".join(f"{k} {_shown(v)}" for k, v in done["speed"].items()),
@@ -154,13 +170,9 @@ def text(done: dict) -> str:
     return "\n".join([*out, "Were the scheduled jobs disturbed? Unknown here; look at their log, then run this command with --report and --jobs."]) + "\n"
 
 
-def judged(report: Path, jobs: str) -> tuple[str, str]:
+def judged(file: Path, jobs: str) -> tuple[str, str]:
     """(verdict, text): the report with the owner's word added. The report stays as it is."""
-    old = inputs.load(report, "the report")
-    measured = old.get("measured") if isinstance(old, dict) else None
-    if not isinstance(measured, dict) or old.get("synthetic_texts") is not True or old.get("outcome") not in ("measured", "stopped"):
-        raise NotMeasurable("the report holds no finished measurement")
-    verdict = scores.hardware({**measured, "jobs_undisturbed": jobs == "undisturbed"})
+    verdict = report.judged(inputs.load(file, "the report"), jobs == "undisturbed", NUMBERS)
     return verdict, f"Scheduled jobs {jobs} (the owner's word). Hardware {verdict}. The report was not changed.\n"
 
 
@@ -203,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     limits = watch.Limits(seconds=given["--stop-seconds"], memory=given["--stop-memory"], threads=given["--threads"])
     try:
         with watch.interruptible():
-            done = work(runtime, given["--real-model"], limits, given["--idle-seconds"])
+            done = report.sealed(work(runtime, given["--real-model"], limits, given["--idle-seconds"]))
         files = {"report.json": json.dumps(done, ensure_ascii=False, indent=1, allow_nan=False) + "\n", "report.txt": text(done)}
         out.mkdir(mode=0o700)
         for name, content in files.items():

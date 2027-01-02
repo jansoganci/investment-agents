@@ -17,8 +17,8 @@ from time import perf_counter
 
 from research_prototypes.agent5_replay import inputs
 from research_prototypes.agent5_replay.inputs import NotMeasurable
-from research_prototypes.agent5_reranker import watch
-from research_prototypes.agent5_reranker.worker import worker
+from research_prototypes.agent5_reranker import scores, watch
+from research_prototypes.agent5_reranker.worker import resources, worker
 
 WORKER = Path(worker.__file__).resolve()
 MAX_TOKENS = 512                      # question, document and special tokens together
@@ -140,9 +140,15 @@ def ask(model: Model, by: Scorer, question: str, pairs: list[dict], more: dict |
             ended = _watched(by, request)
         except OSError:
             raise Failed("the worker could not be started") from None
-        if ended.code:
-            raise Failed("the worker crashed")
-        return {**_answer(ended.out, request, False), "watched": {"swap_before_bytes": ended.swap_before, "swap_after_bytes": ended.swap_after}}, ended.seconds
+        if kind := watch.trouble(ended.figures(), by.limits.memory):       # before its answer: a crash must not hide that the machine suffered
+            raise watch.Stopped(kind, ended)
+        try:
+            if ended.code:
+                raise Failed("the worker crashed")
+            return {**_answer(ended.out, request, False), "watched": ended.figures()}, ended.seconds
+        except NotMeasurable as error:
+            error.processes = [scores.process(ended.figures(), ended.seconds)]
+            raise
     started = perf_counter()
     try:
         ended = subprocess.run(by.command, input=json.dumps(request).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -155,6 +161,30 @@ def ask(model: Model, by: Scorer, question: str, pairs: list[dict], more: dict |
     if ended.returncode:
         raise Failed("the worker crashed")
     return _answer(ended.stdout, request, by.synthetic), seconds
+
+
+def twice(model: Model, by: Scorer, question: str, pairs: list[dict], more: dict | None = None) -> tuple[tuple[dict, float], tuple[dict, float]]:
+    """Two processes, one after the other, each from the start; `more` is for the second. The second is not started when the first one or the time since then
+    gives a reason to stop. Whatever is raised knows the figures of every process until then (`processes`)."""
+    first, earlier = ask(model, by, question, pairs), []
+    if "watched" in first[0]:
+        earlier = [processed(*first)]
+        kind, after, now = watch.trouble(earlier[0], by.limits.memory), earlier[0]["swap_after_bytes"], resources.swap_used()
+        if kind := kind or ("watching" if now is None else "swap" if now > after else None):
+            raise watch.Stopped(kind, watch.Ended(None, b"", 0.0, None, now, now, started=False), earlier)
+    try:
+        return first, ask(model, by, question, pairs, *([more] if more else []))
+    except watch.Stopped as error:
+        raise watch.Stopped(error.kind, error.ended, earlier) from None
+    except NotMeasurable as error:
+        error.processes = [*earlier, *getattr(error, "processes", [])]
+        raise
+
+
+def processed(said: dict, seconds: float) -> dict:
+    """`scores.process` of an answer of `ask`. What the worker did after its first scores counts as its own time as well; the checks are not timed."""
+    own = sum(said["seconds"].values()) + sum(said.get("warm", {}).get(k, 0) for k in ("tokenize", "score"))
+    return scores.process(said.get("watched", {}), seconds, own, said["about"]["peak_memory_bytes"])
 
 
 def _answer(raw: bytes, request: dict, synthetic: bool) -> dict:

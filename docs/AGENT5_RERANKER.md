@@ -5,7 +5,7 @@
 | Step | What | State |
 |---|---|---|
 | **7a** | this tool | **merged** into the Agent 5 branch ([#109](https://github.com/jansoganci/investment-agents/pull/109)). The audit found four faults, [corrected](#faults-the-audit-found); the final independent audit **passed** (2027-01-02) |
-| **7b-1** | the code that loads and runs the real models, and the test of the machine ([document](AGENT5_RERANKER_RUNTIME.md)) | **written, tested with stand-ins for the libraries**; proposed |
+| **7b-1** | the code that loads and runs the real models, and the test of the machine ([document](AGENT5_RERANKER_RUNTIME.md)) | **written, tested with stand-ins for the libraries**; proposed. An audit found three faults, [corrected](AGENT5_RERANKER_RUNTIME.md#faults-the-audit-found), a second look is PENDING |
 | 7b-2, 7b-3 | the environment, the download, a first run; the test of the machine on the Air with made-up texts | not started, not approved |
 | 7c | the real 265 candidates on the Air | not started, not approved |
 | 7d | audit and decision | not started |

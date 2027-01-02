@@ -71,7 +71,7 @@ class Model:
         assert STATE["inference"] and not self.training and {input_ids.device.type, attention_mask.device.type} == {"mps"}
         rows, self.calls = input_ids.rows, getattr(self, "calls", 0) + 1
         done(f"forward {len(rows)}x{len(rows[0])}")
-        fault = SETTINGS.get("fault") if self.calls == SETTINGS.get("at", 1) else None
+        fault = SETTINGS.get("fault") if self.calls == SETTINGS.get("at", 1) or SETTINGS.get("fault") == "backwards" else None
         if fault == "raises":
             raise RuntimeError("GİZLİMETİN")
         if fault == "memory":
@@ -98,7 +98,7 @@ class Model:
             scores.append([len(question & set(text)) / len(question) - len(text) / 1e5 + SETTINGS.get("shift", 0) * self.calls])
         scores = {"missing": lambda: scores[1:], "more": lambda: [*scores, [0.5]], "two_labels": lambda: [[*s, 0.0] for s in scores], "flat": lambda: [s[0] for s in scores],
                   "nan": lambda: [[float("nan")], *scores[1:]], "inf": lambda: [[float("inf")], *scores[1:]], "minus_inf": lambda: [[float("-inf")], *scores[1:]],
-                  "true": lambda: [[True], *scores[1:]]}.get(fault, lambda: scores)()
+                  "backwards": lambda: scores[::-1], "true": lambda: [[True], *scores[1:]]}.get(fault, lambda: scores)()
         kind = torch.long if fault == "other_precision" else self.weights[0].dtype
         return type("Output", (), {"logits": torch.Tensor(scores, kind, "cpu" if fault == "other_device" else "mps")})()
 

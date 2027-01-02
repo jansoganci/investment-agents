@@ -21,7 +21,8 @@ the Air** (owner's report, 2027-01-02): 35 of 48 known related posts in the firs
 ([#108](https://github.com/jansoganci/investment-agents/pull/108)), audited, **run on the Air** (owner's report, 2027-01-02): **no order passes** (best 41 of 48, 44 needed), today's order stays. The owner puts
 package 7 next. Its first step 7a, the [local reranker's tool](docs/AGENT5_RERANKER.md): **merged** there too
 ([#109](https://github.com/jansoganci/investment-agents/pull/109)); its final independent audit passed. Step 7b-1, the [code for the real models](docs/AGENT5_RERANKER_RUNTIME.md): **written, tested with stand-ins for the
-libraries, proposed** ([#110](https://github.com/jansoganci/investment-agents/pull/110)). **No package was installed, no model downloaded or run; the Air is not verified.** Next, on the owner's word: audit of 7b-1, then the installation (7b-2).
+libraries, proposed** ([#110](https://github.com/jansoganci/investment-agents/pull/110)). **No package was installed, no model downloaded or run; the Air is not verified.** An independent audit
+found three faults, corrected there; a second look is pending. Next, on the owner's word: the installation (7b-2).
 Steps 7b-2 to 7d and packages 3 to 6, 8 and 9 are not started. [Literature](docs/AGENT5_LITERATURE.md).
 
 Radar as a searchable archive (2026-12-30): `python -m shared.radar find` is **merged**, used by hand on the Air, **accepted by the owner and frozen**. Practice run: 86.8% found (estimate,

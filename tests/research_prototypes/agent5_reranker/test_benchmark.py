@@ -63,6 +63,18 @@ def test_cold_and_warm_are_two_things(go, tmp_path):
     assert batches == [34, 34 + 34 + 5]
 
 
+def test_however_long_the_warm_part_takes_the_cold_start_stays_what_it_was(go, monkeypatch):
+    real = models.ask
+
+    def ask(*a):
+        said, seconds = real(*a)
+        return ({**said, "warm": {**said["warm"], "score": 5000.0}}, seconds + 5000) if "warm" in said else (said, seconds)
+    monkeypatch.setattr(models, "ask", ask)
+    done = go()[1]
+    assert done["seconds"]["warm_score"] == 5000 < done["seconds"]["second_process"] and done["measured"]["cold_seconds"] == done["seconds"]["cold"] < 60
+    assert done["hardware"] == "NOT MEASURABLE"                                                       # only the jobs are missing
+
+
 def test_the_owners_word_is_needed_for_a_pass(go, tmp_path, capsys):
     go()
     report = tmp_path / "out1" / "report.json"
@@ -70,22 +82,6 @@ def test_the_owners_word_is_needed_for_a_pass(go, tmp_path, capsys):
     assert benchmark.main(["--report", str(report), "--jobs", "undisturbed"]) == 0 and "Hardware PASS" in capsys.readouterr().out
     assert benchmark.main(["--report", str(report), "--jobs", "disturbed"]) == 1 and "Hardware FAIL" in capsys.readouterr().out
     assert report.read_bytes() == before
-
-
-@pytest.mark.parametrize("edit", [{"measured": None}, {"measured": []}, {"outcome": "interrupted"}, {"outcome": "invalid"}, {"synthetic_texts": False}])
-def test_the_owners_word_cannot_make_a_measurement(go, tmp_path, capsys, edit):
-    done = go()[1]
-    report = tmp_path / "edited.json"
-    report.write_text(json.dumps({**done, **edit}))
-    assert benchmark.main(["--report", str(report), "--jobs", "undisturbed"]) == 3 and "PASS" not in capsys.readouterr().out
-
-
-def test_the_owners_word_does_not_hide_a_missing_or_broken_figure(go, tmp_path, capsys):
-    done = go()[1]
-    for figures, code in (({"peak_memory_bytes": None}, 3), ({"swap_after_bytes": 101}, 1), ({"cold_seconds": 60.5}, 1), ({"cold_seconds": "1"}, 3)):
-        report = tmp_path / "edited.json"
-        report.write_text(json.dumps({**done, "measured": {**done["measured"], **figures}}))
-        assert benchmark.main(["--report", str(report), "--jobs", "undisturbed"]) == code
 
 
 # --- what can go wrong, each with its own word

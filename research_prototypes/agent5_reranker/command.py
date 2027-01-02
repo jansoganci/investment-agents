@@ -23,6 +23,7 @@ from research_prototypes.agent5_replay import command as package1
 from research_prototypes.agent5_replay import inputs, replay
 from research_prototypes.agent5_replay.inputs import NotMeasurable
 from research_prototypes.agent5_reranker import models, scores, texts, watch
+from research_prototypes.agent5_reranker.worker import resources
 from research_prototypes.agent5_reranker.scores import FAIL, NOT_MEASURABLE, NOT_RUN, PASS
 
 USAGE = ("usage: python -m research_prototypes.agent5_reranker --db COPY --record FILE --practice-dir DIR --out NEW_DIR "
@@ -62,18 +63,18 @@ def _same_as_package_2(results: dict, before: dict) -> None:
 
 def _scored(model: models.Model, by: models.Scorer, question: str, pairs: list[dict], names: dict, days: dict, limit: int) -> tuple[dict, dict, list[float]]:
     """(scores, what is told about the run, seconds of both processes). Two processes, one after the other, each from the start."""
-    (one, cold), (two, again) = models.ask(model, by, question, pairs), models.ask(model, by, question, pairs)
+    (one, cold), (two, again) = models.twice(model, by, question, pairs)
     first, second = scores.checked(one["scores"], names), scores.checked(two["scores"], names)
     same = scores.compared(first, second, days, limit)
     told = {"repeat": same, "counters": one["counters"], "about": one["about"]}
-    if "watched" in one:                                       # over both processes: swap of the first before, of the second after
-        told["swap"] = {"swap_before_bytes": one["watched"]["swap_before_bytes"], "swap_after_bytes": two["watched"]["swap_after_bytes"]}
+    if not by.synthetic:
+        told["processes"] = [models.processed(one, cold), models.processed(two, again)]
     return first, told, [cold, again, *(one["seconds"][k] for k in ("load", "tokenize", "score"))]
 
 
 def _untouched(model: models.Model, synthetic: bool) -> dict:
     return {"name": NAMES[model.key], **model.named(), "synthetic": synthetic, "ranking": NOT_MEASURABLE, "quality": NOT_RUN, "hardware": NOT_RUN,
-            "eligible": NOT_MEASURABLE, "reason": None, "repeat": None, "counters": None, "about": None, "measured": None}
+            "eligible": NOT_MEASURABLE, "reason": None, "repeat": None, "counters": None, "about": None, "processes": None, "measured": None}
 
 
 def _model(model: models.Model, runtime, synthetic, question: str, pairs: list[dict], names: dict, days: dict, limit: int) -> tuple[dict | None, dict, dict | None]:
@@ -85,14 +86,16 @@ def _model(model: models.Model, runtime, synthetic, question: str, pairs: list[d
     except watch.Stopped as error:
         if error.kind == "interrupted":
             raise KeyboardInterrupt from None
-        return None, {**done, "reason": str(error), "measured": error.measured(), "hardware": scores.hardware(error.measured())}, None
+        return None, {**done, "reason": str(error), "processes": error.processes, "measured": error.measured(), "hardware": scores.hardware(error.measured())}, None
     except NotMeasurable as error:
-        return None, {**done, "reason": str(error)}, None
-    swap = told.pop("swap", {"swap_before_bytes": None, "swap_after_bytes": None})
+        known = getattr(error, "processes", None)
+        if known and scores.hardware(scores.together(known)) == FAIL:                     # it gave no order, but a limit was really broken
+            done |= {"measured": scores.together(known), "hardware": FAIL}
+        return None, {**done, "reason": str(error), "processes": known}, None
     seconds = {"cold": cold, "second_process": again, "load": load, "tokenize": tokenize, "score": score, "warm": None}
     done |= told
     if not by.synthetic:                                       # nobody can see from here whether the system's own jobs were disturbed: unknown is no pass
-        done["measured"] = {"cold_seconds": cold, "peak_memory_bytes": told["about"]["peak_memory_bytes"], **swap, "jobs_undisturbed": None, "model_bytes": sum((Path(by.folder) / f).stat().st_size for f in model.files)}
+        done["measured"] = {**scores.together(told["processes"]), "model_bytes": sum((Path(by.folder) / f).stat().st_size for f in model.files)}
         done["hardware"] = scores.hardware(done["measured"])
     if told["repeat"]["first_places_different"]:
         return None, {**done, "reason": f"two runs gave another order of the first {limit}"}, seconds
@@ -131,7 +134,7 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
         names = texts.references(met)
         pairs = texts.pairs(chosen, names)
         unchanged()
-        told, given, seconds, stopped = {}, {}, {}, False                   # from here on a model is asked: everything it stands on was looked at above
+        told, given, seconds, stopped, swap = {}, {}, {}, False, None                   # from here on a model is asked: everything it stands on was looked at above
         for key, model in models.MODELS.items():
             if key not in chosen_models:
                 told[key] = {**_untouched(model, False), "ranking": NOT_RUN, "eligible": NOT_RUN, "reason": "not asked for (--real-model)"}
@@ -139,7 +142,11 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
             if stopped:                                        # a machine that had to be protected once is left alone
                 told[key] = {**_untouched(model, False), "reason": "not started: the run before it was stopped"}
                 continue
+            if swap is not None and ((now := resources.swap_used()) is None or now > swap):
+                told[key], stopped = {**_untouched(model, False), "reason": "not started: swap grew, or could not be read, since the run before it"}, True
+                continue
             one, told[key], seconds[key] = _model(model, runtime, synthetic, record.question, pairs, names, days, limit)
+            swap = told[key]["processes"][-1]["swap_after_bytes"] if told[key]["processes"] else None
             stopped = (told[key]["reason"] or "").startswith("stopped: ")
             if one is not None:
                 given[key], found[key] = one, orders.best_first(one, days)
