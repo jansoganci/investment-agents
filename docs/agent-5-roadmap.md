@@ -4,8 +4,8 @@
 ([decisions](#decisions)).
 
 **Since then (2027-01-02):** package 1 passed on the Air ([result](AGENT5_REPLAY.md#result-on-the-air-2027-01-02)). Package 2 ran there and no order passed
-([result](AGENT5_ORDER.md#result-on-the-air-2027-01-02)), so the condition of package 7 is met. The owner puts **package 7 before packages 3 and 4**; its first part, [7a](AGENT5_RERANKER.md), is written and
-tested on made-up data only. The text below is the accepted plan, unchanged.
+([result](AGENT5_ORDER.md#result-on-the-air-2027-01-02)), so the condition of package 7 is met. The owner puts **package 7 before packages 3 and 4**; its first part, [7a](AGENT5_RERANKER.md), is merged and
+audited; the second, [7b-1](AGENT5_RERANKER_RUNTIME.md), is code for the real models, tested with stand-ins only. No model was downloaded or run. The text below is the accepted plan, unchanged.
 
 ## Decision in short
 

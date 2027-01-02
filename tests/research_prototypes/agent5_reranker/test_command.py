@@ -24,6 +24,8 @@ from tests.interpretation.test_interpretation import plan, read
 from tests.radar.helpers import article
 from tests.research_prototypes.agent5_order.test_agent5_order import only_related
 from tests.research_prototypes.agent5_replay.test_agent5_replay import LIMIT, QUESTION, SECRETS, World, mark, small, world  # noqa: F401 — fixtures
+from research_prototypes.agent5_reranker.worker import backend, resources, worker
+from tests.research_prototypes.agent5_reranker.fake_runtime import config_of
 from tests.research_prototypes.agent5_reranker.fake_worker import install
 
 FOLDER = config.ROOT / "research_prototypes" / "agent5_reranker"
@@ -50,6 +52,8 @@ def go(world, capsys):  # noqa: F811
         out = world.files / f"rerank{n}"
         if settings is not None:
             changed["synthetic_worker"] = install(world.files / f"worker{n}.py", **settings)
+        if "runtime" in changed:
+            changed.setdefault("real_model", "E,F")                                                # since 7b-1 a real run has to be asked for by name
         code = command.main(arguments(world, out, **changed))
         said = capsys.readouterr()
         return code, json.loads((out / "report.json").read_text()) if out.is_dir() else None, said.out + said.err + written(out)
@@ -310,7 +314,7 @@ def runtime(world, monkeypatch):  # noqa: F811
         place = folder / "models" / key
         place.mkdir(parents=True)
         for name in model.files:
-            (place / name).write_bytes(f"{key} {name}".encode())
+            (place / name).write_bytes(f"{key} {name}".encode() if name != "config.json" else config_of(key))
         sums = {name: "sha256:" + hashlib.sha256((place / name).read_bytes()).hexdigest() if wanted.startswith("sha256") else
                 "git:" + subprocess.run(["git", "hash-object", str(place / name)], capture_output=True, text=True, check=True).stdout.strip()
                 for name, wanted in model.files.items()}
@@ -318,9 +322,23 @@ def runtime(world, monkeypatch):  # noqa: F811
     return folder
 
 
-def test_with_the_right_files_the_real_worker_says_that_no_model_is_built_in(go, runtime):
+@pytest.fixture
+def calm(monkeypatch):
+    """These two tests are about answers, not about this machine: they must end alike where the system shows neither swap nor footprints. What the
+    system really says is tested in test_watch.py."""
+    monkeypatch.setattr(resources, "swap_used", lambda: 0)
+    monkeypatch.setattr(resources, "footprint", lambda pid=None: (1, 1))
+
+
+def test_with_the_right_files_but_no_libraries_the_real_worker_says_so(go, runtime, calm):
+    """Until 7b-1 it said `backend_not_built`. This Python has neither torch nor transformers; on another machine than the Air's kind that is said first."""
+    try:
+        backend._machine()
+        word = "runtime_missing"
+    except worker.Problem as problem:
+        word = problem.code
     code, done, _ = go(runtime=runtime)
-    assert code == 3 and {m["reason"] for m in done["models"].values()} == {"the worker refused: backend_not_built"}
+    assert code == 3 and {m["reason"] for m in done["models"].values()} == {f"the worker refused: {word}"}
 
 
 @pytest.mark.parametrize("damage, words", [
@@ -333,7 +351,7 @@ def test_other_files_are_refused_before_anything_starts(go, runtime, nobody_aske
     assert words in go(runtime=runtime)[1]["models"]["E"]["reason"]
 
 
-def test_a_synthetic_worker_cannot_answer_for_a_real_model(world, go, runtime, monkeypatch):  # noqa: F811
+def test_a_synthetic_worker_cannot_answer_for_a_real_model(world, go, runtime, calm, monkeypatch):  # noqa: F811
     monkeypatch.setattr(models, "WORKER", install(world.files / "posing.py"))
     done = go(runtime=runtime)[1]
     assert {m["reason"] for m in done["models"].values()} == {"the answer comes from a synthetic worker"}
@@ -459,14 +477,16 @@ def imported(path):
         if isinstance(node, ast.Import):
             yield from (a.name for a in node.names)
         elif isinstance(node, ast.ImportFrom):
-            yield node.module
+            yield node.module or "."
 
 
 def test_the_project_needs_no_model_library_and_the_worker_nothing_of_the_project():
     heavy = {"torch", "transformers", "tokenizers", "sentence_transformers", "onnxruntime", "mlx", "numpy", "huggingface_hub", "requests", "httpx", "urllib", "socket"}
-    for path in FOLDER.rglob("*.py"):
-        assert not heavy & {name.split(".")[0] for name in imported(path)}, path.name
-    assert set(imported(FOLDER / "worker" / "worker.py")) <= set(sys.stdlib_module_names) | {"__future__"}
+    for path in FOLDER.rglob("*.py"):                                                              # backend.py runs in the worker's own environment (7b-1)
+        assert heavy & {name.split(".")[0] for name in imported(path)} == ({"torch", "transformers"} if path.name == "backend.py" else set()), path.name
+    beside = {".", "worker", "backend", "resources", "torch", "transformers"}
+    for path in (FOLDER / "worker").rglob("*.py"):
+        assert set(imported(path)) <= set(sys.stdlib_module_names) | {"__future__"} | beside, path.name
     assert not [p for p in FOLDER.rglob("*.py") if "fake" in p.read_text().casefold()]                # the stand-in lives with the tests
     for part in ("agents", "shared"):
         assert not [p for p in (config.ROOT / part).rglob("*.py") if "agent5_reranker" in p.read_text()]

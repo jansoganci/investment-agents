@@ -1,11 +1,11 @@
-"""Would a small local model order the same candidates better? (docs/AGENT5_RERANKER.md, package 7a of docs/agent-5-roadmap.md)
+"""Would a small local model order the same candidates better? (docs/AGENT5_RERANKER.md, package 7 of docs/agent-5-roadmap.md)
 
     python -m research_prototypes.agent5_reranker --db COPY --record FILE --practice-dir DIR --out NEW_DIR
-        [--order-report FILE] [--runtime DIR | --synthetic-worker FILE]
+        [--order-report FILE] [--runtime DIR --real-model E|F|E,F | --synthetic-worker FILE]
 
 Packages 1 and 2 run first, with their own code, and what they refuse is refused here. --order-report is package 2's report.json, to hold this run
-against it. --runtime is the folder of the models (package 7b); without it no model is scored. --synthetic-worker is for tests: its scores
-are made up, every line says so and they never count. Nothing is downloaded and nothing in Agent 5 changes.
+against it. --runtime is the folder of the models and --real-model says which of them may run: both are needed, and without them no model is
+scored. --synthetic-worker is for tests: its scores are made up, every line says so and they never count. Nothing is downloaded and nothing in Agent 5 changes.
 Ends with 0 a real model passes everything, 1 none does, 2 refused or wrong usage, 3 NOT MEASURABLE, which a synthetic run always is."""
 
 from __future__ import annotations
@@ -22,12 +22,14 @@ from research_prototypes.agent5_order import orders
 from research_prototypes.agent5_replay import command as package1
 from research_prototypes.agent5_replay import inputs, replay
 from research_prototypes.agent5_replay.inputs import NotMeasurable
-from research_prototypes.agent5_reranker import models, scores, texts
+from research_prototypes.agent5_reranker import models, scores, texts, watch
+from research_prototypes.agent5_reranker.worker import resources
 from research_prototypes.agent5_reranker.scores import FAIL, NOT_MEASURABLE, NOT_RUN, PASS
 
 USAGE = ("usage: python -m research_prototypes.agent5_reranker --db COPY --record FILE --practice-dir DIR --out NEW_DIR "
-         "[--order-report FILE] [--runtime DIR | --synthetic-worker FILE]")
-MORE_FLAGS = ("--order-report", "--runtime", "--synthetic-worker")
+         "[--order-report FILE] [--runtime DIR --real-model E|F|E,F | --synthetic-worker FILE]")
+MORE_FLAGS = ("--order-report", "--runtime", "--real-model", "--synthetic-worker")
+CHOICES = {"E": ("E",), "F": ("F",), "E,F": ("E", "F")}
 NAMES = {**orders.METHODS, "E": "ModernBERT-TR reranker", "F": "BGE reranker v2 m3"}
 
 
@@ -61,34 +63,47 @@ def _same_as_package_2(results: dict, before: dict) -> None:
 
 def _scored(model: models.Model, by: models.Scorer, question: str, pairs: list[dict], names: dict, days: dict, limit: int) -> tuple[dict, dict, list[float]]:
     """(scores, what is told about the run, seconds of both processes). Two processes, one after the other, each from the start."""
-    (one, cold), (two, again) = models.ask(model, by, question, pairs), models.ask(model, by, question, pairs)
+    (one, cold), (two, again) = models.twice(model, by, question, pairs)
     first, second = scores.checked(one["scores"], names), scores.checked(two["scores"], names)
     same = scores.compared(first, second, days, limit)
     told = {"repeat": same, "counters": one["counters"], "about": one["about"]}
+    if not by.synthetic:
+        told["processes"] = [models.processed(one, cold), models.processed(two, again)]
     return first, told, [cold, again, *(one["seconds"][k] for k in ("load", "tokenize", "score"))]
+
+
+def _untouched(model: models.Model, synthetic: bool) -> dict:
+    return {"name": NAMES[model.key], **model.named(), "synthetic": synthetic, "ranking": NOT_MEASURABLE, "quality": NOT_RUN, "hardware": NOT_RUN,
+            "eligible": NOT_MEASURABLE, "reason": None, "repeat": None, "counters": None, "about": None, "processes": None, "measured": None}
 
 
 def _model(model: models.Model, runtime, synthetic, question: str, pairs: list[dict], names: dict, days: dict, limit: int) -> tuple[dict | None, dict, dict | None]:
     """(scores or None, the part of the report, its seconds). A fault of one model says nothing about the other and never gives half an order."""
-    done = {"name": NAMES[model.key], **model.named(), "synthetic": synthetic is not None, "ranking": NOT_MEASURABLE, "quality": NOT_RUN, "hardware": NOT_RUN,
-            "eligible": NOT_MEASURABLE, "reason": None, "repeat": None, "counters": None, "about": None, "measured": None}
+    done = _untouched(model, synthetic is not None)
     try:
         by = models.scorer(model, runtime, synthetic)
         found, told, (cold, again, load, tokenize, score) = _scored(model, by, question, pairs, names, days, limit)
+    except watch.Stopped as error:
+        if error.kind == "interrupted":
+            raise KeyboardInterrupt from None
+        return None, {**done, "reason": str(error), "processes": error.processes, "measured": error.measured(), "hardware": scores.hardware(error.measured())}, None
     except NotMeasurable as error:
-        return None, {**done, "reason": str(error)}, None
+        known = getattr(error, "processes", None)
+        if known and scores.hardware(scores.together(known)) == FAIL:                     # it gave no order, but a limit was really broken
+            done |= {"measured": scores.together(known), "hardware": FAIL}
+        return None, {**done, "reason": str(error), "processes": known}, None
     seconds = {"cold": cold, "second_process": again, "load": load, "tokenize": tokenize, "score": score, "warm": None}
     done |= told
-    if not by.synthetic:                                       # swap, warm time and the system's own jobs are measured in package 7b: missing is no pass
-        done["measured"] = {"cold_seconds": cold, "peak_memory_bytes": told["about"]["peak_memory_bytes"], "swap_before_bytes": None, "swap_after_bytes": None,
-                            "jobs_undisturbed": None, "model_bytes": sum((Path(by.folder) / f).stat().st_size for f in model.files)}
+    if not by.synthetic:                                       # nobody can see from here whether the system's own jobs were disturbed: unknown is no pass
+        done["measured"] = {**scores.together(told["processes"]), "model_bytes": sum((Path(by.folder) / f).stat().st_size for f in model.files)}
         done["hardware"] = scores.hardware(done["measured"])
     if told["repeat"]["first_places_different"]:
         return None, {**done, "reason": f"two runs gave another order of the first {limit}"}, seconds
     return found, {**done, "ranking": PASS}, seconds
 
 
-def work(db: Path, record_file: Path, practice: Path, order_report: Path | None, runtime: Path | None, synthetic: Path | None) -> dict:
+def work(db: Path, record_file: Path, practice: Path, order_report: Path | None, runtime: Path | None, synthetic: Path | None,
+         chosen_models: tuple = ("E", "F")) -> dict:
     """The whole report. `results` holds everything that must be the same in every run with the same scores; seconds stand apart."""
     started = perf_counter()
     report_print = inputs.fingerprint(order_report) if order_report else None
@@ -119,9 +134,20 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
         names = texts.references(met)
         pairs = texts.pairs(chosen, names)
         unchanged()
-        told, given, seconds = {}, {}, {}                      # from here on a model is asked: everything it stands on was looked at above
+        told, given, seconds, stopped, swap = {}, {}, {}, False, None                   # from here on a model is asked: everything it stands on was looked at above
         for key, model in models.MODELS.items():
+            if key not in chosen_models:
+                told[key] = {**_untouched(model, False), "ranking": NOT_RUN, "eligible": NOT_RUN, "reason": "not asked for (--real-model)"}
+                continue
+            if stopped:                                        # a machine that had to be protected once is left alone
+                told[key] = {**_untouched(model, False), "reason": "not started: the run before it was stopped"}
+                continue
+            if swap is not None and ((now := resources.swap_used()) is None or now > swap):
+                told[key], stopped = {**_untouched(model, False), "reason": "not started: swap grew, or could not be read, since the run before it"}, True
+                continue
             one, told[key], seconds[key] = _model(model, runtime, synthetic, record.question, pairs, names, days, limit)
+            swap = told[key]["processes"][-1]["swap_after_bytes"] if told[key]["processes"] else None
+            stopped = (told[key]["reason"] or "").startswith("stopped: ")
             if one is not None:
                 given[key], found[key] = one, orders.best_first(one, days)
                 orders.same_posts(key, found[key], met)
@@ -135,11 +161,11 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
     for key in given:
         told[key]["quality"] = results["methods"][key]["verdict"]
         told[key]["eligible"] = scores.eligible(told[key]["synthetic"], done["package_2"]["same_as_its_report"], PASS, told[key]["quality"], told[key]["hardware"])
-    states = [told[key]["eligible"] for key in told]
+    states = [told[key]["eligible"] for key in chosen_models]
     verdict = PASS if PASS in states else FAIL if set(states) == {FAIL} else NOT_MEASURABLE
     # the simplest that passes, as in package 2: one of its four orders goes before any model
     best = before["recommended"] if before["verdict"] == PASS else next((k for k in told if told[k]["eligible"] == PASS), orders.BASE)
-    reason = {PASS: None, FAIL: "no model passes both quality and machine"}.get(
+    reason = {PASS: None, FAIL: "no model that was asked for passes both quality and machine"}.get(
         verdict, "synthetic scores never count" if synthetic else "no model has every part measured and passed")
     return {**done, "verdict": verdict, "reason": reason, "recommended": best, "models": told, "texts": texts.count(chosen, archive.posts), "results": results,
             "results_sha256": _sha(results), "runtime_seconds": {"models": seconds, "all": round(perf_counter() - started, 3)}}
@@ -192,7 +218,8 @@ def text(done: dict) -> str:
 def _arguments(argv: list[str]) -> dict | None:
     given = dict(zip(argv[::2], argv[1::2]))
     known = len(argv) == 2 * len(given) and set(package1.FLAGS) <= set(given) <= {*package1.FLAGS, *MORE_FLAGS}
-    return given if known and all(v and not v.startswith("--") for v in given.values()) and not {"--runtime", "--synthetic-worker"} <= set(given) else None
+    return given if known and all(v and not v.startswith("--") for v in given.values()) and not {"--runtime", "--synthetic-worker"} <= set(given) and (
+        ("--runtime" in given) == ("--real-model" in given)) and given.get("--real-model", "E") in CHOICES else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Refused: {error}. Nothing was written.")
         return 2
     try:
-        done = work(db, record_file, practice, report, runtime, synthetic)
+        with watch.interruptible():
+            done = work(db, record_file, practice, report, runtime, synthetic, CHOICES[given.get("--real-model", "E,F")])
         files = {"report.json": json.dumps(done, ensure_ascii=False, indent=1) + "\n", "report.txt": text(done)}
         out.mkdir(mode=0o700)                        # fails if it appeared in the meantime
         for name, content in files.items():
@@ -222,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
                 file.write(content)
     except Exception as error:  # noqa: BLE001 — an unforeseen message or traceback could repeat a post or a search
         print(f"Stopped by an unforeseen {type(error).__name__}. There is no report.")
+        return 3
+    except KeyboardInterrupt:
+        print("Interrupted. There is no report.")
         return 3
     print(files["report.txt"], end="")
     return package1.ENDS[done["verdict"]]

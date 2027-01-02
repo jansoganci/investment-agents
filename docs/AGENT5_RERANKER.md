@@ -4,8 +4,9 @@
 
 | Step | What | State |
 |---|---|---|
-| **7a** | this tool | **written, tested on made-up data.** An independent audit (2027-01-02) found four faults; [corrected](#faults-the-audit-found), a second look is PENDING |
-| 7b | an environment of its own, the download, a test of the machine with made-up texts | not started, not approved |
+| **7a** | this tool | **merged** into the Agent 5 branch ([#109](https://github.com/jansoganci/investment-agents/pull/109)). The audit found four faults, [corrected](#faults-the-audit-found); the final independent audit **passed** (2027-01-02) |
+| **7b-1** | the code that loads and runs the real models, and the test of the machine ([document](AGENT5_RERANKER_RUNTIME.md)) | **written, tested with stand-ins for the libraries**; proposed. An audit found three faults, [corrected](AGENT5_RERANKER_RUNTIME.md#faults-the-audit-found), a second look is PENDING |
+| 7b-2, 7b-3 | the environment, the download, a first run; the test of the machine on the Air with made-up texts | not started, not approved |
 | 7c | the real 265 candidates on the Air | not started, not approved |
 | 7d | audit and decision | not started |
 
@@ -20,14 +21,15 @@ It removes no post, calls none unrelated, sets no threshold, searches nothing, j
 
 ```bash
 uv run python -m research_prototypes.agent5_reranker --db COPY --record FILE --practice-dir DIR --out NEW_DIR \
-  [--order-report FILE] [--runtime DIR | --synthetic-worker FILE]
+  [--order-report FILE] [--runtime DIR --real-model E|F|E,F | --synthetic-worker FILE]
 ```
 
 | Input | What it is |
 |---|---|
 | the first four | as in [package 1](AGENT5_REPLAY.md), with the same refusals |
 | `--order-report` | package 2's `report.json`. Its `results` must fit its own `results_sha256`, and this run must have the same inputs and the same results. Without it nothing can pass |
-| `--runtime` | the folder package 7b will make: `env/bin/python`, `models/E/`, `models/F/`. Without it no model is scored, and the report says so |
+| `--runtime` | the folder package 7b-2 will make: `env/bin/python`, `models/E/`, `models/F/`. Without it no model is scored, and the report says so |
+| `--real-model` | which model may really run. Needed with `--runtime` and refused without it. A model that is not named is NOT RUN and not judged |
 | `--synthetic-worker` | **tests only:** a script that makes scores up |
 
 ## The way of a run
@@ -50,6 +52,7 @@ package 2's command (it runs package 1 first) ── not reproduced → stop
 | `models.py` | the two pinned models, their files, starting the worker, checking its answer |
 | `scores.py` | scores to an order, the figures package 2 does not have, verdicts |
 | `worker/worker.py` | the other process. Standard library only, nothing of the project |
+| `worker/backend.py`, `worker/resources.py`, `watch.py`, `benchmark.py`, `samples.py` | package 7b-1, [described apart](AGENT5_RERANKER_RUNTIME.md) |
 
 Packages 1 and 2 are used as they are. One thing changed there: `orders.measure` takes the names of the methods as a last, optional argument. Its results are the same to the letter (tested against a checksum
 made before the change).
@@ -77,7 +80,7 @@ Fixed before any result; the same for both models.
 - **Not given:** Eye's sentence, address, source, day, rank, number of searches, labels, earlier results. The post's id is replaced by a made-up name.
 
 **512 tokens** is the limit for question, title, text and special tokens together; 900 characters do not promise that. When it is too much, the text loses what stands furthest from the matching part. Question and title are
-never shortened: if they alone are too long, the model is refused. The report counts shortened texts and those whose matching part was cut. The real tokenizer comes in 7b and must count through the same function.
+never shortened: if they alone are too long, the model is refused. The report counts shortened texts and those whose matching part was cut. The real tokenizer counts through the same function.
 
 ## Worker protocol
 
@@ -94,12 +97,13 @@ One JSON request on stdin, one JSON answer on stdout; no text touches the disk.
 | `synthetic`, `model` | who answered; both must be what was asked for |
 | `scores` | `ref` and `score`, one for every candidate |
 | `counters`, `seconds` | documents, batch size, tokens, longest input, shortened, matching part cut; load, tokenize, score |
-| `about` | versions, peak memory |
+| `about` | versions, peak memory; of a real model also device, precision and its own figures of time and memory |
+| `warm`, `checks` | only if a real model was asked for them (`run`), which the test of the machine does |
 | or `error` | one of a few fixed words |
 
 - **Every batch is counted by itself:** one finite number for each of its texts, or `wrong_scores` at that batch and nothing more is asked. In the sum, one score too few in one batch and one too many
   in the next would fit and belong to other texts.
-- **Any fault leaves that model without an order:** a score that is missing, extra, double, not a number, NaN, infinite or `true`; an answer that cannot be read; a crash; more than 600 seconds. No half order, no
+- **Any fault leaves that model without an order:** a score that is missing, extra, double, not a number, NaN, infinite or `true`; an answer that cannot be read; a crash; more time than allowed (600 seconds for the made-up worker, [300 for a real one](AGENT5_RERANKER_RUNTIME.md#stopping)). No half order, no
   second try, nothing in its place. The other model goes on.
 - Equal scores: newer day, then higher id. Scores are not rounded and only compared within one model.
 - **Twice, in two processes.** The report tells differences of scores, places, and members and places of the first 100. Another order in the first 100 is NOT MEASURABLE.
@@ -136,7 +140,9 @@ If none is eligible, today's order stays. A pass is a reason to try the order in
 many posts two orders share in the first 100; and **pairs**: of all pairs of one related and one unrelated candidate, the share in which the related one stands higher in the final order. Equal scores get no half point, because the order decides
 them too; such pairs are counted. Without both kinds there is no percentage.
 
-## Measuring the machine (7b)
+## Measuring the machine
+
+How each figure is taken and when a run is stopped: [7b-1](AGENT5_RERANKER_RUNTIME.md#measuring-the-machine).
 
 Limits: 60 seconds **with loading**, 2 GB (2,000,000,000 bytes), no growth of swap, no scheduled job disturbed. Until every figure is there, hardware cannot pass.
 
@@ -145,12 +151,12 @@ count as missing: never PASS. If another, valid figure breaks its limit, that is
 
 | Figure | How |
 |---|---|
-| Cold start | from starting the process to its end, as the tool measures it. The files were just read for their checksums, so they may lie in the system's cache: 7b also measures without that |
-| Warm | a second pass in one process, in 7b only; `null` here |
+| Cold start | from starting the process to its end, as the tool measures it. The files were just read for their checksums, so they may lie in the system's cache |
+| Warm | a second pass in one process, in the test of the machine only |
 | Load, tokenize, score; batch size, texts, tokens, shortened | from the worker |
-| Peak memory | the **peak physical footprint** of the worker, as `/usr/bin/time -l` prints it. On Apple silicon processor and graphics share one memory, so the figure of PyTorch's MPS allocator is shown beside it and **never added**. 7b has to check first that the footprint does hold the MPS memory |
+| Peak memory | the **peak physical footprint** of the worker, as `/usr/bin/time -l` prints it. On Apple silicon processor and graphics share one memory, so the figure of PyTorch's MPS allocator is shown beside it and **never added**. If the footprint is smaller than what MPS alone holds, there is no figure |
 | Process, added, system | the worker is a process of its own, so its whole footprint is what is added. Free memory of the system is not used: it moves with everything else |
-| Swap | `sysctl vm.swapusage` before and after, and over an idle stretch of the same length before. If it grows while idle too, the run cannot be judged |
+| Swap | `sysctl vm.swapusage` before and after. The test of the machine first watches it for a minute while nothing runs; if it grows then, nothing is started |
 | Jobs | the run log of Hermes for the time of the run |
 | Disk, versions, revision, precision, device | files and worker |
 
@@ -159,14 +165,14 @@ count as missing: never PASS. If another, valid figure breaks its limit, that is
 - Only the given copy is read; the system's database is refused. All inputs are checked by checksum before the first score and at the end; a change ends in NOT MEASURABLE.
 - The report holds post ids, counts, ranks, times, versions and checksums: no text, title, address, question, search or path. Its folder is new, outside every repository, and readable by its owner only.
 - The worker gets an environment of its own with none of our variables, and its stderr is thrown away. Errors are fixed words.
-- **Network:** libraries are told to stay offline and to send no telemetry, and Python in the worker refuses connections and name lookups. This is **not** a wall of the operating system: compiled code could go round it. Whether 7b
-  needs one is open.
+- **Network:** libraries are told to stay offline and to send no telemetry, and Python in the worker refuses connections and name lookups. This is **not** a wall of the operating system: compiled code could go round it. Whether a
+  real run needs one is open.
 - Nothing downloads, and nothing allows code from a model's repository.
 
 ## Tested, and not
 
 - **Tested on made-up posts:** texts, tokens, scores, verdicts, every fault of a worker, privacy, and the whole command as a process with 265 candidates from ten searches.
-- **Not tested:** any real model, tokenizer, MPS, time, memory, the real 265 candidates. The worker has no model built in: with the right files it answers `backend_not_built`.
+- **Not tested:** any real model, tokenizer, MPS, time, memory, the real 265 candidates. Since 7b-1 the worker has both models built in, tested with stand-ins for the libraries only.
 
 ## Faults the audit found
 
@@ -190,10 +196,10 @@ No earlier result is touched: only made-up scores had been used.
 - One window can miss a second development in the same bulletin. That is the price of equal chances.
 - Whether sorting, reading or the answer would be better is not asked here; it belongs to package 9.
 
-## Next: 7b and 7c, each on the owner's word
+## Next: 7b-2, 7b-3 and 7c, each on the owner's word
 
-1. **7b:** an environment and the pinned files in a folder outside the repository; the model built into the worker, with tests; the publisher's example as a check (F: −8.19 and 5.26); then time and memory on the Air with
-   made-up texts, at an hour without scheduled jobs. If F needs more than 2 GB there, its hardware is FAIL.
+1. **7b-2, 7b-3:** the environment and the pinned files in a folder outside the repository, then time and memory on the Air with made-up texts, at an hour without scheduled jobs
+   ([commands](AGENT5_RERANKER_RUNTIME.md#installation-and-first-run-future-each-needs-approval)). If F needs more than 2 GB there, its hardware is FAIL.
 2. **7c:** the real run, for reference only:
 
    ```bash
@@ -203,7 +209,7 @@ No earlier result is touched: only made-up scores had been used.
      --record ~/radar-trials/agent5-coal.json \
      --practice-dir ~/radar-trials/search-practice \
      --order-report ~/radar-trials/agent5-order-report/report.json \
-     --runtime ~/radar-trials/reranker-runtime \
+     --runtime ~/radar-trials/reranker-runtime --real-model E,F \
      --out ~/radar-trials/agent5-reranker-report
    ```
 

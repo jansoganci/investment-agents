@@ -80,18 +80,65 @@ FIGURES = {"cold_seconds": lambda v: _whole(v, 1) or isinstance(v, float) and ma
            "swap_before_bytes": lambda v: _whole(v, 0), "swap_after_bytes": lambda v: _whole(v, 0), "jobs_undisturbed": lambda v: isinstance(v, bool)}
 
 
+# what is kept of one process. "outside" is the watcher's word, "own" the worker's. Both read the same counter of macOS at other moments
+PROCESS = ("state", "seconds", "own_seconds", "seconds_apart", "outside_peak_bytes", "own_peak_bytes", "peak_bytes_apart", "swap_before_bytes", "swap_after_bytes",
+           "swap_rise_bytes")
+
+
+def limits() -> dict:
+    return {"seconds": MAX_SECONDS, "memory_bytes": MAX_MEMORY}
+
+
+def process(watched: dict, seconds: float, own_seconds: float | None = None, own_peak: int | None = None) -> dict:
+    """One process, with the worker's figures beside the watcher's. `watched`: `watch.Ended.figures`, or less when something was not seen."""
+    outside = watched.get("outside_peak_bytes")
+    return {"state": watched.get("state"), "seconds": seconds, "own_seconds": own_seconds, "seconds_apart": None if own_seconds is None else seconds - own_seconds,
+            "outside_peak_bytes": outside, "own_peak_bytes": own_peak, "peak_bytes_apart": outside - own_peak if _whole(outside, 1) and _whole(own_peak, 1) else None,
+            **{name: watched.get(name) for name in ("swap_before_bytes", "swap_after_bytes", "swap_rise_bytes")}}
+
+
+def swap_rise(processes: list[dict]) -> int | None:
+    """The largest growth of swap that was seen: inside a process, from its start to its end, and from its end to the start of the next one. 0 only when
+    every figure is there and none is higher than one before it; None when none grew but one is missing."""
+    rises, last = [], None
+    for n, one in enumerate(processes):
+        before, after, rise = (one.get(k) if _whole(one.get(k), 0) else None for k in ("swap_before_bytes", "swap_after_bytes", "swap_rise_bytes"))
+        rises += [rise, None if None in (before, after) else after - before]
+        if n:
+            rises.append(None if None in (last, before) else before - last)
+        last = after
+    top = max((r for r in rises if r is not None), default=0)
+    return top if top > 0 else None if None in rises or not rises else 0
+
+
+def together(processes: list[dict]) -> dict:
+    """The figures for `hardware` from all processes of a run. Memory: the highest of all valid peaks, **never a sum**, because the watcher and the worker look at
+    the same memory. A missing figure leaves a gap, unless another one already breaks the limit: that stays true whatever the missing one was. A process that
+    did not end has no word of its own, so a run with one never has every figure."""
+    first = processes[0] if processes else {}
+    whole = first.get("state") not in ("stopped", "crashed", "not started")               # else its seconds are only the least it would have taken
+    peaks = [one.get(k) if _whole(one.get(k), 1) else None for one in processes for k in ("outside_peak_bytes", "own_peak_bytes")]
+    peak, cold = max((p for p in peaks if p is not None), default=None), first.get("seconds") if FIGURES["cold_seconds"](first.get("seconds")) else None
+    return {"cold_seconds": cold if cold is not None and (whole or cold > MAX_SECONDS) else None,
+            "peak_memory_bytes": peak if peak is not None and (None not in peaks or peak > MAX_MEMORY) else None,
+            "swap_before_bytes": first.get("swap_before_bytes"), "swap_after_bytes": processes[-1].get("swap_after_bytes") if processes else None,
+            "swap_rise_bytes": swap_rise(processes), "jobs_undisturbed": None}
+
+
 def hardware(measured: dict | None) -> str:
     """`measured`: a value for each of FIGURES. What is no possible measurement (NaN, infinite, negative, another type) counts as missing. One limit that
-    is really broken is enough to fail; a figure that is missing is never a pass."""
+    is really broken is enough to fail; a figure that is missing is never a pass. `together` adds `swap_rise_bytes`, which then must be 0."""
     if measured is None:
         return NOT_RUN
     if not isinstance(measured, dict):
         return NOT_MEASURABLE
+    rise = measured.get("swap_rise_bytes", 0)
+    rise = rise if _whole(rise, 0) else None
     seconds, memory, before, after, calm = (v if (v := measured.get(name)) is not None and real(v) else None for name, real in FIGURES.items())
     if (seconds is not None and seconds > MAX_SECONDS or memory is not None and memory > MAX_MEMORY
-            or None not in (before, after) and after > before or calm is False):
+            or None not in (before, after) and after > before or rise is not None and rise > 0 or calm is False):
         return FAIL
-    return NOT_MEASURABLE if None in (seconds, memory, before, after, calm) else PASS
+    return NOT_MEASURABLE if None in (seconds, memory, before, after, rise, calm) else PASS
 
 
 def eligible(synthetic: bool, history: str, ranking: str, quality: str, machine: str) -> str:
