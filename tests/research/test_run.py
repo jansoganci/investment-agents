@@ -15,12 +15,13 @@ from .helpers import article, company_tag
 from .test_health_tailwind import add_prices, rising
 
 TODAY = clock.today_local()
+EVENT_DAY = (date.fromisoformat(TODAY) - timedelta(days=10)).isoformat()      # fresh on any day: an important positive counts for 90 days
 URL = "https://news.example/nvda-contract"
 POST = "NVIDIA yeni bir büyük veri merkezi sözleşmesi imzaladı. Şirket yıl sonu beklentisini yükseltti."
 QUOTE = "Şirket yıl sonu beklentisini yükseltti."
 PAGE = "NVIDIA signed a large new data center contract with a major cloud customer."
 NEWS = {"story": "Nvidia designs chips for AI. It earns mostly from selling them to data centers.",
-        "events": [{"summary": "A large new data center contract.", "date": "2026-10-01", "source_url": URL,
+        "events": [{"summary": "A large new data center contract.", "date": EVENT_DAY, "source_url": URL,
                     "quote": "signed a large new data center contract", "scope": "company_specific",
                     "class": "important_positive", "serious_type": None}],
         "commodity_links": [{"commodity": "copper", "role": "user", "source_url": URL}]}
