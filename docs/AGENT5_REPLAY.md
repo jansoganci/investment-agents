@@ -1,8 +1,7 @@
 # Agent 5: offline replay (package 1)
 
-2027-01-02 · **Written and tested on made-up data. Not run on the real record: the check on the Air is PENDING.** A first independent audit found six damaged inputs that
-passed; they are [refused now](#what-must-fit-together), and the audit of that correction is PENDING. Package 1 of the
-[roadmap](agent-5-roadmap.md#1-offline-replay).
+2027-01-02 · **Merged into the Agent 5 branch ([#107](https://github.com/jansoganci/investment-agents/pull/107)), audited independently, and passed on the Air** ([result](#result-on-the-air-2027-01-02),
+owner's report). Package 1 of the [roadmap](agent-5-roadmap.md#1-offline-replay). A first audit found six damaged inputs that passed; they are [refused now](#what-must-fit-together).
 
 It runs the searches of the recorded coal question again, on the same copy of the database, and asks no model. First it must reproduce the recorded run exactly. Only then does it say
 what became of every post known to be related, and where the lost ones stood.
@@ -81,9 +80,28 @@ PASS says that the replay can be trusted. It says nothing about how good Agent 5
 
 It uses `find` as it is now. If `find`, or the version of SQLite, orders equal posts differently one day, the replay fails instead of giving other numbers; the report names the SQLite version.
 
-## On the Air (PENDING, each run on the owner's word)
+## Result on the Air, 2027-01-02
 
-The names of the copy and of the trial folder were not checked from here. The branch goes into a folder of its own; `DATA_DIR` is **not** set to the copy's folder, or the copy counts as the
+Hermes's report, given by the owner; the files were not read here. **PASS**, exit 0, 1.153 seconds, no model call, the checksums of all five inputs unchanged. The labels are **PROVISIONAL**: 109 posts
+marked, 7 answers of the owner open.
+
+| | Number |
+|---|---:|
+| Posts · searches · different candidates | 5,593 · 10 · 265 |
+| Known related posts | 48 |
+| … in the first 100 · outside | 35 · 13 |
+| The first 100: related · unrelated · unknown | 35 · 10 · 55 |
+| The 13 outside: found by several searches · by one | 10 · 3 |
+| Candidates only the second round brought · related among them | 170 · 46 |
+| Tokens of the recorded run: all · `sift` · `pick` | 44,397 · 21,511 · 6,563 |
+
+- **The second round carried the question:** without it, 2 of the 48 would have been candidates.
+- **10 of the 13 losses stood in several searches**, which taking turns does not reward. Whether another order brings them back is [package 2](AGENT5_ORDER.md).
+- More than half of the first 100 have no mark and count as unknown.
+
+## On the Air (each run on the owner's word)
+
+The branch goes into a folder of its own; `DATA_DIR` is **not** set to the copy's folder, or the copy counts as the
 system's database and is refused.
 
 ```bash
