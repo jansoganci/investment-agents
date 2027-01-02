@@ -2,6 +2,16 @@
 
 Newest first. Each entry has a status: `active`, or `superseded` with a link to its replacement. Implementation details live in code, tests and `docs/`. Record here only the decision, the reason and the scope.
 
+## 2027-01-02 | Agent 5: the roadmap is accepted, the offline replay comes first
+
+Status: active (approved by me). Reason: the first real answer lost 13 of 48 known posts before sorting; I want to know why before anything is changed. [Roadmap](docs/agent-5-roadmap.md).
+
+- **The present design stays.** The nine packages and the targets are accepted; each package starts only on my word, one change at a time.
+- **No embeddings, vector database or new ranking rule now.** Each has a condition in the roadmap.
+- **Package 1, the offline replay, comes first:** no model call, nothing in Agent 5 or Radar changes.
+- **Trials run on the Air, on the existing copy of the database.** Each run there needs my word.
+- **Hermes labels, I check the sample.** New work starts from the Agent 5 branch, which is not merged into `main` yet.
+
 ## 2026-12-30 | Agent 5's first version: my question, answered from the news
 
 Status: active (approved by me: write it, test it on made-up posts, then on my stored posts). Reason: I want an answer with sources, not a list of posts.
