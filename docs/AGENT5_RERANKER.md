@@ -4,7 +4,7 @@
 
 | Step | What | State |
 |---|---|---|
-| **7a** | this tool | **written, tested on made-up data.** Independent audit PENDING |
+| **7a** | this tool | **written, tested on made-up data.** An independent audit (2027-01-02) found four faults; [corrected](#faults-the-audit-found), a second look is PENDING |
 | 7b | an environment of its own, the download, a test of the machine with made-up texts | not started, not approved |
 | 7c | the real 265 candidates on the Air | not started, not approved |
 | 7d | audit and decision | not started |
@@ -26,7 +26,7 @@ uv run python -m research_prototypes.agent5_reranker --db COPY --record FILE --p
 | Input | What it is |
 |---|---|
 | the first four | as in [package 1](AGENT5_REPLAY.md), with the same refusals |
-| `--order-report` | package 2's `report.json`. This run must have the same inputs and give the same `results_sha256`. Without it nothing can pass |
+| `--order-report` | package 2's `report.json`. Its `results` must fit its own `results_sha256`, and this run must have the same inputs and the same results. Without it nothing can pass |
 | `--runtime` | the folder package 7b will make: `env/bin/python`, `models/E/`, `models/F/`. Without it no model is scored, and the report says so |
 | `--synthetic-worker` | **tests only:** a script that makes scores up |
 
@@ -34,10 +34,13 @@ uv run python -m research_prototypes.agent5_reranker --db COPY --record FILE --p
 
 ```text
 package 2's command (it runs package 1 first) ── not reproduced → stop
-  → the same as --order-report? ── no → stop
+  → --order-report: its results fit its own checksum, and are the same as here? ── no → stop
+  → the four orders once more: same candidates, same results? ── no → stop
   → one text for each candidate
+  → inputs unchanged? ── no → stop            (nothing is scored before this line)
   → model E in a process of its own, twice; then model F, twice
-  → every score checked → order E, order F → package 2's own counting → inputs unchanged? → report
+  → every score checked → order E, order F → package 2's own counting
+  → the four orders and the inputs looked at once more → report
 ```
 
 | File | Task |
@@ -94,6 +97,8 @@ One JSON request on stdin, one JSON answer on stdout; no text touches the disk.
 | `about` | versions, peak memory |
 | or `error` | one of a few fixed words |
 
+- **Every batch is counted by itself:** one finite number for each of its texts, or `wrong_scores` at that batch and nothing more is asked. In the sum, one score too few in one batch and one too many
+  in the next would fit and belong to other texts.
 - **Any fault leaves that model without an order:** a score that is missing, extra, double, not a number, NaN, infinite or `true`; an answer that cannot be read; a crash; more than 600 seconds. No half order, no
   second try, nothing in its place. The other model goes on.
 - Equal scores: newer day, then higher id. Scores are not rounded and only compared within one model.
@@ -118,10 +123,10 @@ weights can slip in.
 | | PASS | FAIL | NOT MEASURABLE | NOT RUN |
 |---|---|---|---|---|
 | Replay | package 1 passed | it is not the recorded run | an input does not fit | |
-| Same as package 2's report | inputs and results equal | | they differ: everything stops | no `--order-report` |
+| Same as package 2's report | the report fits its own checksum; inputs and results equal | | anything else: everything stops before a score | no `--order-report` |
 | Ranking | whole, valid, twice the same in the first 100 | | any fault | |
 | Quality | package 2's rule: 44 of 48, and no post of a single search lost that today's first 100 holds | one of the two missed | | no valid ranking |
-| Hardware | every figure there and inside its limit | one limit broken | a figure is missing | synthetic, or no model ran |
+| Hardware | every figure valid and inside its limit | a valid figure breaks its limit | a figure is missing or not valid | synthetic, or no model ran |
 | **Eligible** | all of the above | ranking valid, quality or hardware failed | anything else, and **always for synthetic scores** | |
 
 Ends with 0 a real model is eligible, 1 none is, 2 refused or wrong usage, 3 NOT MEASURABLE. Labels are PROVISIONAL while answers of the owner are open; that stands apart from every verdict.
@@ -134,6 +139,9 @@ them too; such pairs are counted. Without both kinds there is no percentage.
 ## Measuring the machine (7b)
 
 Limits: 60 seconds **with loading**, 2 GB (2,000,000,000 bytes), no growth of swap, no scheduled job disturbed. Until every figure is there, hardware cannot pass.
+
+**Valid** is a finite time above zero, a whole number of bytes (memory above zero, swap from zero on) and a real `true` or `false` for the jobs. NaN, infinite, negative, text, or `true` in place of a number
+count as missing: never PASS. If another, valid figure breaks its limit, that is still FAIL.
 
 | Figure | How |
 |---|---|
@@ -148,7 +156,7 @@ Limits: 60 seconds **with loading**, 2 GB (2,000,000,000 bytes), no growth of sw
 
 ## Privacy
 
-- Only the given copy is read; the system's database is refused. All inputs are checked by checksum before and after scoring; a change ends in NOT MEASURABLE.
+- Only the given copy is read; the system's database is refused. All inputs are checked by checksum before the first score and at the end; a change ends in NOT MEASURABLE.
 - The report holds post ids, counts, ranks, times, versions and checksums: no text, title, address, question, search or path. Its folder is new, outside every repository, and readable by its owner only.
 - The worker gets an environment of its own with none of our variables, and its stderr is thrown away. Errors are fixed words.
 - **Network:** libraries are told to stay offline and to send no telemetry, and Python in the worker refuses connections and name lookups. This is **not** a wall of the operating system: compiled code could go round it. Whether 7b
@@ -159,6 +167,19 @@ Limits: 60 seconds **with loading**, 2 GB (2,000,000,000 bytes), no growth of sw
 
 - **Tested on made-up posts:** texts, tokens, scores, verdicts, every fault of a worker, privacy, and the whole command as a process with 265 candidates from ten searches.
 - **Not tested:** any real model, tokenizer, MPS, time, memory, the real 265 candidates. The worker has no model built in: with the right files it answers `backend_not_built`.
+
+## Faults the audit found
+
+2027-01-02, on `fa7ad01`. Each was shown on that code first and has tests that failed there.
+
+| Fault | Before | Now |
+|---|---|---|
+| Scores counted only in the sum of all batches | [10] for two texts, then [30, 40, 50] for two: accepted, scores on the wrong texts | `wrong_scores` at the first batch |
+| `--order-report` believed without looking at its results | emptied results with the old checksum: PASS | NOT MEASURABLE, nothing scored |
+| The four orders looked at only after scoring | four calls of the worker, then the stop | no call |
+| Impossible figures of the machine | NaN seconds, −1 bytes, `"false"` for the jobs: PASS | NOT MEASURABLE |
+
+No earlier result is touched: only made-up scores had been used.
 
 ## Limits
 

@@ -72,13 +72,22 @@ def described(found: dict[str, list[int]], met: dict[int, list[int]], marks: Mar
 
 # --- verdicts --------------------------------------------------------------------------------------------------------
 
+def _whole(value, least: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= least
+
+
+FIGURES = {"cold_seconds": lambda v: _whole(v, 1) or isinstance(v, float) and math.isfinite(v) and v > 0, "peak_memory_bytes": lambda v: _whole(v, 1),
+           "swap_before_bytes": lambda v: _whole(v, 0), "swap_after_bytes": lambda v: _whole(v, 0), "jobs_undisturbed": lambda v: isinstance(v, bool)}
+
+
 def hardware(measured: dict | None) -> str:
-    """`measured`: cold_seconds, peak_memory_bytes, swap_before_bytes, swap_after_bytes, jobs_undisturbed. One broken limit is enough to fail; a figure
-    that is missing is never a pass."""
+    """`measured`: a value for each of FIGURES. What is no possible measurement (NaN, infinite, negative, another type) counts as missing. One limit that
+    is really broken is enough to fail; a figure that is missing is never a pass."""
     if measured is None:
         return NOT_RUN
-    seconds, memory, before, after, calm = (measured.get(k) for k in (
-        "cold_seconds", "peak_memory_bytes", "swap_before_bytes", "swap_after_bytes", "jobs_undisturbed"))
+    if not isinstance(measured, dict):
+        return NOT_MEASURABLE
+    seconds, memory, before, after, calm = (v if (v := measured.get(name)) is not None and real(v) else None for name, real in FIGURES.items())
     if (seconds is not None and seconds > MAX_SECONDS or memory is not None and memory > MAX_MEMORY
             or None not in (before, after) and after > before or calm is False):
         return FAIL

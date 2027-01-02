@@ -51,7 +51,7 @@ def main(settings):
     if settings.get("touch"):                                    # an input that changes while the texts are scored
         with open(settings["touch"], "a", encoding="utf-8") as file:
             file.write(" ")
-    if fault in ("network", "prints", "raises"):                 # inside the real process around a model
+    if fault in ("network", "prints", "raises", "balanced"):                 # inside the real process around a model
         import io
         import os
         read, write = os.pipe()
@@ -62,7 +62,7 @@ def main(settings):
             os._exit(0)
         os.close(write)
         sys.stdin = io.TextIOWrapper(os.fdopen(read, "rb"))
-        sys.exit(worker.run(lambda r: {"network": Online, "prints": Loud, "raises": Broken}[fault](r, settings), synthetic=True))
+        sys.exit(worker.run(lambda r: {"network": Online, "prints": Loud, "raises": Broken, "balanced": Balanced}[fault](r, settings), synthetic=True))
     if fault == "crash":
         print(request["pairs"][0]["body"], file=sys.stderr)
         sys.exit(1)
@@ -128,3 +128,12 @@ class Loud(Made):
 class Broken(Made):
     def score(self, question, documents):
         raise RuntimeError(documents[0])
+
+
+class Balanced(Made):
+    """The first batch gives one score too few and the second one too many: the sum is right."""
+
+    def score(self, question, documents):
+        given = super().score(question, documents)
+        self.batch = getattr(self, "batch", 0) + 1
+        return given[1:] if self.batch == 1 else [*given, 0.5] if self.batch == 2 else given

@@ -212,3 +212,50 @@ def test_a_tokenizer_whose_count_does_not_grow_evenly_is_still_kept_to_the_limit
     for limit in range(40, 90):
         document, n, _, _ = worker.fit("s", pair("kömür ocağı " * 50, (120, 131)), uneven, limit)
         assert n == uneven("s", document) <= limit
+
+
+# --- one score for each text of each batch
+
+class Batches:
+    """A model that answers each batch with what the test gives, and keeps what it was asked."""
+    about: dict = {}
+
+    def __init__(self, *answers):
+        self.answers, self.asked = list(answers), []
+
+    def length(self, question, document):
+        return 1
+
+    def score(self, question, documents):
+        self.asked.append(documents)
+        return self.answers.pop(0)
+
+
+def four(model, texts_given=4):
+    request = {"protocol": 1, "model": {}, "max_tokens": 9, "batch_size": 2, "question": "s", "pairs": [
+        {"ref": f"c{n}", "title": "", "body": "x", "match": [0, 0]} for n in range(1, texts_given + 1)]}
+    return worker.answer(request, lambda _: model, True)
+
+
+def test_every_batch_gives_its_own_scores():
+    assert [s["score"] for s in four(Batches([1.0, 2.0], [3, 4.5]))["scores"]] == [1.0, 2.0, 3, 4.5]
+    assert [s["score"] for s in four(Batches([1.0, 2.0], [3.0]), 3)["scores"]] == [1.0, 2.0, 3.0]                     # the last batch may be smaller
+
+
+@pytest.mark.parametrize("first, second", [([10], [30, 40, 50]), ([10, 20, 30], [40]), ([], [1, 2, 3, 4]), ([1, 2, 3, 4], [])])
+def test_a_score_missing_in_one_batch_is_not_made_up_for_by_one_more_in_the_next(first, second):
+    """The sum is right, but the scores would belong to other texts."""
+    model = Batches(first, second)
+    with pytest.raises(worker.Problem, match="wrong_scores"):
+        four(model)
+    assert len(model.asked) == 1                                                                 # it stops at the first wrong batch
+
+
+@pytest.mark.parametrize("wrong", [[1], [1, 2, 3], [], None, 5, "ab", {"a": 1, "b": 2}, [[1], [2]], [1, None], [1, "2"], [1, True], [1, float("nan")],
+                                   [float("inf"), 1], [float("-inf"), 1], [1, 10 ** 400]])
+def test_a_wrong_batch_is_refused_wherever_it_comes(wrong):
+    for answers, asked in (([wrong, [3, 4]], 1), ([[1, 2], wrong], 2)):
+        model = Batches(*answers)
+        with pytest.raises(worker.Problem, match="wrong_scores"):
+            four(model)
+        assert len(model.asked) == asked

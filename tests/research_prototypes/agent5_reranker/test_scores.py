@@ -108,6 +108,35 @@ def test_one_broken_limit_fails_even_when_others_are_missing(bad):
     assert scores.hardware({**dict.fromkeys(GOOD), **({"swap_before_bytes": 5} if "swap_after_bytes" in bad else {}), **bad}) == "FAIL"
 
 
+SMALL = {"cold_seconds": 1, "peak_memory_bytes": 42, "swap_before_bytes": 0, "swap_after_bytes": 0, "jobs_undisturbed": True}
+NO_NUMBER = [math.nan, math.inf, -math.inf, -1, True, False, "1", "", [], [1], {}]
+
+
+@pytest.mark.parametrize("name, wrong", [
+    *(("cold_seconds", v) for v in [*NO_NUMBER, 0, 0.0]), *(("peak_memory_bytes", v) for v in [*NO_NUMBER, 0, 42.0, 41.5]),
+    *((name, v) for name in ("swap_before_bytes", "swap_after_bytes") for v in [*NO_NUMBER, 0.0, 0.5]),
+    *(("jobs_undisturbed", v) for v in ("false", "true", "", 0, 1, 1.0, [], [True], math.nan))])
+def test_what_is_no_measurement_is_never_a_pass_or_a_fail(name, wrong):
+    assert scores.hardware(SMALL) == "PASS"
+    assert scores.hardware({**SMALL, name: wrong}) == "NOT MEASURABLE"
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_no_wrong_value_hides_a_limit_that_is_really_broken(name):
+    """As with a missing figure: what was measured and lies over its limit fails."""
+    over = {"cold_seconds": 61} if name != "cold_seconds" else {"peak_memory_bytes": 2_000_000_001}
+    assert scores.hardware({**SMALL, **over, name: "x"}) == "FAIL"
+
+
+@pytest.mark.parametrize("measured", [[], "PASS", 1, True, {**SMALL, "swap_before_bytes": -5, "swap_after_bytes": 3}])
+def test_other_things_than_measurements(measured):
+    assert scores.hardware(measured) == "NOT MEASURABLE"
+
+
+def test_very_large_whole_numbers_are_numbers():
+    assert scores.hardware({**SMALL, "cold_seconds": 10 ** 400}) == scores.hardware({**SMALL, "peak_memory_bytes": 10 ** 400}) == "FAIL"
+
+
 def test_less_swap_afterwards_is_no_growth():
     assert scores.hardware({**GOOD, "swap_after_bytes": 0}) == "PASS"
 

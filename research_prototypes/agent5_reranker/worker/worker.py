@@ -8,13 +8,14 @@ It is told a question and texts under made-up references. It never learns which 
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from time import perf_counter
 
 PROTOCOL = 1
 # the only words an error may consist of: a message of a library could repeat a text
-ERRORS = ("bad_request", "backend_not_built", "input_too_long", "network_refused", "failed")
+ERRORS = ("bad_request", "backend_not_built", "input_too_long", "wrong_scores", "network_refused", "failed")
 
 
 class Problem(Exception):
@@ -86,8 +87,21 @@ def _checked(request) -> dict:
     return request
 
 
+def _batch(given, documents: int) -> list:
+    """The scores of one batch, if there is one finite number for each of its documents. Only here can it be seen that one batch gave too few and
+    another too many: in the sum the scores would fit and belong to other documents."""
+    try:
+        ok = isinstance(given, list) and len(given) == documents and all(
+            isinstance(score, (int, float)) and not isinstance(score, bool) and math.isfinite(score) for score in given)
+    except OverflowError:                                     # a whole number too large for a score
+        ok = False
+    if not ok:
+        raise Problem("wrong_scores")
+    return given
+
+
 def answer(request, load, synthetic: bool) -> dict:
-    """`load(request)` gives the model: `length(question, document)`, `score(question, documents)` and `about` (versions, peak memory)."""
+    """`load(request)` gives the model: `length(question, document)`, `score(question, documents)` (a list, one number for each document in their order) and `about` (versions, peak memory)."""
     request = _checked(request)
     question, pairs, size = request["question"], request["pairs"], request["batch_size"]
     started = perf_counter()
@@ -97,7 +111,8 @@ def answer(request, load, synthetic: bool) -> dict:
     ready = perf_counter()
     scores = []
     for at in range(0, len(pairs), size):
-        scores += model.score(question, [text for text, *_ in fitted[at:at + size]])
+        documents = [text for text, *_ in fitted[at:at + size]]
+        scores += _batch(model.score(question, documents), len(documents))
     done = perf_counter()
     return {"protocol": PROTOCOL, "synthetic": synthetic, "model": request["model"],
             "scores": [{"ref": pair["ref"], "score": score} for pair, score in zip(pairs, scores, strict=True)],

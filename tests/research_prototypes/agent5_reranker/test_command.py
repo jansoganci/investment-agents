@@ -15,7 +15,7 @@ import pytest
 
 from research_prototypes.agent5_order import command as package2
 from research_prototypes.agent5_order import orders
-from research_prototypes.agent5_replay import inputs
+from research_prototypes.agent5_replay import inputs, replay
 from research_prototypes.agent5_reranker import command, models, scores, texts
 from research_prototypes.radar_search import trial
 from shared import config
@@ -145,12 +145,25 @@ def test_without_a_passed_replay_nothing_is_scored(world, go, nobody_asked, edit
 
 
 @pytest.mark.parametrize("edit, words", [
-    (lambda d: d.update(results_sha256="0" * 64), "does not give the results"), (lambda d: d["inputs_sha256"].update(record="0" * 64), "other inputs"),
-    (lambda d: d.pop("results_sha256"), "holds no results"), (lambda d: d.update(results_sha256=None), "holds no results")])
+    (lambda d: d.update(results_sha256="0" * 64), "do not fit its own checksum"), (lambda d: d["inputs_sha256"].update(record="0" * 64), "other inputs"),
+    (lambda d: d.pop("results_sha256"), "holds no results"), (lambda d: d.update(results_sha256=None), "holds no results"),
+    (lambda d: d["results"]["methods"]["A"].update(first_posts=[]), "do not fit its own checksum"), (lambda d: d["results"].update(more=1), "do not fit its own checksum"),
+    (lambda d: d["results"]["methods"].pop("D"), "do not fit its own checksum"), (lambda d: d.update(results={}), "do not fit its own checksum"),
+    (lambda d: d["results"].update(limit=float(d["results"]["limit"])), "do not fit its own checksum"),
+    (lambda d: d.update(results=[]), "holds no results"), (lambda d: d.update(results=None), "holds no results"), (lambda d: d.pop("results"), "holds no results")])
 def test_another_package_2_stops_it_before_any_score(world, go, order_report, nobody_asked, edit, words):  # noqa: F811
     report = order_report()
     world.change(report, edit)
     nothing_compared(go({}, order_report=report), words)
+
+
+def test_a_report_with_other_results_and_a_checksum_that_fits_them_is_another_report(world, go, order_report, nobody_asked):  # noqa: F811
+    def edit(d):
+        d["results"]["methods"]["A"]["first_posts"] = []
+        d["results_sha256"] = command._sha(d["results"])
+    report = order_report()
+    world.change(report, edit)
+    nothing_compared(go({}, order_report=report), "does not give the results")
 
 
 def test_an_order_of_package_2_that_differs_stops_it(go, monkeypatch, nobody_asked):
@@ -159,11 +172,53 @@ def test_an_order_of_package_2_that_differs_stops_it(go, monkeypatch, nobody_ask
     nothing_compared(go({}), "another order")
 
 
-def test_orders_made_here_must_be_those_of_package_2(go, monkeypatch):
+def test_orders_made_here_must_be_those_of_package_2_before_anything_is_scored(go, monkeypatch, nobody_asked):
     """Package 2 has made its orders twice by then; the third time they come out otherwise."""
     real, calls = orders.rrf, []
     monkeypatch.setattr(orders, "rrf", lambda lists: calls.append(1) or {n: (-s if len(calls) > 4 else s) for n, s in real(lists).items()})
     nothing_compared(go({}), "came out differently")
+
+
+@pytest.mark.parametrize("damage, words", [(lambda p: p[:-1], "1 missing"), (lambda p: [*p, 9999], "1 more"), (lambda p: [*p, p[0]], "1 repeated")])
+def test_the_third_orders_must_hold_the_same_candidates_before_anything_is_scored(go, monkeypatch, nobody_asked, damage, words):
+    """The fault stands behind the first places, where the results would not show it."""
+    real, calls = orders.order, []
+    monkeypatch.setattr(orders, "order", lambda method, *a: calls.append(1) or (damage(real(method, *a)) if len(calls) == 11 else real(method, *a)))
+    nothing_compared(go({}), words)
+
+
+def test_searches_that_give_other_posts_the_third_time_are_no_crash(go, monkeypatch, nobody_asked):
+    real, calls = replay.search, []
+
+    def search(*a):
+        lists, days = real(*a)
+        calls.append(1)
+        return (lists[::-1], days) if len(calls) == 4 else (lists, days)                          # once in package 1, twice in package 2, then here
+    monkeypatch.setattr(replay, "search", search)
+    nothing_compared(go({}), "did not give the recorded posts")
+    assert len(calls) == 4
+
+
+def test_an_input_that_changed_before_the_scoring_is_seen_before_it(world, go, monkeypatch, nobody_asked):  # noqa: F811
+    real = texts.references
+
+    def references(posts):
+        world.record.write_text(world.record.read_text() + " ")
+        return real(posts)
+    monkeypatch.setattr(texts, "references", references)
+    nothing_compared(go({}), "changed while")
+
+
+def test_package_2s_orders_are_looked_at_again_after_the_scoring(go, monkeypatch):
+    real, calls = models.ask, []
+
+    def ask(*a):
+        calls.append(1)
+        monkeypatch.setattr(orders, "TARGET", orders.TARGET / 2)                                  # what is counted after the scores is counted otherwise
+        return real(*a)
+    monkeypatch.setattr(models, "ask", ask)
+    nothing_compared(go({}), "came out differently")
+    assert len(calls) == 4
 
 
 @pytest.mark.parametrize("which", ["record", "marks", "report"])
@@ -190,7 +245,8 @@ FAULTS = {"crash": "crashed", "garbage": "cannot be read", "nothing": "cannot be
           "twice": "two scores", "instead": "two scores", "nan": "finite", "inf": "finite", "-inf": "finite", "huge": "finite", "true": "finite", "word": "finite",
           "null": "finite", "more": "form", "list": "form", "real": "does not say that it is synthetic", "silent": "does not say that it is synthetic",
           "other_model": "another model", "other_form": "another form", "no_counters": "another form", "fewer": "counters", "too_long": "counters",
-          "own_error": "refused: unknown", "raises": "refused: failed", "network": "refused: network_refused"}
+          "own_error": "refused: unknown", "raises": "refused: failed", "network": "refused: network_refused",
+          "balanced": "refused: wrong_scores"}
 
 
 @pytest.mark.parametrize("fault", FAULTS)

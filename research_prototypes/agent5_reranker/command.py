@@ -20,7 +20,7 @@ from time import perf_counter
 from research_prototypes.agent5_order import command as package2
 from research_prototypes.agent5_order import orders
 from research_prototypes.agent5_replay import command as package1
-from research_prototypes.agent5_replay import inputs
+from research_prototypes.agent5_replay import inputs, replay
 from research_prototypes.agent5_replay.inputs import NotMeasurable
 from research_prototypes.agent5_reranker import models, scores, texts
 from research_prototypes.agent5_reranker.scores import FAIL, NOT_MEASURABLE, NOT_RUN, PASS
@@ -32,21 +32,31 @@ NAMES = {**orders.METHODS, "E": "ModernBERT-TR reranker", "F": "BGE reranker v2 
 
 
 def _sha(part) -> str:
+    """As package 2 makes its `results_sha256`."""
     return hashlib.sha256(json.dumps(part, sort_keys=True).encode()).hexdigest()
 
 
 def _history(report: Path | None, before: dict) -> str:
-    """Is this run of package 2 the one in its report? Same inputs, same results."""
+    """Is this run of package 2 the one in its report? The report must fit its own checksum first: its results, same inputs, same results."""
     if report is None:
         return NOT_RUN
     old = inputs.load(report, "package 2's report")
-    if not isinstance(old, dict) or not isinstance(old.get("results_sha256"), str) or not isinstance(old.get("inputs_sha256"), dict):
+    if not isinstance(old, dict) or not isinstance(old.get("results"), dict) or not isinstance(old.get("results_sha256"), str) or not isinstance(
+            old.get("inputs_sha256"), dict):
         raise NotMeasurable("package 2's report holds no results")
+    if _sha(old["results"]) != old["results_sha256"]:
+        raise NotMeasurable("the results in package 2's report do not fit its own checksum")
     if old["inputs_sha256"] != before["inputs_sha256"]:
         raise NotMeasurable("package 2's report was made on other inputs")
     if old["results_sha256"] != before["results_sha256"]:
         raise NotMeasurable("package 2 does not give the results of its report again")
     return PASS
+
+
+def _same_as_package_2(results: dict, before: dict) -> None:
+    """The part of `results` that is package 2's, held against what package 2 gave in this run."""
+    if _sha({**{k: v for k, v in results.items() if k != "described"}, "methods": {m: results["methods"][m] for m in orders.METHODS}}) != before["results_sha256"]:
+        raise NotMeasurable("the four orders of package 2 came out differently here")
 
 
 def _scored(model: models.Model, by: models.Scorer, question: str, pairs: list[dict], names: dict, days: dict, limit: int) -> tuple[dict, dict, list[float]]:
@@ -82,6 +92,13 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
     """The whole report. `results` holds everything that must be the same in every run with the same scores; seconds stand apart."""
     started = perf_counter()
     report_print = inputs.fingerprint(order_report) if order_report else None
+
+    def unchanged() -> None:
+        files = {"db": db, "record": record_file, **inputs.mark_files(practice)}
+        if {name: inputs.fingerprint(path) for name, path in files.items()} != before["inputs_sha256"] or (
+                order_report and inputs.fingerprint(order_report) != report_print):
+            raise NotMeasurable("an input changed while the tool ran")
+
     before = package2.work(db, record_file, practice)
     done = {"question": inputs.QUESTION, "verdict": NOT_MEASURABLE, "reason": None, "synthetic": synthetic is not None, "recommended": orders.BASE,
             "package_1": before["package_1"], "package_2": {"verdict": before["verdict"], "results_sha256": before["results_sha256"], "same_as_its_report": NOT_RUN},
@@ -91,29 +108,30 @@ def work(db: Path, record_file: Path, practice: Path, order_report: Path | None,
         return {**done, "reason": f"package 2 gave no orders: {before['reason']}"}
     try:
         done["package_2"]["same_as_its_report"] = _history(order_report, before)
-        record, limit = inputs.record(record_file), before["replay"]["limit"]
+        record, marks, limit = inputs.record(record_file), inputs.marks(practice), before["replay"]["limit"]
         archive, lists, days, again = package2._lists(db, record, limit)
         met, found = again.met, {method: orders.order(method, lists, days, archive, record) for method in orders.METHODS}
+        for method, posts in found.items():
+            orders.same_posts(method, posts, met)
+        _same_as_package_2(orders.measure(found, met, marks, limit), before)
         by = texts.hits(archive, record, lists)
         chosen = {post: texts.prepare(archive.posts[post], by[post]) for post in met}
         names = texts.references(met)
         pairs = texts.pairs(chosen, names)
-        told, given, seconds = {}, {}, {}
+        unchanged()
+        told, given, seconds = {}, {}, {}                      # from here on a model is asked: everything it stands on was looked at above
         for key, model in models.MODELS.items():
             one, told[key], seconds[key] = _model(model, runtime, synthetic, record.question, pairs, names, days, limit)
             if one is not None:
                 given[key], found[key] = one, orders.best_first(one, days)
                 orders.same_posts(key, found[key], met)
-        marks = inputs.marks(practice)
         results = {**orders.measure(found, met, marks, limit, NAMES), "described": scores.described(found, met, marks, limit, given)}
-        if _sha({**{k: v for k, v in results.items() if k != "described"}, "methods": {m: results["methods"][m] for m in orders.METHODS}}) != before["results_sha256"]:
-            raise NotMeasurable("the four orders of package 2 came out differently here")
+        _same_as_package_2(results, before)                    # and once more at the end, with the inputs
+        unchanged()
+    except replay.Different:
+        return {**done, "reason": "the searches did not give the recorded posts again"}
     except NotMeasurable as error:
         return {**done, "reason": str(error)}
-    files = {"db": db, "record": record_file, **inputs.mark_files(practice)}
-    if {name: inputs.fingerprint(path) for name, path in files.items()} != before["inputs_sha256"] or (
-            order_report and inputs.fingerprint(order_report) != report_print):
-        return {**done, "reason": "an input changed while the candidates were scored"}
     for key in given:
         told[key]["quality"] = results["methods"][key]["verdict"]
         told[key]["eligible"] = scores.eligible(told[key]["synthetic"], done["package_2"]["same_as_its_report"], PASS, told[key]["quality"], told[key]["hardware"])
