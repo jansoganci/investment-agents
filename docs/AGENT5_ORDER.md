@@ -1,7 +1,7 @@
 # Agent 5: order of the candidates (package 2)
 
-2027-01-02 · **Written and tested on made-up data. Not run on the real record: the run on the Air is PENDING, and so is an independent audit.** Package 2 of the
-[roadmap](agent-5-roadmap.md#2-order-of-the-candidates).
+2027-01-02 · **Merged into the Agent 5 branch ([#108](https://github.com/jansoganci/investment-agents/pull/108)), audited independently, and run on the Air: no order passes, today's stays**
+([result](#result-on-the-air-2027-01-02), owner's report). Package 2 of the [roadmap](agent-5-roadmap.md#2-order-of-the-candidates).
 
 Agent 5 found all 48 known related posts of the coal question, but 13 of them stood outside the first 100 that sorting sees ([what is known](AGENT5_REPLAY.md#result-on-the-air-2027-01-02)).
 This tool puts the **same** candidates into four orders and counts which related posts each brings into the first 100. It asks no model and changes nothing in Agent 5 or Radar.
@@ -60,7 +60,27 @@ losses come back; the posts the old search found and missed, apart; unknown post
 - Nothing says whether sorting, reading or the answer would be better with another order: that needs model calls and belongs to package 9.
 - The seconds of an order leave out opening the copy and searching, which are shown once for all.
 
-## On the Air (PENDING, on the owner's word)
+## Result on the Air, 2027-01-02
+
+Hermes's report, given by the owner; the files were not read here. The run worked; **the orders did not: FAIL**, exit 1, 7.724 seconds, no model call, twice the same, the checksums of all five inputs
+unchanged, production untouched. Labels **PROVISIONAL**: 109 posts marked, 7 answers of the owner open. 5,593 posts, 10 searches, 265 candidates: 48 related, 34 unrelated, 183 unknown.
+
+| Related posts of 48 in the first | 10 | 20 | 50 | 100 | Found by one search, kept of today's 5 | |
+|---|---:|---:|---:|---:|---:|---|
+| A · in turn, as today | 4 | 9 | 20 | **35** | 5 | FAIL |
+| B · all searches as one | 9 | 17 | 35 | **40** | 0 | FAIL |
+| C · RRF | 10 | 15 | 32 | **40** | 0 | FAIL |
+| D · first 5, then RRF | 8 | 13 | 29 | **41** | 2 | FAIL |
+| needed | | | | 44 | 5 | |
+
+- **Eight related posts were found by one search only**, the other 40 by several. Today's first 100 holds five of the eight: 1521, 4229, 4345, 4674, 5154. B and C lose all five, D loses 1521, 4229 and 4345.
+- **Outside the first 100 in all four orders:** 2893, 4446, 4515.
+- **Why B and C lose them (code):** both add up over the searches, so a post found often beats one found once. The joined BM25 score is the sum of the scores of the single searches.
+- `results_sha256`: `ee6d8abee4c4f339d76cd69ddfc609f8b83b3e500b00e3b12b5c6cf318cb026f`.
+
+The condition of [package 7](AGENT5_RERANKER.md) is met.
+
+## On the Air (each run on the owner's word)
 
 The branch goes into a folder of its own; `DATA_DIR` is **not** set to the copy's folder. The inputs are those the replay passed with; take their names from that run.
 
