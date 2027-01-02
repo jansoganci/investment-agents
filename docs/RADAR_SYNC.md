@@ -6,7 +6,8 @@ How the Daily Radar leaves the local database. Data shape: [RADAR_CONTRACT.md](R
 
 **State: package A merged. Dev is switched off. Production has its database, Worker, Access application and host name; an
 anonymous request is refused by Access and the Air's token reaches it. The first fill completed on 2026-12-28.
-Package E enables radar.v1 in settings. Air rollout and the Hermes schedule are pending.**
+The owner reported a verified manual radar.v1 sync and an enabled Hermes schedule on 2026-12-30.
+The first scheduled run still needs confirmation.**
 
 ## Packages
 
@@ -16,7 +17,7 @@ Package E enables radar.v1 in settings. Air rollout and the Hermes schedule are 
 | B | D1 `radar-dev` and `radar-prod`, two Workers | A merged, Cloudflare plan confirmed, approval for each resource | done |
 | C | Access application (Service Auth only), then the host name, service token, `.env` | B; I enter the secrets | dev done, then switched off; prod done |
 | D | the first fill, on production, with no rehearsal on dev | C, P2.1 deployed on the Air | first batch of ten records sent; first fill run 1 done, the rest by hand |
-| E | Hermes job, one week of watching | D | [prepared](#scheduled-sync-package-e), job not added |
+| E | Hermes job, one week of watching | D | [scheduled](#scheduled-sync-package-e) on 2026-12-30, first scheduled run unconfirmed |
 
 Each package starts only when I say so. Reading the news (API and page) is P2.3 and is not part of any of these.
 
@@ -122,7 +123,7 @@ commit is refused (`sync_closed`), and the same commit again is answered without
 
 ## Scheduled sync (package E)
 
-Prepared, **not scheduled**. One Hermes script-only job, separate from the Eye's, so a failed sync cannot stop a pass:
+**Scheduled** (Hermes job `radar-sync`, owner's report, 2026-12-30). One Hermes script-only job, separate from the Eye's, so a failed sync cannot stop a pass:
 
 ```text
 45 7,13,20 * * *

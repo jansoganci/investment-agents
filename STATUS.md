@@ -3,8 +3,11 @@
 Last update: 2026-12-30. Status words: proposed, merged, tested, live. A merge is not a live run; confirm the Air separately.
 
 **Next (owner's choice, 2026-12-30): the scheduled news sync to Decision Desk** ([package E](docs/RADAR_SYNC.md#scheduled-sync-package-e)). Done: first fill complete (2026-12-28), `radar.sync.enabled` **merged**
-([#92](https://github.com/jansoganci/investment-agents/pull/92)), the Air on `7ccd2a6` (owner's Hermes report, 2026-12-30). Left, each on the owner's word: one sync by hand with `--verify`, then the Hermes job
-(`45 7,13,20 * * *`). To check first: whether the weekly company export publishes again after its failure of 2026-12-21 (run 2197).
+([#92](https://github.com/jansoganci/investment-agents/pull/92)), the Air on `7ccd2a6` (owner's Hermes report, 2026-12-30). The weekly
+company export works again after its failure of 2026-12-21: export run 2422 and publish run 2424 ok on 2026-12-28 (owner's Hermes report).
+One sync by hand (owner, on the Air, 2026-12-30): 78 records sent, 0 waiting; `--verify`: the two copies match. The Hermes job
+`radar-sync` (`45 7,13,20 * * *`, 60-minute limit) is **scheduled and enabled** (owner's Hermes report, 2026-12-30). Left: see its first
+scheduled run, due 2026-12-31 07:45.
 
 ## Active work
 
